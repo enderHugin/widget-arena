@@ -2846,6 +2846,42 @@ ANIM_MAX_SIDE = 16000
 ANIM_IDLE_NAMES = ('quieto', 'parado', 'reposo', 'idle', 'stand', 'base')
 ANIM_IMG_EXT = ('.png', '.webp', '.gif', '.jpg', '.jpeg', '.bmp')
 _ANIM_MEMO = {}
+# [PACK220] Papeles: para que sirve cada actitud en el comportamiento del widget. Si una actitud no dice su papel, se deduce del nombre.
+ANIM_ROLES = (('andar', "Andar (hacia la derecha)", ('andar', 'caminar', 'andar_derecha', 'walk', 'walk_right')),
+              ('andar_izq', "Andar hacia la izquierda", ('andar_izquierda', 'andar_izq', 'caminar_izquierda', 'walk_left')),
+              ('mirar', "Mirar al rat\u00f3n", ('mirar', 'ojos', 'look', 'eyes')),
+              ('encima', "Con el rat\u00f3n encima", ('encima', 'raton_encima', 'contento', 'contenta', 'hover')),
+              ('clic', "Al hacer clic", ('clic', 'click', 'tocar', 'saltar', 'jump')))
+ANIM_ROLE_IDS = tuple(r[0] for r in ANIM_ROLES)
+
+
+def anim_role_guess(name):
+    """Papel que se deduce del nombre de una actitud (o None)."""
+    n = re.sub(r'[\s\-]+', '_', str(name or '').strip().lower())
+    for rid, _t, names in ANIM_ROLES:
+        if n in names:
+            return rid
+    return None
+
+
+def anim_roles(meta):
+    """{papel: actitud}. Primero los papeles que dicen las actitudes; los que falten, por su nombre."""
+    out = {}
+    if not meta:
+        return out
+    for a in meta['att']:
+        r = a.get('role')
+        if r in ANIM_ROLE_IDS and r not in out:
+            out[r] = a['name']
+    for rid, _t, names in ANIM_ROLES:
+        if rid in out:
+            continue
+        for nm in names:
+            hit = next((a['name'] for a in meta['att'] if not a.get('role') and re.sub(r'[\s\-]+', '_', a['name'].strip().lower()) == nm), None)
+            if hit:
+                out[rid] = hit
+                break
+    return out
 
 
 def _anim_nat_key(s):
@@ -2874,6 +2910,8 @@ def anim_meta_parse(txt):
                  'loop': bool(a.get('loop', True)), 'flip': bool(a.get('flip', False))}
             if a.get('next'):
                 e['next'] = str(a['next'])
+            if a.get('role') in ANIM_ROLE_IDS:                 # [PACK220]
+                e['role'] = a['role']
             atts.append(e)
         if not atts:
             atts = [{'name': 'base', 'start': 0, 'count': n, 'fps': gfps, 'loop': True, 'flip': False}]
@@ -3022,12 +3060,14 @@ def anim_scan_folder(folder):
         a['fps'] = opt(c, 'fps', default=cfg.get('fps'))
         a['loop'] = bool(opt(c, 'repetir', 'bucle', 'loop', default=True))
         a['next'] = opt(c, 'luego', 'despues', 'next')
+        a['role'] = opt(c, 'papel', 'role')                    # [PACK220]
     have = [a['name'] for a in atts]
     for name, c in acfg.items():
         src = opt(c, 'espejo_de', 'mirror_of') if isinstance(c, dict) else None
         if src and src in have and name not in have:
             atts.append({'name': str(name), 'files': [], 'mirror_of': src, 'fps': opt(c, 'fps'),
-                         'loop': bool(opt(c, 'repetir', 'bucle', 'loop', default=True)), 'next': opt(c, 'luego', 'despues', 'next')})
+                         'loop': bool(opt(c, 'repetir', 'bucle', 'loop', default=True)), 'next': opt(c, 'luego', 'despues', 'next'),
+                         'role': opt(c, 'papel', 'role')})
             have.append(str(name))
     return atts, (cfg.get('inicial') or cfg.get('default'))
 
@@ -3061,6 +3101,8 @@ def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS):
         e = {'name': a['name'], 'start': i, 'count': len(a['frames']), 'fps': float(a.get('fps') or gfps), 'loop': bool(a.get('loop', True))}
         if a.get('next'):
             e['next'] = a['next']
+        if a.get('role') in ANIM_ROLE_IDS:
+            e['role'] = a['role']
         matts.append(e)
         i += len(a['frames'])
     for a in atts:
@@ -3069,6 +3111,8 @@ def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS):
             e = {'name': a['name'], 'start': s, 'count': c, 'fps': float(a.get('fps') or gfps), 'loop': bool(a.get('loop', True)), 'flip': True}
             if a.get('next'):
                 e['next'] = a['next']
+            if a.get('role') in ANIM_ROLE_IDS:
+                e['role'] = a['role']
             matts.append(e)
     raw = {'v': 1, 'fw': cw, 'fh': ch, 'cols': cols, 'n': n, 'fps': gfps, 'att': matts, 'default': default}
     if out_path:
@@ -3182,10 +3226,18 @@ class AnimCreateDialog(QDialog):
         self.chk_loop.toggled.connect(self._on_loop)
         self.cb_next = QComboBox()
         self.cb_next.activated.connect(self._on_next)
+        self.cb_role = QComboBox()                         # [PACK220]
+        self.cb_role.addItem("\u2014", None)
+        for rid, rt, _n in ANIM_ROLES:
+            self.cb_role.addItem(rt, rid)
+        self.cb_role.setToolTip("Para qu\u00e9 usa el widget esta actitud: andar cuando pasea, mirar al rat\u00f3n (fotograma 1 de frente; "
+                                "los dem\u00e1s, las direcciones empezando a la derecha y en contra del reloj), con el rat\u00f3n encima o al hacer clic")
+        self.cb_role.activated.connect(self._on_role)
         form.addRow("Nombre:", self.ed_name)
         form.addRow("Velocidad:", self.sp_fps)
         form.addRow("", self.chk_loop)
         form.addRow("Al terminar:", self.cb_next)
+        form.addRow("Papel:", self.cb_role)
         right.addLayout(form)
         mid.addLayout(right, 1)
         lay.addLayout(mid, 1)
@@ -3258,15 +3310,17 @@ class AnimCreateDialog(QDialog):
                 bad.append(s['name'])
                 continue
             atts.append({'name': s['name'], 'frames': frames, 'fps': float(s.get('fps') or fps or ANIM_DEFAULT_FPS),
-                         'loop': bool(s.get('loop', True)), '_next': s.get('next')})
+                         'loop': bool(s.get('loop', True)), '_next': s.get('next'), 'role': s.get('role')})
         by = {a['name']: a for a in atts}
         for s in specs:
             if s.get('mirror_of') in by:
                 src = by[s['mirror_of']]
-                atts.append({'name': s['name'], 'src': src, 'fps': float(s.get('fps') or src['fps']), 'loop': bool(s.get('loop', True)), '_next': s.get('next')})
+                atts.append({'name': s['name'], 'src': src, 'fps': float(s.get('fps') or src['fps']), 'loop': bool(s.get('loop', True)), '_next': s.get('next'),
+                             'role': s.get('role')})
         by = {a['name']: a for a in atts}
         for a in atts:
             a['next'] = by.get(a.pop('_next', None))
+        self._guess_roles(atts)
         if not atts:
             QMessageBox.warning(self, "Animaci\u00f3n", "En esa carpeta no hay im\u00e1genes que se puedan leer.")
             return False
@@ -3278,6 +3332,18 @@ class AnimCreateDialog(QDialog):
         self._changed(True, select=0)
         return True
 
+    @staticmethod
+    def _guess_roles(atts):
+        """Papeles que faltan, por el nombre (sin repetir papel)."""
+        used = set(a['role'] for a in atts if a.get('role') in ANIM_ROLE_IDS)
+        for a in atts:
+            if a.get('role') not in ANIM_ROLE_IDS:
+                a['role'] = None
+                g = anim_role_guess(a['name'])
+                if g and g not in used:
+                    a['role'] = g
+                    used.add(g)
+
     def load_files(self, files, add=False):
         files = sorted(files, key=lambda p: _anim_nat_key(os.path.basename(p)))
         frames, fps = self._frames_of(files)
@@ -3288,8 +3354,9 @@ class AnimCreateDialog(QDialog):
         if not add:
             self.atts = []
             self.ed_file.setText(stem)
-        a = {'name': self._unique(stem), 'frames': frames, 'fps': float(fps or ANIM_DEFAULT_FPS), 'loop': True, 'next': None}
+        a = {'name': self._unique(stem), 'frames': frames, 'fps': float(fps or ANIM_DEFAULT_FPS), 'loop': True, 'next': None, 'role': None}
         self.atts.append(a)
+        self._guess_roles(self.atts)
         if self.default not in self.atts:
             self.default = a
         self._changed(True, select=len(self.atts) - 1)
@@ -3305,7 +3372,8 @@ class AnimCreateDialog(QDialog):
         if a is None:
             return
         src = a.get('src') or a
-        m = {'name': self._unique(src['name'] + " (espejo)"), 'src': src, 'fps': a['fps'], 'loop': a['loop'], 'next': None}
+        m = {'name': self._unique(src['name'] + " (espejo)"), 'src': src, 'fps': a['fps'], 'loop': a['loop'], 'next': None,
+             'role': 'andar_izq' if src.get('role') == 'andar' and not any(x.get('role') == 'andar_izq' for x in self.atts) else None}
         self.atts.insert(self.atts.index(a) + 1, m)
         self._changed(False, select=self.atts.index(m))
 
@@ -3327,8 +3395,9 @@ class AnimCreateDialog(QDialog):
         prev, self._busy = self._busy, True
         on = a is not None
         try:
-            for w in (self.ed_name, self.sp_fps, self.chk_loop, self.b_mirror, self.b_del):
+            for w in (self.ed_name, self.sp_fps, self.chk_loop, self.b_mirror, self.b_del, self.cb_role):
                 w.setEnabled(on)
+            self.cb_role.setCurrentIndex(max(0, self.cb_role.findData(a.get('role')) if on and a.get('role') else 0))
             self.ed_name.setText(a['name'] if on else "")
             self.sp_fps.setValue(float(a['fps']) if on else ANIM_DEFAULT_FPS)
             self.chk_loop.setChecked(bool(a['loop']) if on else True)
@@ -3378,6 +3447,17 @@ class AnimCreateDialog(QDialog):
         a['next'] = next((x for x in self.atts if x['name'] == nm), None)
         self._changed(False)
 
+    def _on_role(self, i):
+        a = self.sel()
+        if a is None or self._busy:
+            return
+        rid = self.cb_role.itemData(i)
+        for x in self.atts:                                # un papel, una actitud
+            if x is not a and rid and x.get('role') == rid:
+                x['role'] = None
+        a['role'] = rid
+        self._changed(False)
+
     def _on_default(self, i):
         nm = self.cb_default.itemData(i)
         self.default = next((x for x in self.atts if x['name'] == nm), self.default)
@@ -3403,6 +3483,8 @@ class AnimCreateDialog(QDialog):
             e = {'name': a['name'], 'fps': a['fps'], 'loop': a['loop']}
             if a.get('next') in self.atts and not a['loop']:
                 e['next'] = a['next']['name']
+            if a.get('role'):
+                e['role'] = a['role']
             if a.get('frames'):
                 e['frames'] = a['frames']
             else:
@@ -3420,8 +3502,11 @@ class AnimCreateDialog(QDialog):
     @staticmethod
     def _item_text(a):
         if a.get('frames'):
-            return "%s  \u00b7  %d fotogramas" % (a['name'] or "(sin nombre)", len(a['frames']))
-        return "%s  \u00b7  espejo de \u00ab%s\u00bb" % (a['name'] or "(sin nombre)", a['src']['name'])
+            t = "%s  \u00b7  %d fotogramas" % (a['name'] or "(sin nombre)", len(a['frames']))
+        else:
+            t = "%s  \u00b7  espejo de \u00ab%s\u00bb" % (a['name'] or "(sin nombre)", a['src']['name'])
+        rt = next((r[1] for r in ANIM_ROLES if r[0] == a.get('role')), None)
+        return t + ("  \u00b7  " + rt.lower() if rt else "")
 
     def _refresh(self, select=None):
         prev, self._busy = self._busy, True
@@ -3546,6 +3631,249 @@ class AnimCreateDialog(QDialog):
         super().reject()
 
 
+class _AnimPet(QObject):
+    """[PACK220] Comportamiento de un widget animado. Mira el cursor 20 veces por segundo (solo mientras se ve):
+    - mirar: si el raton se mueve, el widget lo mira con la actitud de papel 'mirar' (fotograma 1 de frente; los demas, direcciones
+      repartidas empezando a la derecha y en contra del reloj); cuando el raton se queda quieto, vuelve a su actitud.
+    - encima / clic: con el raton encima, la actitud 'encima'; al hacer clic, la actitud 'clic' (y luego, la suya).
+    - pasear: de vez en cuando anda un trecho a la derecha o a la izquierda (actitud 'andar'; hacia la izquierda, 'andar_izq' o 'andar'
+      en espejo), sin salirse de su pantalla, y se queda donde acaba (sin entrar en deshacer).
+    No cambia lo guardado del widget salvo su posicion al terminar un paseo."""
+    POLL_MS = 50
+    LOOK_HOLD = 2.5                                    # segundos mirando despues de que el raton se pare
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.w = win
+        self.state = 'idle'
+        self.last_cur = None
+        self.moved_at = 0.0
+        self.react_until = 0.0
+        self.next_walk = time.monotonic() + random.uniform(8.0, 20.0)
+        self.walk = None
+        self.t = QTimer(self)
+        self.t.setInterval(self.POLL_MS)
+        self.t.timeout.connect(self._poll)
+        self.wt = QTimer(self)
+        self.wt.setTimerType(Qt.PreciseTimer)
+        self.wt.setInterval(33)
+        self.wt.timeout.connect(self._walk_step)
+        self._poke_t = 0.0
+
+    # ---- ajustes del widget
+    def cfg(self):
+        a = (self.w.current_template_data.get('layer2') or {}).get('anim')
+        a = a if isinstance(a, dict) else {}
+        try:
+            every = max(5.0, float(a.get('walk_every', 60) or 60))
+        except (TypeError, ValueError):
+            every = 60.0
+        return {'eyes': a.get('eyes', True) is not False, 'react': a.get('react', True) is not False,
+                'walk': a.get('walk', True) is not False, 'every': every}
+
+    def roles(self):
+        return anim_roles(self.w._l2_anim)
+
+    def wanted(self):
+        """True si este widget tiene algo que hacer (algun papel con su opcion activa)."""
+        r, c = self.roles(), self.cfg()
+        return bool((c['eyes'] and 'mirar' in r) or (c['react'] and ('encima' in r or 'clic' in r)) or (c['walk'] and 'andar' in r))
+
+    def sync(self):
+        w = self.w
+        on = (w._l2_anim is not None and w.isVisible() and not w._l2_anim_paused and not getattr(w, '_is_closing', False)
+              and not self._paused_all() and self.wanted())
+        if on and not self.t.isActive():
+            self.last_cur = None
+            self.t.start()
+        elif not on:
+            self.t.stop()
+            if self.state != 'idle':
+                self.to_idle(save=self.state == 'walk')
+
+    def stop(self):
+        self.t.stop()
+        self.wt.stop()
+
+    def _paused_all(self):
+        try:
+            return bool(self.w.manager.anims_paused_all())
+        except Exception:
+            return False
+
+    # ---- estados
+    def to_idle(self, save=False):
+        w = self.w
+        was_walk = self.state == 'walk'
+        self.wt.stop()
+        self.walk = None
+        self.state = 'idle'
+        w.anim_runtime(att=w._l2_anim_base_att, hold=False, rflip=False, restart=True)
+        if was_walk:
+            self.next_walk = time.monotonic() + self._interval()
+            if save:
+                self._save_pos()
+
+    def _interval(self):
+        e = self.cfg()['every']
+        return random.uniform(e * 0.6, e * 1.4)
+
+    def _cursor_over(self, cur):
+        w = self.w
+        lp = w.mapFromGlobal(cur)
+        if not w.rect().contains(lp):
+            return False
+        hw = getattr(w, '_hit_win', None)
+        return True if hw is None or hw.isEmpty() else hw.contains(lp)
+
+    def _poll(self):
+        w = self.w
+        if w._l2_anim is None or not w.isVisible():
+            self.sync()
+            return
+        now = time.monotonic()
+        cur = QCursor.pos()
+        if cur != self.last_cur:
+            if self.last_cur is not None:
+                self.moved_at = now
+            self.last_cur = cur
+        busy = (QApplication.mouseButtons() != Qt.NoButton or getattr(w, '_is_window_dragging', False)
+                or getattr(w, '_is_layer_dragging', False) or w.layer1_editor.isVisible() or QApplication.activePopupWidget() is not None)
+        over = self._cursor_over(cur)
+        r, c = self.roles(), self.cfg()
+        if self.state == 'walk':
+            if busy or over:
+                self.to_idle(save=True)
+            return
+        if self.state == 'click':
+            if now < self.react_until:
+                return
+            self.to_idle()
+        if c['react'] and 'encima' in r and over and not busy:
+            if self.state != 'hover':
+                self.state = 'hover'
+                w.anim_runtime(att=r['encima'], hold=False, rflip=False, restart=True)
+            return
+        if self.state == 'hover':
+            self.to_idle()
+        if c['eyes'] and 'mirar' in r and now - self.moved_at < self.LOOK_HOLD and self.moved_at > 0:
+            self.state = 'look'
+            w.anim_runtime(att=r['mirar'], idx=self._look_index(r['mirar'], cur), hold=True, rflip=False)
+            return
+        if self.state == 'look':
+            self.to_idle()
+        if c['walk'] and 'andar' in r and not busy and not over and now >= self.next_walk:
+            self.next_walk = now + self._interval()
+            self._walk_start(r)
+
+    def _look_index(self, att_name, cur):
+        """Fotograma de 'mirar' segun donde esta el raton: 0 si esta encima de la cara; si no, la direccion mas cercana."""
+        import math
+        w = self.w
+        meta = w._l2_anim
+        att = anim_att(meta, att_name)
+        n = att['count']
+        if n <= 1:
+            return 0
+        lab = w.layer2_label
+        c = lab.mapToGlobal(QPoint(lab.width() // 2, lab.height() // 2))
+        dx, dy = cur.x() - c.x(), cur.y() - c.y()
+        if math.hypot(dx, dy) < max(lab.width(), lab.height()) * 0.35:
+            return 0
+        ang = math.degrees(math.atan2(-dy, dx)) % 360.0
+        flip = bool(att.get('flip')) != bool(w._l2_anim_flip)
+        if flip:
+            ang = (180.0 - ang) % 360.0
+        dirs = n - 1
+        return 1 + int(round(ang / (360.0 / dirs))) % dirs
+
+    def clicked(self):
+        r, c = self.roles(), self.cfg()
+        if not (c['react'] and 'clic' in r):
+            return False
+        att = anim_att(self.w._l2_anim, r['clic'])
+        self.wt.stop()
+        self.walk = None
+        self.state = 'click'
+        spd = max(0.05, float(self.w._l2_anim_speed or 1.0))
+        self.react_until = time.monotonic() + (att['count'] / max(0.1, att['fps'] * spd) + 0.15 if not att.get('loop', True) else 1.5)
+        self.w.anim_runtime(att=r['clic'], hold=False, rflip=False, restart=True)
+        return True
+
+    def pressed(self):
+        if self.state == 'walk':
+            self.to_idle(save=True)
+
+    # ---- paseo
+    def walk_now(self, direction=0):
+        """Empieza un paseo ya (direction: 1 derecha, -1 izquierda, 0 al azar). Devuelve False si no puede."""
+        r = self.roles()
+        if 'andar' not in r or self.w._l2_anim is None or not self.w.isVisible():
+            return False
+        return self._walk_start(r, direction)
+
+    def _walk_start(self, r, direction=0):
+        w = self.w
+        g = w.frameGeometry()
+        scr = QGuiApplication.screenAt(g.center()) or w.screen() or QGuiApplication.primaryScreen()
+        if scr is None:
+            return False
+        ag = scr.availableGeometry()
+        lo, hi = ag.left(), ag.right() - g.width()
+        if hi <= lo:
+            return False
+        lw = max(1, w.layer2_label.width())
+        dist = random.uniform(max(80.0, lw * 1.2), max(160.0, lw * 4.0))
+        d = direction or random.choice((-1, 1))
+        if d > 0 and g.x() + dist > hi and g.x() - dist >= lo:
+            d = -1
+        elif d < 0 and g.x() - dist < lo and g.x() + dist <= hi:
+            d = 1
+        tx = max(lo, min(hi, g.x() + d * dist))
+        if abs(tx - g.x()) < 20:
+            return False
+        if tx < g.x():
+            att, rflip = (r['andar_izq'], False) if 'andar_izq' in r else (r['andar'], True)
+        else:
+            att, rflip = r['andar'], False
+        speed = max(25.0, lw * 0.5) * max(0.05, float(w._l2_anim_speed or 1.0))
+        self.walk = {'x0': float(g.x()), 'y': w.pos().y(), 'tx': float(tx), 't0': time.monotonic(),
+                     'dur': abs(tx - g.x()) / speed, 'dx': w.pos().x() - g.x()}
+        self.state = 'walk'
+        w.anim_runtime(att=att, hold=False, rflip=rflip, restart=True)
+        self.wt.start()
+        log_info(w.widget_id, "[animaci\u00f3n] paseo de %d px" % int(tx - g.x()))
+        return True
+
+    def _walk_step(self):
+        wk, w = self.walk, self.w
+        if wk is None or self.state != 'walk':
+            self.wt.stop()
+            return
+        p = min(1.0, (time.monotonic() - wk['t0']) / max(0.05, wk['dur']))
+        x = wk['x0'] + (wk['tx'] - wk['x0']) * p
+        w.move(int(round(x)) + wk['dx'], wk['y'])
+        now = time.monotonic()
+        if now - self._poke_t > 0.1:
+            self._poke_t = now
+            try:
+                w.manager.cable_overlay_poke()
+            except Exception:
+                pass
+        if p >= 1.0:
+            self.to_idle(save=True)
+
+    def _save_pos(self):
+        w = self.w
+        g = w.current_template_data.setdefault('geometry', {})
+        g['x'], g['y'] = w.pos().x(), w.pos().y()
+        try:
+            w.manager.update_widget_state(w.widget_id, w.current_template_data)
+            w.manager.cable_overlay_poke()
+        except Exception as e:
+            log_warn(w.widget_id, "paseo: no se pudo guardar la posici\u00f3n: %s" % e)
+
+
 class StickerWindow(QMainWindow):
 
     MULTI_CLICK_MSEC = 400   # ventana (ms) para encadenar doble / triple clic
@@ -3629,6 +3957,8 @@ class StickerWindow(QMainWindow):
         self._anim_crops, self._anim_disp, self._anim_masks = {}, {}, {}
         self._l2_anim_att, self._l2_anim_idx = None, 0
         self._l2_anim_paused, self._l2_anim_speed, self._l2_anim_flip = False, 1.0, False
+        self._l2_anim_base_att, self._l2_anim_hold, self._l2_anim_rflip = None, False, False      # [PACK220] su actitud, fotograma fijo, espejo del paseo
+        self._pet = None
         
         self._hue_scroll_layer_num = 0
         self._hue_scroll_serial = 0
@@ -4746,7 +5076,7 @@ class StickerWindow(QMainWindow):
         self.layer1_editor.raise_()
 
         _l1_vacia = l1_content_type == 'text' and not re.sub(r'<[^>]+>', '', str(l1_data.get('content') or '')).strip()          # [PACK154] capa 1 sin texto sobre una web
-        if l2_content_type == 'web' and (l1_content_type == 'png' or _l1_vacia):
+        if (l2_content_type == 'web' and (l1_content_type == 'png' or _l1_vacia)) or (_l1_vacia and self._l2_anim is not None):     # [PACK220] tambien sobre una animacion
             log_debug(self.widget_id, "L1 (PNG o vacia) sobre L2 (Web). Haciendo L1 click-through.")
             self.layer1_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         else:
@@ -4757,6 +5087,7 @@ class StickerWindow(QMainWindow):
         self._l2_clip_refresh()
         self._recalculate_and_normalize()
         self._anim_sync()                                  # [PACK219]
+        self._pet_sync()                                   # [PACK220]
 
     def update_window_mask(self):
         # THROTTLE (no debounce): la primera peticion arranca el timer y las siguientes
@@ -5035,11 +5366,14 @@ class StickerWindow(QMainWindow):
         t = getattr(self, '_l2_anim_timer', None)
         if t is not None:
             t.stop()
+        if self._pet is not None:                          # [PACK220]
+            self._pet.sync()
 
     def showEvent(self, event):
         super().showEvent(event)
         if self._l2_anim is not None:                      # [PACK219]
             QTimer.singleShot(0, self._anim_sync)
+            QTimer.singleShot(0, self._pet_sync)
         wh = self.windowHandle()
         if wh is not None and getattr(self, '_screen_hook_obj', None) is not wh:
             self._screen_hook_obj = wh
@@ -5199,6 +5533,8 @@ class StickerWindow(QMainWindow):
 
     def mousePressEvent(self, event):
         self.manager._last_wid = self.widget_id             # [PACK105] "ultimo widget usado" (teclas globales)
+        if self._pet is not None:                           # [PACK220] cogerlo para un paseo
+            self._pet.pressed()
         self.setFocus()
         QToolTip.hideText()
         
@@ -6004,6 +6340,9 @@ class StickerWindow(QMainWindow):
                     self._potential_drag_target = None
                     return
 
+                if self._pet is not None and event.modifiers() == Qt.NoModifier and getattr(self, '_click_count', 1) == 1 \
+                        and self._get_inline_edit_target(click_pos) is None:
+                    self._pet.clicked()                     # [PACK220] reaccion al clic (la actitud de papel 'clic')
                 # Un CLIC entra en modo edicion. Capa 1: inmediato (se cancela solo si llega un 2o clic = doble clic).
                 # Capa 2 (abre un dialogo modal): se espera la ventana de doble clic antes de abrirlo.
                 if getattr(self, '_click_count', 1) == 1 and event.modifiers() == Qt.NoModifier \
@@ -6173,7 +6512,8 @@ class StickerWindow(QMainWindow):
 
     def _get_inline_edit_target(self, click_pos):
         l1_data = self.current_template_data.get('layer1', {})
-        if l1_data.get('type') == 'text' and self.layer1_label.geometry().contains(click_pos):
+        if l1_data.get('type') == 'text' and self.layer1_label.geometry().contains(click_pos) \
+                and not self.layer1_label.testAttribute(Qt.WA_TransparentForMouseEvents):        # [PACK220] una capa 1 vacia que deja pasar los clics no se edita con un clic
             return 1 
             
         l2_data = self.current_template_data.get('layer2', {})
@@ -6851,6 +7191,8 @@ class StickerWindow(QMainWindow):
         self.widget_timer.stop()
         if getattr(self, '_l2_anim_timer', None) is not None:          # [PACK219]
             self._l2_anim_timer.stop()
+        if self._pet is not None:                                       # [PACK220]
+            self._pet.stop()
         if self.manager.app_is_quitting:
             event.accept()
             return
@@ -7753,6 +8095,9 @@ class StickerWindow(QMainWindow):
             t = getattr(self, '_l2_anim_timer', None)
             if t is not None:
                 t.stop()
+            if self._pet is not None:                      # [PACK220]
+                self._pet.stop()
+                self._pet.state = 'idle'
             return
         if not same:
             self._l2_sheet = None
@@ -7762,6 +8107,12 @@ class StickerWindow(QMainWindow):
         if not (same and att == self._l2_anim_att):
             self._l2_anim_idx = 0
         self._l2_anim_att = att
+        self._l2_anim_base_att = att                       # [PACK220] al recargar se vuelve a la suya (un paseo a medias se acaba)
+        self._l2_anim_hold, self._l2_anim_rflip = False, False
+        if self._pet is not None:
+            self._pet.wt.stop()
+            self._pet.walk = None
+            self._pet.state = 'idle'
         self._l2_anim_paused = bool(st.get('paused', False))
         try:
             sp = float(st.get('speed', 1.0) or 1.0)
@@ -7775,7 +8126,7 @@ class StickerWindow(QMainWindow):
         return a is not None and s is not None and not s.isNull() and s.width() == a.get('sw') and s.height() == a.get('sh')
 
     def _anim_flip_of(self, att):
-        return bool(att.get('flip')) != bool(self._l2_anim_flip)
+        return (bool(att.get('flip')) != bool(self._l2_anim_flip)) != bool(self._l2_anim_rflip)
 
     def _anim_crop(self, name, idx):
         """Fotograma idx de la actitud (con su espejo), recortado de la hoja con sus efectos; cacheado."""
@@ -7876,7 +8227,7 @@ class StickerWindow(QMainWindow):
             t.stop()
             return
         att = anim_att(a, self._l2_anim_att)
-        if att['count'] <= 1 or (not att.get('loop', True) and self._l2_anim_idx >= att['count'] - 1 and not att.get('next')):
+        if self._l2_anim_hold or att['count'] <= 1 or (not att.get('loop', True) and self._l2_anim_idx >= att['count'] - 1 and not att.get('next')):
             t.stop()
             return
         fps = float(att.get('fps') or a.get('fps') or ANIM_DEFAULT_FPS) * float(self._l2_anim_speed or 1.0)
@@ -7950,6 +8301,13 @@ class StickerWindow(QMainWindow):
             self._l2_anim_att, self._l2_anim_idx = st['att'], 0
         elif st.get('restart'):
             self._l2_anim_idx = 0
+        if 'att' in st and st['att'] in [x['name'] for x in a['att']]:          # [PACK220] la que se elige pasa a ser la suya
+            self._l2_anim_base_att = st['att']
+            self._l2_anim_hold, self._l2_anim_rflip = False, False
+            if self._pet is not None and self._pet.state != 'idle':
+                self._pet.wt.stop()
+                self._pet.walk = None
+                self._pet.state = 'idle'
         if 'paused' in st:
             self._l2_anim_paused = bool(st['paused'])
         if 'speed' in st:
@@ -7960,7 +8318,49 @@ class StickerWindow(QMainWindow):
         if 'flip' in st and bool(st['flip']) != self._l2_anim_flip:
             self._l2_anim_flip = bool(st['flip'])
         self._anim_refresh()
+        self._pet_sync()                                   # [PACK220] (pausa, opciones de comportamiento...)
         return True
+
+    def anim_runtime(self, att=None, idx=None, hold=None, rflip=None, restart=False):
+        """[PACK220] Cambio de un momento (lo usa el comportamiento): actitud, fotograma fijo (hold), espejo del paseo. No toca lo guardado."""
+        a = self._l2_anim
+        if a is None:
+            return False
+        ch = False
+        if att is not None and att in [x['name'] for x in a['att']] and att != self._l2_anim_att:
+            self._l2_anim_att, self._l2_anim_idx = att, 0
+            ch = True
+        elif restart and self._l2_anim_idx != 0:
+            self._l2_anim_idx = 0
+            ch = True
+        if hold is not None and bool(hold) != self._l2_anim_hold:
+            self._l2_anim_hold = bool(hold)
+            ch = True
+        if rflip is not None and bool(rflip) != self._l2_anim_rflip:
+            self._l2_anim_rflip = bool(rflip)
+            ch = True
+        if idx is not None:
+            i = max(0, min(int(idx), anim_att(a, self._l2_anim_att)['count'] - 1))
+            if i != self._l2_anim_idx:
+                self._l2_anim_idx = i
+                ch = True
+        if ch:
+            self._anim_refresh()
+        else:
+            self._anim_sync()
+        return True
+
+    def _pet_sync(self):
+        """[PACK220] Crea, arranca o para el comportamiento segun la animacion y sus opciones."""
+        if self._l2_anim is None:
+            if self._pet is not None:
+                self._pet.stop()
+            return
+        if self._pet is None:
+            if not anim_roles(self._l2_anim):
+                return
+            self._pet = _AnimPet(self)
+        self._pet.sync()
 
     def anim_override_meta(self, meta):
         """Vista en vivo del dialogo de animacion: la misma hoja con otra descripcion (nombres, velocidades, espejos...), sin reescribir el archivo."""
@@ -16460,7 +16860,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 219                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 220                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -27730,14 +28130,17 @@ class WidgetManager(QObject):
         base_note_action = QAction("Nueva nota && forma de papel...", self)
         base_note_action.triggered.connect(self.show_base_note_dialog)
         menu.addAction(base_note_action)
-        html_action = QAction("Nuevo widget HTML desde un archivo...", self)          # [PACK154]
-        html_action.setToolTip("Crea un widget cuya capa 2 es una p\u00e1gina HTML tuya (un reloj, un panel...). Se copia a la carpeta html de los datos.")
-        html_action.triggered.connect(lambda _c=False: self.new_html_widget())
-        menu.addAction(html_action)
-        anim_action = QAction("Nuevo widget animado...", self)          # [PACK219]
+        kind_menu = QMenu("Nuevo widget de otro tipo", menu)          # [PACK220] los widgets que no salen de un modelo
+        kind_menu.setToolTipsVisible(True)
+        anim_action = QAction("Animado (fotogramas PNG o GIF)...", self)          # [PACK219]
         anim_action.setToolTip("Un widget con una animaci\u00f3n: fotogramas PNG transparentes (una subcarpeta por actitud) o un GIF / WebP animado")
         anim_action.triggered.connect(lambda _c=False: self.anim_dialog(None))
-        menu.addAction(anim_action)
+        kind_menu.addAction(anim_action)
+        html_action = QAction("HTML (una p\u00e1gina tuya)...", self)          # [PACK154]
+        html_action.setToolTip("Crea un widget cuya capa 2 es una p\u00e1gina HTML tuya (un reloj, un panel...). Se copia a la carpeta html de los datos.")
+        html_action.triggered.connect(lambda _c=False: self.new_html_widget())
+        kind_menu.addAction(html_action)
+        menu.addMenu(kind_menu)
         browser_action = QAction("Navegador de widgets...", self)
         browser_action.triggered.connect(lambda: self.show_browser())
         menu.addAction(browser_action)
@@ -28476,6 +28879,7 @@ class WidgetManager(QObject):
         for w in list(self.widgets.values()):
             try:
                 w._anim_sync()
+                w._pet_sync()
             except Exception:
                 pass
         self.save_global_state()
@@ -28486,7 +28890,7 @@ class WidgetManager(QObject):
         st, win = self.global_state.get(widget_id), self.widgets.get(widget_id)
         if not isinstance(st, dict) or not isinstance(st.get('template_data'), dict):
             return False
-        kw = {k: v for k, v in kw.items() if k in ('att', 'paused', 'speed', 'flip', 'restart') and v is not None}
+        kw = {k: v for k, v in kw.items() if k in ('att', 'paused', 'speed', 'flip', 'restart', 'eyes', 'react', 'walk', 'walk_every') and v is not None}
         if persist:
             tds = [st['template_data']]
             if win is not None and win.current_template_data is not st['template_data']:
@@ -28499,6 +28903,9 @@ class WidgetManager(QObject):
                     a.pop('speed', None)
                 for k in ('paused', 'flip'):
                     if a.get(k) is False:
+                        a.pop(k, None)
+                for k in ('eyes', 'react', 'walk'):                # [PACK220] por defecto, activas
+                    if a.get(k) is True:
                         a.pop(k, None)
                 l2['anim'] = a
             self.save_global_state()
@@ -28546,6 +28953,38 @@ class WidgetManager(QObject):
             act.triggered.connect(lambda _c=False, v_=v: self.anim_set(widget_id, speed=v_))
             sp_m.addAction(act)
         am.addMenu(sp_m)
+        roles = anim_roles(meta)                           # [PACK220] comportamiento
+        am.addSeparator()
+        for key, txt, need, tip in (('eyes', "Mirar al rat\u00f3n", ('mirar',), "Necesita una actitud con el papel \u00abMirar al rat\u00f3n\u00bb"),
+                                    ('react', "Reaccionar al rat\u00f3n (encima y clic)", ('encima', 'clic'), "Necesita una actitud con el papel \u00abCon el rat\u00f3n encima\u00bb o \u00abAl hacer clic\u00bb"),
+                                    ('walk', "Pasear de vez en cuando", ('andar',), "Necesita una actitud con el papel \u00abAndar\u00bb")):
+            act = QAction(txt, am)
+            act.setCheckable(True)
+            has = any(r in roles for r in need)
+            act.setChecked(has and st.get(key, True) is not False)
+            act.setEnabled(has)
+            if not has:
+                act.setToolTip(tip)
+            act.triggered.connect(lambda c=False, k=key: self.anim_set(widget_id, **{k: bool(c)}))
+            am.addAction(act)
+        if 'andar' in roles:
+            ev_m = QMenu("Cada cu\u00e1nto pasea", am)
+            g3 = QActionGroup(ev_m)
+            try:
+                cur_ev = float(st.get('walk_every', 60) or 60)
+            except (TypeError, ValueError):
+                cur_ev = 60.0
+            for secs, t in ((15, "A menudo (cada 15 s m\u00e1s o menos)"), (60, "De vez en cuando (cada minuto)"), (300, "Poco (cada 5 minutos)"), (900, "Muy poco (cada 15 minutos)")):
+                act = QAction(t, ev_m)
+                act.setCheckable(True)
+                act.setChecked(abs(cur_ev - secs) < 0.5)
+                g3.addAction(act)
+                act.triggered.connect(lambda _c=False, s_=secs: self.anim_set(widget_id, walk_every=s_))
+                ev_m.addAction(act)
+            am.addMenu(ev_m)
+            a_go = QAction("Dar un paseo ahora", am)
+            a_go.triggered.connect(lambda: self.anim_walk_now(widget_id))
+            am.addAction(a_go)
         am.addSeparator()
         a_all = QAction("Pausar todas las animaciones", am)
         a_all.setCheckable(True)
@@ -28554,6 +28993,16 @@ class WidgetManager(QObject):
         am.addAction(a_all)
         parent_menu.addMenu(am)
         return am
+
+    def anim_walk_now(self, widget_id):
+        """[PACK220] Que el widget de un paseo ya."""
+        win = self.widgets.get(widget_id)
+        if win is None or win._l2_anim is None:
+            return False
+        win._pet_sync()
+        if win._pet is None:
+            return False
+        return win._pet.walk_now()
 
     def _anim_fill_td(self, td, rel, meta, new=False):
         """Pone la animacion en la capa 2 de unos datos de widget. En un widget que ya existe se conserva el recuadro de la capa (la animacion
@@ -30201,7 +30650,10 @@ class WidgetManager(QObject):
         (lorem ipsum, con el formato del texto de ahora); el contenido que tiene el widget no se guarda."""
         td = copy.deepcopy(td)
         l1 = td.get('layer1')
-        if isinstance(l1, dict) and l1.get('type') == 'text':
+        l2 = td.get('layer2') if isinstance(td.get('layer2'), dict) else {}
+        _over = l2.get('type') == 'web' or (l2.get('type') == 'png' and anim_meta_for(str(l2.get('content') or '')) is not None)
+        _empty = isinstance(l1, dict) and not re.sub(r'<[^>]+>', '', str(l1.get('content') or '')).strip()
+        if isinstance(l1, dict) and l1.get('type') == 'text' and not (_over and _empty):          # [PACK220] sin lorem ipsum encima de una animacion o una web
             l1['content'] = self._blank_keep_format(l1.get('content'), TPL_SAMPLE_TEXT) or TPL_SAMPLE_TEXT
         if isinstance(td.get('base_note'), dict) and 'text' in td['base_note']:
             td['base_note']['text'] = TPL_SAMPLE_TEXT

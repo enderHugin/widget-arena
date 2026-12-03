@@ -1,7 +1,7 @@
 #!/bin/bash
 # regresion.sh — todas las pruebas, 6 a la vez. Solo muestra las que fallan (y el final de su salida).
 # uso: tests/regresion.sh [app.py]
-# Ojo: t199, t203, t210b y t211 miden tiempos o comparan imagenes y a veces fallan solo por la carga de ir en paralelo:
+# Ojo: t199, t203, t210b, t211, t211b y t215 miden tiempos, comparan imagenes o simulan clics y a veces fallan solo por la carga de ir en paralelo:
 # si falla una de esas, repitela sola con runtest.sh antes de darla por rota.
 H=$(cd "$(dirname "$0")" && pwd); APP=${1:-$(dirname "$H")/widget_arena.py}
 run() { if [ "$1" = t210b.py ]; then export QT_QPA_PLATFORM="offscreen:configfile=$H/pantallas_2.json"; fi

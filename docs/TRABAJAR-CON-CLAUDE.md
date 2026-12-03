@@ -43,7 +43,7 @@ Cada cambio que llega a los usuarios es un **pack** con número (`APP_PACK` en `
 - `tests/regresion.sh` las ejecuta todas, 6 a la vez, y solo muestra las que fallan.
 - Cómo es una prueba: empieza con `exec(open(D + '/head.py').read())`, crea `mgr = wa.WidgetManager(app, None)`, comprueba cosas con `ok(cond, 'mensaje')` y termina imprimiendo `FIN OK`.
 - **Menús en las pruebas:** no se puede sustituir `QMenu.exec` en PySide6 (se cuelga). Usa un `QTimer` que mire `QApplication.activePopupWidget()`, lea o pulse la acción y cierre el menú.
-- **Pruebas que a veces fallan solo por la carga** al ir en paralelo: t199, t203, t210b y t211 (miden tiempos o comparan imágenes). Repítelas solas antes de darlas por rotas.
+- **Pruebas que a veces fallan solo por la carga** al ir en paralelo: t199, t203, t210b, t211, t211b y t215 (miden tiempos, comparan imágenes o simulan clics). Repítelas solas antes de darlas por rotas.
 - t210b necesita dos pantallas falsas: `regresion.sh` ya le pasa `pantallas_2.json`.
 
 ## La web

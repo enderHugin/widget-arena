@@ -41,11 +41,29 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
 - `fw` × `fh` es el tamaño de cada celda. El fotograma `i` está en la columna `i % cols` y la fila `i // cols`.
 - Cada actitud es un tramo de fotogramas (`start`, `count`), con sus fotogramas por segundo (`fps`). Si no se repite (`loop: false`), al terminar se queda en el último fotograma o pasa a la actitud `next`. Con `flip`, los fotogramas se ven en espejo (así se reutilizan, por ejemplo, para andar hacia el otro lado).
 - `default` es la actitud con la que empieza.
-- En el widget, la capa 2 lleva `"anim": {"att": "...", "paused": false, "speed": 1.0, "flip": false}`, con la actitud elegida, la pausa, la velocidad (multiplica los fps) y el espejo de todo el widget.
+- `role` (desde el pack 220) es el **papel** de la actitud en el comportamiento del widget:
+
+  | Papel | Para qué |
+  |---|---|
+  | `andar` | Andar hacia la derecha cuando pasea. |
+  | `andar_izq` | Andar hacia la izquierda. Si no hay, se usa `andar` en espejo. |
+  | `mirar` | Mirar al ratón. El fotograma 1 mira de frente (ratón encima de la cara). Los demás son direcciones repartidas por igual, empezando a la derecha y en contra del reloj: con 9 fotogramas, derecha, arriba-derecha, arriba, arriba-izquierda, izquierda, abajo-izquierda, abajo y abajo-derecha. |
+  | `encima` | Con el ratón encima. |
+  | `clic` | Al hacer clic. Si no se repite, al terminar vuelve a la suya. |
+
+  Si una actitud no dice su papel, se deduce del nombre: andar/caminar/walk, andar_izquierda/walk_left, mirar/ojos/look, encima/contento/hover, clic/tocar/saltar/jump.
+- En el widget, la capa 2 lleva `"anim": {"att": "...", "paused": false, "speed": 1.0, "flip": false, "eyes": true, "react": true, "walk": true, "walk_every": 60}`:
+  - `att`: la actitud elegida (la suya).
+  - `paused`: la pausa.
+  - `speed`: la velocidad (multiplica los fps).
+  - `flip`: el espejo de todo el widget.
+  - `eyes`, `react` y `walk`: si mira al ratón, si reacciona (encima y clic) y si pasea.
+  - `walk_every`: cada cuántos segundos pasea, más o menos.
+  - Las opciones que no están se toman como activas. El comportamiento no cambia lo guardado, salvo la posición al acabar un paseo, que no entra en deshacer.
 
 ## Montarla desde una carpeta
 
-*Nuevo widget animado…* (bandeja) o *Contenido › Capa 2 › Poner una animación…* (menú del widget) la montan:
+*Nuevo widget de otro tipo › Animado…* (bandeja) o *Contenido › Capa 2 › Poner una animación…* (menú del widget) la montan:
 
 ```
 mi-personaje/
@@ -57,9 +75,10 @@ mi-personaje/
 
 ```
 {"fps": 12, "inicial": "quieto",
- "actitudes": {"andar":     {"fps": 10},
-               "saltar":    {"repetir": false, "luego": "quieto"},
-               "andar_izq": {"espejo_de": "andar"}}}
+ "actitudes": {"andar":     {"fps": 10, "papel": "andar"},
+               "saltar":    {"repetir": false, "luego": "quieto", "papel": "clic"},
+               "andar_izq": {"espejo_de": "andar", "papel": "andar_izq"},
+               "mirar":     {"papel": "mirar"}}}
 ```
 
 - Si los fotogramas no son todos del mismo tamaño, cada uno va centrado y apoyado abajo en una celda del tamaño del mayor, para que los pies queden en el suelo.

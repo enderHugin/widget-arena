@@ -1,3 +1,14 @@
+## Pack 220 · 2026-12-03
+- **Los widgets animados tienen comportamiento:**
+  - **Mira al ratón:** cuando mueves el ratón, el widget lo mira. Cuando lo dejas quieto, vuelve a lo suyo.
+  - **Reacciona:** con el ratón encima hace una cosa (la gota se pone contenta) y al hacer clic otra (salta).
+  - **Pasea de vez en cuando:** anda un trecho a la derecha o a la izquierda sin salirse de su pantalla. Si lo coges a medio paseo, se para donde está. Su nueva posición se guarda, sin entrar en deshacer.
+- Cada actitud tiene un **papel**: andar, andar hacia la izquierda, mirar al ratón, con el ratón encima o al hacer clic. Se elige en el diálogo de la animación o en el `anim.json`, y si no se dice, se deduce del nombre (andar, mirar, saltar…). Para mirar al ratón, la actitud lleva un fotograma de frente y otros mirando hacia cada dirección. Detalles en `docs/FORMATOS-ARCHIVO.md`.
+- Menú del widget, **Contenido › Capa 2 › Animación**: *Mirar al ratón*, *Reaccionar al ratón (encima y clic)*, *Pasear de vez en cuando*, *Cada cuánto pasea* y *Dar un paseo ahora*. Si la animación no tiene la actitud que hace falta, la opción sale apagada.
+- Arreglado: en un widget animado, un clic abría la edición de la capa de texto vacía que tiene encima. Ahora esa capa deja pasar los clics, como ya pasaba sobre una página HTML.
+- Bandeja: *Animado* y *HTML* están en el submenú **Nuevo widget de otro tipo**.
+- El widget solo mira el cursor (20 veces por segundo) mientras se ve y tiene algún comportamiento activo. En pausa, oculto o con *Pausar todas las animaciones*, no gasta nada.
+
 ## Pack 219 · 2026-12-03
 - **Widgets animados.** La capa 2 de un widget puede ser una animación con transparencia y varias **actitudes** (quieto, andar, saltar…). Cada actitud tiene su velocidad, se repite o se reproduce una vez, y al terminar puede pasar a otra (por ejemplo, de saltar a quieto).
   - **Bandeja › Nuevo widget animado…**, o en un widget, **Contenido › Capa 2 › Poner una animación…**: eliges una carpeta con una subcarpeta por actitud y dentro sus fotogramas PNG con fondo transparente, numerados en orden. También valen imágenes sueltas o un GIF / WebP animado.
