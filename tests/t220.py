@@ -158,7 +158,8 @@ def _walk(m, path=()):
 m1 = mgr.build_widget_context_menu(wid)
 items = _walk(m1)
 names = [p[-1] for p, a in items if 'Animación' in p]
-ok(all(x in names for x in ('Mirar al ratón', 'Reaccionar al ratón (encima y clic)', 'Pasear de vez en cuando', 'Dar un paseo ahora')), 'menu: opciones del comportamiento')
+names = [x.replace('\t', ' (') + ')' if '\t' in x else x for x in names]          # [PACK227] el parentesis largo va a la columna de la derecha
+ok(all(x in names for x in ('Mirar al ratón', 'Reaccionar al ratón (encima, clic y doble clic)', 'Pasear de vez en cuando', 'Dar un paseo ahora')), 'menu: opciones del comportamiento')
 act = next(a for p, a in items if p[-1] == 'Dar un paseo ahora')
 act.trigger()
 ok(pet.state == 'walk', 'Dar un paseo ahora')

@@ -53,8 +53,9 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
   | `mirar` | Mirar al ratón. El fotograma 1 mira de frente (ratón encima de la cara). Los demás son direcciones repartidas por igual, empezando a la derecha y en contra del reloj: con 9 fotogramas, derecha, arriba-derecha, arriba, arriba-izquierda, izquierda, abajo-izquierda, abajo y abajo-derecha. |
   | `encima` | Con el ratón encima. |
   | `clic` | Al hacer clic. Si no se repite, al terminar vuelve a la suya. |
+  | `doble` | Al hacer doble clic (desde el pack 227). Si no hay, el doble clic repite la de `clic`. En un widget animado el doble clic **no lo oculta** (eso, en su menú o con Ctrl + doble clic, que oculta todos). |
 
-  Si una actitud no dice su papel, se deduce del nombre: andar/caminar/walk, andar_izquierda/walk_left, mirar/ojos/look, encima/contento/hover, clic/tocar/saltar/jump.
+  Si una actitud no dice su papel, se deduce del nombre: andar/caminar/walk, andar_izquierda/walk_left, mirar/ojos/look, encima/contento/hover, clic/tocar/saltar/jump, doble/doble_clic/double_click.
 - En el widget, la capa 2 lleva `"anim": {"att": "...", "paused": false, "speed": 1.0, "flip": false, "pixel": true, "eyes": true, "react": true, "walk": true, "walk_every": 60}`:
   - `att`: la actitud elegida (la suya).
   - `paused`: la pausa.

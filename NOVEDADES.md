@@ -1,3 +1,11 @@
+## Pack 227 · 2026-12-04
+- **Widgets animados:** el doble clic ya no los oculta: reaccionan (Tim salta). Una animación puede tener su propia actitud para el doble clic (papel *Al hacer doble clic*). Para ocultarlos, su menú; Ctrl + doble clic sigue ocultando todos.
+- **Bandeja:** *Canjear un código de compra...* está ahora dentro de *Tienda de widgets*. Escribes el código y se descarga el widget de ese código. El menú sencillo queda ordenado: lo tuyo, deshacer, la tienda y la ayuda.
+- **Si llegas por un widget de la tienda** (Widget Arena no estaba instalado), todo lo demás queda en segundo plano:
+  - Entra directo en el modo sencillo, sin preguntar, y con la fuente de siempre.
+  - Mide el equipo él solo y aplica lo recomendado.
+  - El set 1 (*Valivan*) empieza vacío, con lo que has comprado. La demo con los ejemplos queda en el set 2: Ctrl+2 para verla.
+
 ## Instalador nuevo · 2026-12-03
 - **Windows:** el instalador es una ventana sencilla, sin consola. Antes de empezar comprueba que el ordenador puede (Windows 10 u 11 de 64 bits, espacio libre, conexión) y, si falta algo, lo dice con palabras normales y deja reintentar.
 - Cierra Widget Arena si está abierto y, si una instalación anterior se quedó a medias (por ejemplo, con el disco lleno), la repara.

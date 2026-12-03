@@ -127,7 +127,7 @@ Quien reparte el programa puede dejar ajustados los cables (grosor, peso de la c
 | **Alt** + arrastrar sobre otra nota | Enlazar: pasa a ser **padre** de la nota donde sueltas |
 | **Ctrl + Alt + Win** + arrastrar | Mover el widget con todos sus descendientes |
 | **Ctrl + Alt + Mayús** + arrastrar | Crear un hijo bajo el cursor |
-| Doble clic | Ocultar el widget (pide confirmación) |
+| Doble clic | Ocultar el widget (pide confirmación). Un widget animado, en cambio, reacciona |
 | **Ctrl + 1…0** | Cargar el set de widgets número N |
 | **Ctrl + Alt + B** | Navegador de todos tus widgets |
 | **F1** | Guía de gestos y atajos completa |

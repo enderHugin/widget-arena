@@ -2851,7 +2851,8 @@ ANIM_ROLES = (('andar', "Andar (hacia la derecha)", ('andar', 'caminar', 'andar_
               ('andar_izq', "Andar hacia la izquierda", ('andar_izquierda', 'andar_izq', 'caminar_izquierda', 'walk_left')),
               ('mirar', "Mirar al rat\u00f3n", ('mirar', 'ojos', 'look', 'eyes')),
               ('encima', "Con el rat\u00f3n encima", ('encima', 'raton_encima', 'contento', 'contenta', 'hover')),
-              ('clic', "Al hacer clic", ('clic', 'click', 'tocar', 'saltar', 'jump')))
+              ('clic', "Al hacer clic", ('clic', 'click', 'tocar', 'saltar', 'jump')),
+              ('doble', "Al hacer doble clic", ('doble', 'doble_clic', 'dobleclic', 'double', 'double_click')))      # [PACK227]
 ANIM_ROLE_IDS = tuple(r[0] for r in ANIM_ROLES)
 
 
@@ -3767,7 +3768,7 @@ class _AnimPet(QObject):
     def wanted(self):
         """True si este widget tiene algo que hacer (algun papel con su opcion activa)."""
         r, c = self.roles(), self.cfg()
-        return bool((c['eyes'] and 'mirar' in r) or (c['react'] and ('encima' in r or 'clic' in r)) or (c['walk'] and 'andar' in r))
+        return bool((c['eyes'] and 'mirar' in r) or (c['react'] and ('encima' in r or 'clic' in r or 'doble' in r)) or (c['walk'] and 'andar' in r))
 
     def sync(self):
         w = self.w
@@ -3893,18 +3894,22 @@ class _AnimPet(QObject):
         dirs = n - 1
         return 1 + int(round(ang / (360.0 / dirs))) % dirs
 
-    def clicked(self):
+    def clicked(self, role='clic'):
         r, c = self.roles(), self.cfg()
-        if not (c['react'] and 'clic' in r):
+        if not (c['react'] and role in r):
             return False
-        att = anim_att(self.w._l2_anim, r['clic'])
+        att = anim_att(self.w._l2_anim, r[role])
         self.wt.stop()
         self.walk = None
         self.state = 'click'
         spd = max(0.05, float(self.w._l2_anim_speed or 1.0))
         self.react_until = time.monotonic() + (att['count'] / max(0.1, att['fps'] * spd) + 0.15 if not att.get('loop', True) else 1.5)
-        self.w.anim_runtime(att=r['clic'], hold=False, rflip=False, restart=True)
+        self.w.anim_runtime(att=r[role], hold=False, rflip=False, restart=True)
         return True
+
+    def double_clicked(self):
+        """[PACK227] Doble clic: la actitud de papel 'doble' si la tiene; si no, la del clic otra vez."""
+        return self.clicked('doble') or self.clicked('clic')
 
     def pressed(self):
         if self.state == 'walk':
@@ -5738,6 +5743,16 @@ class StickerWindow(QMainWindow):
             # Cualquier clic nuevo cancela una edicion que estuviera esperando (por si es un triple clic).
             self._pending_edit_token = getattr(self, '_pending_edit_token', 0) + 1
 
+            if self._click_count >= 2 and not (modifiers & (Qt.AltModifier | Qt.ShiftModifier | Qt.MetaModifier)) \
+                    and self._l2_anim is not None and not (modifiers & Qt.ControlModifier):
+                # [PACK227] un widget animado (un personaje) no se oculta con doble clic: reacciona. Ocultar, en su menu.
+                self._click_count = 0
+                self._last_click_time = 0
+                self._cancel_inline_edit_for_hide()
+                if self._pet is not None:
+                    self._pet.double_clicked()
+                event.accept()
+                return
             if self._click_count >= 2 and not (modifiers & (Qt.AltModifier | Qt.ShiftModifier | Qt.MetaModifier)):
                 # DOBLE clic: oculta la nota (con confirmacion). Con Ctrl, todas. Cancela la edicion que abrio el 1er clic.
                 self._click_count = 0
@@ -6608,6 +6623,10 @@ class StickerWindow(QMainWindow):
         self._click_count = 0
         self._last_click_time = 0
         self._cancel_inline_edit_for_hide()
+        if self._l2_anim is not None:                  # [PACK227] un widget animado reacciona, no se oculta
+            if self._pet is not None:
+                self._pet.double_clicked()
+            return True
         QTimer.singleShot(0, lambda: self._confirm_hide(False))
         return True
 
@@ -12469,7 +12488,7 @@ _MENU_RULES_T = (
     ("Recargar", "pantalla"),
     ("Nuevo widget", "crear"), ("Nuevo con un aspecto", "crear"), ("Nueva nota", "crear"),
     ("Navegador", "explorar"), ("Widgets", "explorar"), ("Sets de widgets", "explorar"), ("Guardar y cargar", "explorar"), ("Edici", "explorar"),
-    ("Ajustes", "app"), ("Canjear", "app"), ("Tienda", "app"), ("Gu\u00eda", "app"), ("Mostrar u ocultar", "app"), ("Modo creativo", "app"), ("Acerca", "app"), ("Salir", "app"),
+    ("Ajustes", "app"), ("Tienda", "app"), ("Gu\u00eda", "app"), ("Mostrar u ocultar", "app"), ("Modo creativo", "app"), ("Acerca", "app"), ("Salir", "app"),
 )
 # Solo estas opciones (las mas usadas) llevan icono y negrita; sin colores ni franjas.
 _MENU_KEYS_W = ("Contenido", "Forma y borde", "Color y efectos", "Posici\u00f3n y tama\u00f1o", "Relaciones", "Clonar", "Eliminar")
@@ -16978,7 +16997,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 226                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 227                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -19068,6 +19087,69 @@ def tienda_canjear_bajo(producto, c):
     return path, man
 
 
+TIENDA_PRIMER_ARRANQUE = False          # [PACK227] instalado para un widget de la tienda: este arranque crea la carpeta de datos y trae un codigo
+TIENDA_SET = "Valivan"                   # el set 1 de quien llega por la tienda: solo los personajes (la demo queda en el set 2)
+
+
+def tienda_primer_arranque(codes):
+    """[PACK227] Primer arranque abierto por el instalador de un widget de la tienda (Widget Arena no estaba: quien lo instala viene por
+    el widget). Antes de cargar nada: el set activo pasa a ser uno vacio (TIENDA_SET, ranura 1) donde caera lo comprado, y la demo de
+    bienvenida queda como set 2 (Ctrl+2), sin mostrarse. Modo sencillo sin preguntar, sin preguntar la fuente, y el estudio del equipo
+    se hara solo (perf_auto). Devuelve True si se ha preparado."""
+    global TIENDA_PRIMER_ARRANQUE
+    if not (FIRST_RUN and codes):
+        return False
+    TIENDA_PRIMER_ARRANQUE = True
+    try:
+        with open(GLOBAL_STATE_FILE, 'r', encoding='utf-8') as f:
+            st = json.load(f)
+        if not isinstance(st, dict):
+            st = {}
+    except (OSError, ValueError):
+        st = {}
+    is_w = lambda v: isinstance(v, dict) and isinstance(v.get('template_data'), dict)
+    demo = str(st.get('current_profile') or '').strip()
+    scal = {k: v for k, v in st.items() if not is_w(v) and k not in ('current_profile', 'profile_slots')}
+    try:
+        os.makedirs(PROFILES_DIR, exist_ok=True)
+        if any(is_w(v) for v in st.values()):
+            if not demo:
+                demo = "Bienvenida"
+            dp = os.path.join(PROFILES_DIR, demo + ".json")
+            if not os.path.exists(dp):                     # la semilla ya la trae; si no, se guarda tal cual
+                with open(dp + '.tmp', 'w', encoding='utf-8') as f:
+                    json.dump(dict(st, current_profile=demo), f, indent=4)
+                os.replace(dp + '.tmp', dp)
+        sp = os.path.join(PROFILES_DIR, TIENDA_SET + ".json")
+        if not os.path.exists(sp):
+            with open(sp + '.tmp', 'w', encoding='utf-8') as f:
+                json.dump(dict(scal, current_profile=TIENDA_SET), f, indent=4)
+            os.replace(sp + '.tmp', sp)
+        slots = {'1': TIENDA_SET}
+        if demo and demo != TIENDA_SET and os.path.exists(os.path.join(PROFILES_DIR, demo + ".json")):
+            slots['2'] = demo
+        new = dict(scal, current_profile=TIENDA_SET, profile_slots=json.dumps(slots, ensure_ascii=False),
+                   ui_mode='usuario', ui_mode_asked=True)
+        with open(GLOBAL_STATE_FILE + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(new, f, indent=4)
+        os.replace(GLOBAL_STATE_FILE + '.tmp', GLOBAL_STATE_FILE)
+    except Exception as e:
+        log_warn("Tienda", "No se pudo preparar el primer arranque desde la tienda: %s" % e)
+    try:
+        font_cfg()['asked'] = True                       # la fuente de siempre, sin preguntar
+        font_cfg_save()
+    except Exception:
+        pass
+    try:
+        cfg = perf_cfg_load()
+        cfg.update({'asked': True, 'pendiente': False})    # el estudio no se ofrece: lo hace solo perf_auto
+        perf_cfg_save(cfg)
+    except Exception:
+        pass
+    log_info("Tienda", "Primer arranque desde la tienda: set \u00ab%s\u00bb (ranura 1) con lo comprado; la demo, en la ranura 2" % TIENDA_SET)
+    return True
+
+
 def wa_canjear_args(argv=None):
     """Codigos pasados al arrancar: --canjear CODIGO o --canjear=CODIGO (el instalador de un widget de la tienda)."""
     a = list(argv if argv is not None else sys.argv)[1:]
@@ -19089,8 +19171,8 @@ class TiendaCanjearDialog(QDialog):
         self.resultado = None
         self._hilo = None
         lay = QVBoxLayout(self)
-        t = QLabel("Escribe el c\u00f3digo de compra que te lleg\u00f3 por correo (por ejemplo <b>TIM-XXXX-XXXX-XXXX-XXXX</b>). "
-                   "El widget se descarga y aparece en tu escritorio.")
+        t = QLabel("Escribe tu c\u00f3digo de compra (por ejemplo <b>TIM-XXXX-XXXX-XXXX-XXXX</b>). "
+                   "El widget de ese c\u00f3digo se descarga de la tienda y aparece en tu escritorio.")
         t.setWordWrap(True)
         lay.addWidget(t)
         self.ed = QLineEdit(str(codigo or ''))
@@ -23768,7 +23850,7 @@ GESTURE_TABLE = {
         ("Click", "Editar el texto del widget (capa de texto)", None),
         ("Arrastrar", "Mover el widget (los hijos con posici\u00f3n ligada la siguen)", 'nolayer'),
         ("Arrastrar", "Mover la CAPA seleccionada dentro del widget", 'layer'),
-        ("Doble click", "Ocultar el widget (pide confirmaci\u00f3n)", None),
+        ("Doble click", "Ocultar el widget (pide confirmaci\u00f3n). Un widget animado, en cambio, reacciona", None),
         ("Click derecho", "Men\u00fa del widget (aqu\u00ed est\u00e1 todo lo que hacen estos gestos)", None),
         ("Esc / Intro", "Quitar la selecci\u00f3n de capa", 'layer'),
     ],
@@ -29379,11 +29461,7 @@ class WidgetManager(QObject):
         cfg_menu.insertAction(integ_menu.menuAction(), me_action)
         cfg_menu.addMenu(data_menu_)
         menu.addMenu(cfg_menu)
-        canj_action = QAction("Canjear c\u00f3digo...", self)          # [PACK226] el codigo de compra de un widget de la tienda
-        canj_action.setToolTip("Escribe el c\u00f3digo de compra de un widget de la tienda: se descarga y aparece en tu escritorio")
-        canj_action.triggered.connect(lambda _c=False: self.tienda_canjear())
-        menu.addAction(canj_action)
-        menu.addMenu(self._build_tienda_menu(menu))          # [PACK225]
+        menu.addMenu(self._build_tienda_menu(menu))          # [PACK225] [PACK227] con "Canjear un codigo" dentro
         guide_action = QAction("Gu\u00eda de gestos y atajos...", self)
         guide_action.triggered.connect(self.show_gesture_guide)
         menu.addAction(guide_action)
@@ -30030,7 +30108,7 @@ class WidgetManager(QObject):
         roles = anim_roles(meta)                           # [PACK220] comportamiento
         am.addSeparator()
         for key, txt, need, tip in (('eyes', "Mirar al rat\u00f3n", ('mirar',), "Necesita una actitud con el papel \u00abMirar al rat\u00f3n\u00bb"),
-                                    ('react', "Reaccionar al rat\u00f3n (encima y clic)", ('encima', 'clic'), "Necesita una actitud con el papel \u00abCon el rat\u00f3n encima\u00bb o \u00abAl hacer clic\u00bb"),
+                                    ('react', "Reaccionar al rat\u00f3n (encima, clic y doble clic)", ('encima', 'clic', 'doble'), "Necesita una actitud con el papel \u00abCon el rat\u00f3n encima\u00bb, \u00abAl hacer clic\u00bb o \u00abAl hacer doble clic\u00bb"),
                                     ('walk', "Pasear de vez en cuando", ('andar',), "Necesita una actitud con el papel \u00abAndar\u00bb")):
             act = QAction(txt, am)
             act.setCheckable(True)
@@ -30232,6 +30310,11 @@ class WidgetManager(QObject):
         """[PACK225] Tienda de widgets: la web de la tienda y lo que has abierto con tu codigo."""
         m = QMenu("Tienda de widgets", parent)
         m.setToolTipsVisible(True)
+        c = QAction("Canjear un c\u00f3digo de compra...", self)          # [PACK227] antes, suelto en la bandeja
+        c.setToolTip("Escribe el c\u00f3digo de compra de un widget de la tienda: el widget de ese c\u00f3digo se descarga y aparece en tu escritorio")
+        c.triggered.connect(lambda _c=False: self.tienda_canjear())
+        m.addAction(c)
+        m.addSeparator()
         a = QAction("Ver los widgets de la tienda...", self)
         a.setToolTip("Abre %s en el navegador" % TIENDA_URL)
         a.triggered.connect(lambda _c=False: tienda_abrir_web(TIENDA_URL))
@@ -30375,8 +30458,8 @@ class WidgetManager(QObject):
         add("Deshacer", self.undo_global)
         add("Rehacer", self.redo_global)
         menu.addSeparator()
-        add("Canjear c\u00f3digo...", lambda: self.tienda_canjear())          # [PACK226]
-        menu.addMenu(self._build_tienda_menu(menu))          # [PACK225]
+        menu.addMenu(self._build_tienda_menu(menu))          # [PACK225] [PACK227] con "Canjear un codigo" dentro
+        menu.addSeparator()
         add("Ayuda", self.show_gesture_guide)
         add("Buscar actualizaciones...", lambda: self.show_updates())
         mode_act = QAction("Modo creativo (todas las opciones)", self)
@@ -31155,11 +31238,13 @@ class WidgetManager(QObject):
 
         # ---- este widget
         is_enabled = state.get('enabled', True)
+        _w_anim = getattr(self.widgets.get(widget_id), '_l2_anim', None) is not None          # [PACK227] animado: el doble clic no lo oculta
+        _hide_txt = "Ocultar (Ctrl+doble click: todos)" if _w_anim else "Ocultar (doble click \u00b7 Ctrl+doble click: todos)"
         if full:
-            add(menu, "Ocultar (doble click \u00b7 Ctrl+doble click: todos)", lambda wid=widget_id: self.toggle_widget_enabled(wid, force_state=False))
+            add(menu, _hide_txt, lambda wid=widget_id: self.toggle_widget_enabled(wid, force_state=False))
             add(menu, "Mostrar", lambda wid=widget_id: self.toggle_widget_enabled(wid, force_state=True))
         else:
-            add(menu, "Ocultar (doble click \u00b7 Ctrl+doble click: todos)" if is_enabled else "Mostrar",
+            add(menu, _hide_txt if is_enabled else "Mostrar",
                 lambda wid=widget_id, on=is_enabled: self.toggle_widget_enabled(wid, force_state=not on))
         add(menu, "Siempre encima", lambda c, wid=widget_id: self._toggle_widget_always_on_top(wid, c),
             checked=state.get('always_on_top', True))
@@ -35680,6 +35765,38 @@ class WidgetManager(QObject):
         d.activateWindow()
         return d
 
+    def perf_auto(self):
+        """[PACK227] El estudio del equipo sin preguntar (primer arranque desde la tienda): mide unos segundos, sin ventanas,
+        y aplica la recomendacion."""
+        if getattr(self, '_perf_auto_gen', None) is not None:
+            return
+        self._perf_auto_gen = perf_steps()
+
+        def tick():
+            try:
+                next(self._perf_auto_gen)
+            except StopIteration as e:
+                self._perf_auto_gen = None
+                try:
+                    m = e.value
+                    rec = perf_recommend(m)
+                    perf_apply(self, rec)
+                    cfg = perf_cfg_load()
+                    cfg.update({'asked': True, 'pendiente': False, 'fecha': datetime.datetime.now().isoformat(timespec='seconds'),
+                                'metrics': m, 'rec': {k: v for k, v in rec.items() if k != 'why'}, 'applied': True, 'auto': True})
+                    perf_cfg_save(cfg)
+                    log_info("Rendimiento", "Medido y aplicado sin preguntar: calidad %s, cuerdas a %d fps, difuminado hasta %d px"
+                             % (PERF_LEVEL_NAMES[rec['quality']], rec['fps'], rec['blur_max']))
+                except Exception as e_ap:
+                    log_warn("Rendimiento", "No se pudo aplicar el estudio autom\u00e1tico: %s" % e_ap)
+                return
+            except Exception as e_ps:
+                self._perf_auto_gen = None
+                log_warn("Rendimiento", "El estudio autom\u00e1tico fall\u00f3: %s" % e_ps)
+                return
+            QTimer.singleShot(15, tick)
+        QTimer.singleShot(0, tick)
+
     def perf_first_run_prompt(self, tries=0):
         """Una sola vez tras instalar (y hasta que se conteste): ofrece el estudio rapido del equipo, despues del de la fuente."""
         if os.environ.get('WA_NO_FONT_PROMPT') or os.environ.get('WA_NO_PERF_PROMPT'):
@@ -38271,6 +38388,7 @@ if __name__ == '__main__':
     if (_open_args or _canj_args) and instance_send(_open_args, codes=_canj_args):
         print("INFO: Widget Arena ya estaba abierto: se le pasan %s" % _open_args)
         sys.exit(0)
+    tienda_primer_arranque(_canj_args)                # [PACK227] instalado para un widget de la tienda: lo demas, en segundo plano
     _screen_scale_log()
     
     _ensure_app_icon()
@@ -38300,6 +38418,8 @@ if __name__ == '__main__':
             QTimer.singleShot(1500 + 300 * _i, lambda p=_p: manager.open_from_shell(p))
         for _i, _c in enumerate(_canj_args[:3]):          # [PACK226]
             QTimer.singleShot(2500 + 500 * _i, lambda c=_c: manager.tienda_canjear(c, auto=True))
+        if TIENDA_PRIMER_ARRANQUE:                         # [PACK227] el estudio del equipo, solo y cuando ya esta el widget
+            QTimer.singleShot(15000, manager.perf_auto)
         QTimer.singleShot(6000, assoc_startup_check)
     except Exception as e_inst:
         print(f"No se pudo preparar la apertura de archivos: {e_inst}")

@@ -127,10 +127,10 @@ def texts(menu, out):
             texts(a.menu(), out)
     return out
 mgr.build_tray_menu(); settle(2)
-tt = [a.text() for a in mgr.tray_icon.contextMenu().actions()]
-ok(any('Canjear c' in t for t in tt), 'bandeja: Canjear codigo... (a la vista)')
+tt = texts(mgr.tray_icon.contextMenu(), [])
+ok(any('Canjear un c' in t for t in tt), 'bandeja: Canjear un codigo... ([PACK227] dentro de la Tienda)')
 mgr.set_ui_mode('usuario'); settle(3)
-ok(any('Canjear c' in t for t in texts(mgr.tray_icon.contextMenu(), [])), 'tambien en el modo usuario')
+ok(any('Canjear un c' in t for t in texts(mgr.tray_icon.contextMenu(), [])), 'tambien en el modo usuario')
 mgr.set_ui_mode('creativo'); settle(3)
 shutil.rmtree(tmp, ignore_errors=True)
 print('FIN OK')
