@@ -43,7 +43,14 @@ function Get-File([string]$url, [string]$dest) {
         try {
             Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $dest
             if ((Get-Item $dest).Length -gt 0) { return }
-        } catch { $last = $_ }
+        } catch {
+            $last = $_
+            # disco lleno: no es la conexion, y reintentar no sirve de nada
+            if ([string]$_ -match 'espacio en disco|not enough space|disk.*full|0x80070070') {
+                $drv = Split-Path -Qualifier $env:LOCALAPPDATA
+                throw ('El disco ' + $drv + ' esta lleno: no cabe ni un archivo pequeno.' + "`n`n" + 'Libera espacio (vacia la Papelera, borra descargas o programas que no uses) y vuelve a ejecutar el instalador: continuara donde lo dejo.')
+            }
+        }
         Start-Sleep -Seconds (2 * $try)
     }
     throw ("No se pudo descargar " + $url + " (" + $last + "). Comprueba tu conexion a internet.")
@@ -66,6 +73,21 @@ function Get-WaProcs {
     $web = @($all | Where-Object { $_.Name -eq 'QtWebEngineProcess.exe' -and (($ids -contains $_.ParentProcessId) -or
         ($_.ExecutablePath -and ($_.ExecutablePath -like ($Prog + '\*') -or $_.ExecutablePath -like ($Root + '\*')))) })
     return @($main + $web)
+}
+
+# Espacio libre en el disco donde se instala (los datos del usuario): sin el, las librerias quedan a medias. Hace falta menos si ya
+# estan (actualizar o reparar). Las descargas van a una cache propia que se borra al terminar bien (si falla, se aprovecha al reintentar).
+function Test-Space {
+    $drv = Split-Path -Qualifier $env:LOCALAPPDATA
+    $free = $null
+    try { $free = [math]::Floor((Get-PSDrive -Name $drv.TrimEnd(':') -ErrorAction Stop).Free / 1MB) } catch { return }
+    $need = 1600
+    if (Test-Path (Join-Path $Prog '.venv\Lib\site-packages\PySide6\Qt6Core.dll')) { $need = 700 }
+    Say ('espacio libre en ' + $drv + ' ' + $free + ' MB (hacen falta unos ' + $need + ' MB)')
+    if ($free -lt $need) {
+        throw ('No hay espacio suficiente en el disco ' + $drv + ' quedan ' + $free + ' MB y hacen falta unos ' + $need + ' MB.' + "`n`n" +
+               'Libera espacio (vacia la Papelera, borra descargas o programas que no uses) y vuelve a ejecutar el instalador: continuara donde lo dejo.')
+    }
 }
 
 function Stop-Running {
@@ -174,6 +196,8 @@ try {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Widget Arena necesita un Windows de 64 bits.' }
     New-Item -ItemType Directory -Force -Path $Root, $Bin, $Rt, $Stage | Out-Null
     Stop-Running
+    Test-Space
+    $env:PIP_CACHE_DIR = Join-Path $Root 'cache\pip'     # descargas de pip en una cache propia (se borra al terminar bien)
 
     # --- 1) uv: una herramienta de un solo archivo que descarga y gestiona Python -----------------------------------
     Step 1 'Preparando el gestor de Python (uv)'
@@ -388,6 +412,7 @@ Start-Process -WindowStyle Hidden -FilePath cmd.exe -ArgumentList '/c ping -n 4 
         exit 2
     }
     Say 'librerias correctas'
+    Remove-Item -Recurse -Force (Join-Path $Root 'cache') -ErrorAction SilentlyContinue        # las descargas ya no hacen falta: espacio libre
 
     Write-Host ''
     Write-Host '  Listo. Widget Arena esta instalado.' -ForegroundColor Green
