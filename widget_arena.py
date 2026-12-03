@@ -16860,7 +16860,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 220                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 221                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -17005,11 +17005,227 @@ def update_rollback():
     return r
 
 
+# ---- [PACK221] Abrir los archivos del programa con doble clic ------------------------------------------------------------------------
+WA_ASSOC_TYPES = (('.wawidget', "Widget de Widget Arena"), ('.waset', "Set de Widget Arena"), ('.wapaper', "Forma de papel de Widget Arena"),
+                  ('.waframe', "Marco de Widget Arena"), ('.wapack', "Pack de estilos de Widget Arena"))
+_ASSOC_PROGID = "WidgetArena"
+_ASSOC_MARK = os.path.join(DATA_DIR, ".asociacion_hecha")
+
+
+def wa_open_args(argv=None):
+    """Archivos que se han pasado al programa al arrancarlo (doble clic en un .wawidget, 'Abrir con'...)."""
+    out = []
+    for a in list(argv if argv is not None else sys.argv)[1:]:
+        if a and not a.startswith('-') and os.path.isfile(a):
+            out.append(os.path.abspath(a))
+    return out
+
+
+def _restart_args():
+    """Lo que se pasa al programa al reiniciarlo: sus opciones, no los archivos con los que se abrio (no se vuelven a cargar)."""
+    return [a for a in sys.argv[1:] if not (a and not a.startswith('-') and os.path.isfile(a))]
+
+
+def _assoc_win_command():
+    import subprocess
+    return subprocess.list2cmdline(autostart_command()) + ' "%1"'
+
+
+def _assoc_linux_paths():
+    base = os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share')
+    return (os.path.join(base, 'mime', 'packages', 'widget-arena.xml'), os.path.join(base, 'applications', 'widget-arena-abrir.desktop'),
+            os.path.join(base, 'mime'), os.path.join(base, 'applications'))
+
+
+def _assoc_mime(ext):
+    return "application/x-widget-arena-" + ext.lstrip('.')
+
+
+def _assoc_linux_desktop():
+    icon = APP_ICON_PATH_PNG if os.path.exists(APP_ICON_PATH_PNG) else ''
+    return ('[Desktop Entry]\nType=Application\nName=Widget Arena\nComment=Abre widgets, sets, formas de papel, marcos y packs de Widget Arena\n'
+            'Exec=' + ' '.join(_autostart_quote(a) for a in autostart_command()) + ' %f\n'
+            + ('Icon=' + icon + '\n' if icon else '') +
+            'Terminal=false\nNoDisplay=true\nMimeType=' + ''.join(_assoc_mime(e) + ';' for e, _d in WA_ASSOC_TYPES) + '\n')
+
+
+def _assoc_linux_xml():
+    rows = ''.join('  <mime-type type="%s">\n    <comment>%s</comment>\n    <glob pattern="*%s"/>\n  </mime-type>\n'
+                   % (_assoc_mime(e), d, e) for e, d in WA_ASSOC_TYPES)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">\n'
+            + rows + '</mime-info>\n')
+
+
+def assoc_state():
+    """'ok' (los archivos se abren con este programa), 'stale' (con este programa, pero desde otro sitio: se movio), 'off' o None (no se puede:
+    en macOS hace falta una aplicacion empaquetada)."""
+    plat = _autostart_platform()
+    try:
+        if plat == 'win':
+            import winreg
+            want, found, ours = _assoc_win_command(), 0, 0
+            for ext, _d in WA_ASSOC_TYPES:
+                try:
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + ext) as k:
+                        if winreg.QueryValueEx(k, "")[0] != _ASSOC_PROGID + ext:
+                            continue
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + _ASSOC_PROGID + ext + r"\shell\open\command") as k:
+                        cmd = winreg.QueryValueEx(k, "")[0]
+                except OSError:
+                    continue
+                found += 1
+                ours += cmd == want
+            if found == 0:
+                return 'off'
+            return 'ok' if ours == len(WA_ASSOC_TYPES) else 'stale'
+        if plat == 'linux':
+            _x, desk, _m, _a = _assoc_linux_paths()
+            if not os.path.exists(desk):
+                return 'off'
+            with open(desk, encoding='utf-8') as f:
+                return 'ok' if f.read() == _assoc_linux_desktop() else 'stale'
+    except Exception as e:
+        log_warn("Asociacion", "No se pudo mirar: %s" % e)
+        return 'off'
+    return None
+
+
+def _assoc_win_delete_tree(winreg, root, path):
+    try:
+        with winreg.OpenKey(root, path, 0, winreg.KEY_ALL_ACCESS) as k:
+            while True:
+                try:
+                    sub = winreg.EnumKey(k, 0)
+                except OSError:
+                    break
+                _assoc_win_delete_tree(winreg, root, path + "\\" + sub)
+        winreg.DeleteKey(root, path)
+    except FileNotFoundError:
+        pass
+
+
+def assoc_set(on):
+    """Asocia (o deja de asociar) los archivos del programa a este programa, solo para el usuario. Devuelve True si queda como se pidio."""
+    plat = _autostart_platform()
+    try:
+        if plat == 'win':
+            import winreg
+            cmd = _assoc_win_command()
+            icon = APP_ICON_PATH_ICO if os.path.exists(APP_ICON_PATH_ICO) else ''
+            for ext, desc in WA_ASSOC_TYPES:
+                pid = _ASSOC_PROGID + ext
+                if on:
+                    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + pid) as k:
+                        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, desc)
+                    if icon:
+                        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + pid + r"\DefaultIcon") as k:
+                            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, '"%s",0' % icon)
+                    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + pid + r"\shell\open\command") as k:
+                        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
+                    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + pid + r"\shell\open") as k:
+                        winreg.SetValueEx(k, "FriendlyAppName", 0, winreg.REG_SZ, "Widget Arena")          # el nombre en "Abrir con" (no "Python")
+                    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + ext) as k:
+                        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, pid)
+                    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + ext + r"\OpenWithProgids") as k:
+                        winreg.SetValueEx(k, pid, 0, winreg.REG_SZ, "")
+                else:
+                    _assoc_win_delete_tree(winreg, winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + pid)
+                    try:
+                        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + ext, 0, winreg.KEY_ALL_ACCESS) as k:
+                            if winreg.QueryValueEx(k, "")[0] == pid:          # la extension solo se suelta si era nuestra
+                                winreg.DeleteValue(k, "")
+                    except OSError:
+                        pass
+                    try:
+                        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + ext + r"\OpenWithProgids", 0, winreg.KEY_ALL_ACCESS) as k:
+                            winreg.DeleteValue(k, pid)
+                    except OSError:
+                        pass
+            try:
+                import ctypes
+                ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)          # SHCNE_ASSOCCHANGED: el Explorador lo ve ya
+            except Exception:
+                pass
+            return (assoc_state() == 'ok') == bool(on)
+        if plat == 'linux':
+            import subprocess
+            xml, desk, mime_dir, app_dir = _assoc_linux_paths()
+            if on:
+                for p, txt in ((xml, _assoc_linux_xml()), (desk, _assoc_linux_desktop())):
+                    os.makedirs(os.path.dirname(p), exist_ok=True)
+                    with open(p, 'w', encoding='utf-8') as f:
+                        f.write(txt)
+            else:
+                for p in (xml, desk):
+                    try:
+                        os.remove(p)
+                    except FileNotFoundError:
+                        pass
+            runs = [['update-mime-database', mime_dir], ['update-desktop-database', app_dir]]
+            if on:
+                runs += [['xdg-mime', 'default', os.path.basename(desk), _assoc_mime(e)] for e, _d in WA_ASSOC_TYPES]
+            for c in runs:
+                try:
+                    subprocess.run(c, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            return (assoc_state() == 'ok') == bool(on)
+    except Exception as e:
+        log_warn("Asociacion", "No se pudo %s: %s" % ("asociar" if on else "quitar la asociacion", e))
+        return False
+    return False
+
+
+def assoc_startup_check():
+    """Al arrancar: la primera vez se asocian los archivos (si se puede); despues, si el programa se ha movido, la asociacion se pone al dia.
+    Si el usuario la quito, no se vuelve a poner."""
+    st = assoc_state()
+    if st is None:
+        return None
+    if st == 'stale':
+        assoc_set(True)
+        log_info("Asociacion", "Los archivos del programa vuelven a abrirse con este programa (se habia movido de sitio)")
+    elif st == 'off' and not os.path.exists(_ASSOC_MARK):
+        if assoc_set(True):
+            log_info("Asociacion", "Los archivos .wawidget, .waset, .wapaper, .waframe y .wapack se abren con Widget Arena")
+    if not os.path.exists(_ASSOC_MARK):
+        try:
+            with open(_ASSOC_MARK, 'w', encoding='utf-8') as f:
+                f.write(datetime.datetime.now().isoformat())
+        except OSError:
+            pass
+    return assoc_state()
+
+
+def _instance_name():
+    import hashlib
+    return "WidgetArena-" + hashlib.sha1(os.path.normcase(os.path.abspath(DATA_DIR)).encode('utf-8')).hexdigest()[:12]
+
+
+def instance_send(paths, timeout_ms=2500):
+    """Si el programa ya esta abierto (con estos mismos datos), le pasa los archivos para que los abra el. True si lo ha hecho."""
+    try:
+        from PySide6.QtNetwork import QLocalSocket
+        s = QLocalSocket()
+        s.connectToServer(_instance_name())
+        if not s.waitForConnected(timeout_ms):
+            return False
+        s.write((json.dumps({'open': list(paths)}) + "\n").encode('utf-8'))
+        s.flush()
+        s.waitForBytesWritten(timeout_ms)
+        s.waitForReadyRead(timeout_ms)                    # "ok" (o nada, si tarda): ya lo tiene
+        s.disconnectFromServer()
+        return True
+    except Exception as e:
+        log_warn("Instancia", "No se pudo pasar el archivo al programa abierto: %s" % e)
+        return False
+
+
 def update_spawn_restart(delay=3):
     """Lanza, aparte, una orden que arranca otra vez el programa pasados unos segundos (da tiempo a que este termine de guardar)."""
     import subprocess
     script = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] and os.path.exists(sys.argv[0]) else APP_FILE
-    cmd = [sys.executable, script] + list(sys.argv[1:])
+    cmd = [sys.executable, script] + _restart_args()          # [PACK221] sin los archivos con los que se abrio
     code = "import subprocess, sys, time\ntime.sleep(%d)\nsubprocess.Popen(sys.argv[1:], close_fds=True%s)" % (
         int(delay), ", creationflags=0x08000008" if os.name == 'nt' else ", start_new_session=True")
     kw = {'creationflags': 0x08000008} if os.name == 'nt' else {'start_new_session': True}
@@ -28305,6 +28521,13 @@ class WidgetManager(QObject):
         auto_action.setToolTip("Abre Widget Arena solo al iniciar sesi\u00f3n en el equipo")
         auto_action.toggled.connect(self.set_autostart)
         cfg_menu.insertAction(integ_menu.menuAction(), auto_action)
+        if assoc_state() is not None:                      # [PACK221] (en macOS no se puede sin una aplicacion empaquetada)
+            assoc_action = QAction("Abrir los archivos de Widget Arena con doble clic", self)
+            assoc_action.setCheckable(True)
+            assoc_action.setChecked(self.assoc_on())
+            assoc_action.setToolTip("Asocia .wawidget, .waset, .wapaper, .waframe y .wapack a este programa: con doble clic, un widget aparece en el escritorio")
+            assoc_action.toggled.connect(self.set_assoc)
+            integ_menu.addAction(assoc_action)             # Ajustes > Integraciones
         upd_action = QAction("Actualizar autom\u00e1ticamente al iniciar", self)          # [PACK180]
         upd_action.setCheckable(True)
         upd_action.setChecked(self.update_auto_install_on())
@@ -35002,8 +35225,85 @@ class WidgetManager(QObject):
             return self.load_anything(path)
         return None
 
-    def load_anything(self, path):
-        """Carga un archivo sea lo que sea: set / perfil, template (o nota base), configuracion o copia de seguridad .zip."""
+    def open_from_shell(self, path):
+        """[PACK221] Un archivo abierto desde el sistema (doble clic, 'Abrir con', o pasado al programa ya abierto). Un widget o una forma de papel
+        aparece ya en el escritorio (y queda en Mis widgets); un set, un marco, un pack... como 'Cargar un archivo'."""
+        path = str(path)
+        log_info("Manager", "Abrir desde el sistema: %s" % path)
+        if not os.path.isfile(path):
+            self._osd("No encuentro el archivo: %s" % os.path.basename(path), 3000)
+            return None
+        try:
+            return self.load_anything(path, place=True)
+        except Exception as e:
+            log_error("Manager", "No se pudo abrir %s: %s" % (path, e))
+            QMessageBox.warning(self.dialog_parent, "Abrir archivo", "No se pudo abrir el archivo:\n%s" % e)
+            return None
+
+    def _instance_listen(self):
+        """[PACK221] Escucha a otros arranques del programa: si se abre un archivo con el programa ya abierto, lo abre este."""
+        try:
+            from PySide6.QtNetwork import QLocalServer, QLocalSocket
+        except Exception as e:
+            log_warn("Instancia", "Sin QtNetwork: %s" % e)
+            return False
+        name = _instance_name()
+        probe = QLocalSocket()                             # antes de escuchar (escuchar con el mismo nombre se lo quitaria al otro)
+        probe.connectToServer(name)
+        if probe.waitForConnected(400):                    # hay otro abierto con los mismos datos: ese recibe los archivos
+            probe.disconnectFromServer()
+            log_info("Instancia", "Ya hay otro Widget Arena abierto con estos datos")
+            return False
+        QLocalServer.removeServer(name)                    # restos de uno que se cerro mal
+        srv = QLocalServer(self)
+        srv.setSocketOptions(QLocalServer.UserAccessOption)
+        if not srv.listen(name):
+            log_warn("Instancia", "No se pudo escuchar: %s" % srv.errorString())
+            return False
+        srv.newConnection.connect(self._instance_conn)
+        self._inst_srv = srv
+        return True
+
+    def _instance_conn(self):
+        srv = getattr(self, '_inst_srv', None)
+        while srv is not None and srv.hasPendingConnections():
+            s = srv.nextPendingConnection()
+            s._buf = b''
+            s.readyRead.connect(lambda s=s: self._instance_read(s))
+            s.disconnected.connect(s.deleteLater)
+            if s.bytesAvailable():
+                self._instance_read(s)
+
+    def _instance_read(self, s):
+        try:
+            s._buf += bytes(s.readAll())
+            if b"\n" not in s._buf:
+                return
+            line, s._buf = s._buf.split(b"\n", 1)
+            msg = json.loads(line.decode('utf-8'))
+            s.write(b"ok\n")
+            s.flush()
+        except Exception as e:
+            log_warn("Instancia", "Mensaje no valido: %s" % e)
+            return
+        paths = [p for p in (msg.get('open') or []) if isinstance(p, str)] if isinstance(msg, dict) else []
+        for i, p in enumerate(paths):
+            QTimer.singleShot(50 + 200 * i, lambda p=p: self.open_from_shell(p))
+
+    def assoc_on(self):
+        return assoc_state() in ('ok', 'stale')
+
+    def set_assoc(self, on):
+        """[PACK221] Abrir con doble clic los archivos del programa (se lee del sistema: lo que ves es lo que hay)."""
+        if not assoc_set(bool(on)):
+            self._osd("No se pudo %s la asociaci\u00f3n de archivos" % ("activar" if on else "quitar"), 2600)
+        else:
+            self._osd("Los archivos de Widget Arena se abren con doble clic" if on else "Los archivos de Widget Arena ya no se abren con este programa", 2400)
+        self.build_tray_menu()
+
+    def load_anything(self, path, place=False):
+        """Carga un archivo sea lo que sea: set / perfil, template (o nota base), configuracion o copia de seguridad .zip.
+        [PACK221] place=True (abierto desde el sistema): un widget o una forma de papel se pone ya en el escritorio."""
         import zipfile
         parent = self.dialog_parent
         path = str(path)
@@ -35057,12 +35357,30 @@ class WidgetManager(QObject):
                 raw['layer2'] = self._base_note_tdata(bp)['layer2']       # la imagen no viaja en el .json: se regenera
             safe = self._tpl_safe_name(wa_stem(path)) or "template.json"
             dest, i = safe, 2
+            same = None
             while os.path.exists(os.path.join(TEMPLATES_DIR, dest)):
+                if same is None:                           # [PACK221] el mismo modelo otra vez: se reutiliza (sin "gota 2", "gota 3"...)
+                    try:
+                        with open(os.path.join(TEMPLATES_DIR, dest), encoding='utf-8') as f:
+                            if json.load(f) == json.loads(json.dumps({k_: v_ for k_, v_ in raw.items() if k_ not in ('__imagenes__', '__imagenes_zip__')})):
+                                same = dest
+                    except (OSError, ValueError):
+                        pass
+                if same is not None:
+                    break
                 dest = safe[:-5] + " %d.json" % i
                 i += 1
-            self.save_template(dest, raw)
+            if same is None:
+                self.save_template(dest, raw)
+            if place:
+                wid = self.add_new_widget(template_name=dest)
+                w_ = self.widgets.get(wid)
+                if w_ is not None:
+                    w_.raise_()
+                self._osd(("Widget a\u00f1adido: %s" % dest[:-5]) + ("" if same else " (tambi\u00e9n queda en Mis widgets)"), 2400)
+                return 'template'
             self.show_template_chooser(select=dest)
-            self._osd("Cargado en Mis widgets: " + dest[:-5])
+            self._osd(("Ya estaba en Mis widgets: " if same else "Cargado en Mis widgets: ") + dest[:-5])
             return 'template'
         if kind == 'config':
             if QMessageBox.question(parent, "Cargar configuraci\u00f3n",
@@ -36960,6 +37278,10 @@ if __name__ == '__main__':
     
     _screen_scale_setup()                      # [PACK213] antes de crear la aplicacion (Qt lee la escala al arrancar)
     app = QApplication(sys.argv)
+    _open_args = wa_open_args()                        # [PACK221] doble clic en un archivo del programa
+    if _open_args and instance_send(_open_args):
+        print("INFO: Widget Arena ya estaba abierto: se le pasan %s" % _open_args)
+        sys.exit(0)
     _screen_scale_log()
     
     _ensure_app_icon()
@@ -36983,6 +37305,13 @@ if __name__ == '__main__':
         sys.exit(1)
 
     manager = WidgetManager(app, console_hwnd)
+    try:                                               # [PACK221]
+        manager._instance_listen()
+        for _i, _p in enumerate(_open_args):
+            QTimer.singleShot(1500 + 300 * _i, lambda p=_p: manager.open_from_shell(p))
+        QTimer.singleShot(6000, assoc_startup_check)
+    except Exception as e_inst:
+        print(f"No se pudo preparar la apertura de archivos: {e_inst}")
     try:
         manager._stall_watch = _start_stall_watch()       # [PACK108]
     except Exception as e_sw:

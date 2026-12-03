@@ -1,3 +1,13 @@
+## Pack 221 · 2026-12-03
+- **Los archivos de Widget Arena se abren con doble clic**: `.wawidget`, `.waset`, `.wapaper`, `.waframe` y `.wapack`.
+  - Un `.wawidget` (o una forma de papel) **aparece ya en el escritorio** y queda en *Mis widgets*. Si ese modelo ya estaba, no se duplica.
+  - Un set, un marco o un pack se cargan como con *Cargar un archivo*.
+  - Si el programa ya está abierto, el archivo lo abre ese mismo programa; no se abre otro.
+- Se activa sola la primera vez que arranca este pack (en Windows y Linux, solo para tu usuario y sin pedir permisos de administrador).
+- Para quitarla o volver a ponerla: **Ajustes › Integraciones › Abrir los archivos de Widget Arena con doble clic**. Si la quitas, no se vuelve a poner sola.
+- Si mueves el programa de carpeta, la asociación se pone al día al arrancar.
+- En macOS no se puede: hace falta una aplicación empaquetada, y el programa es un script.
+
 ## Pack 220 · 2026-12-03
 - **Los widgets animados tienen comportamiento:**
   - **Mira al ratón:** cuando mueves el ratón, el widget lo mira. Cuando lo dejas quieto, vuelve a lo suyo.

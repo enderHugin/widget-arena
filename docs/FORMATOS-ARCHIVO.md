@@ -20,6 +20,7 @@ frames/...    marcos
 ```
 
 - Se reconocen por el contenido (`wa.json`), no por la extensión: renombrar un `.waset` no lo rompe.
+- Desde el pack 221 se abren con doble clic (Windows y Linux; *Ajustes › Integraciones*). Un `.wawidget` pone el widget en el escritorio.
 - `data.json` de un `.waset` es `{id_de_widget: estado, ..., "__config__": {...}}`; `__config__` puede llevar `arbol` (qué árbol es), `settings` y `hotkeys`. De un `.wawidget` o un `.wapaper`, es el *template* del widget. De un `.waframe` es `{"name": "...", "frame_shape": {parámetros}}`: sin imágenes de marco, que se dibujan al ponerlo. El editor de marcos también lee y escribe un `.json` con `{"frame_shape": {...}}` (el que copia *Copiar marco*).
 - Las imágenes están en el zip con su ruta portable (`images/x.png`, `sticky/x.png`, `frames/x.png`); las capas de `data.json` apuntan a `widget_arena_data/<carpeta>/<nombre>`. Al cargar, se copian a la carpeta de datos **sin pisar nada**: lo idéntico se salta y una imagen distinta con el mismo nombre entra como «nombre (importado).png».
 - **Las formas de papel no se guardan como bitmap**: su imagen se redibuja desde sus parámetros (`base_note`).
