@@ -55,11 +55,39 @@ function Invoke-Native([string]$exe, [string[]]$argList) {
 }
 
 function Stop-Running {
+    # el programa y sus procesos de paginas web (QtWebEngineProcess.exe): si quedan vivos, tienen cogidas las librerias de Qt y la
+    # instalacion no puede sustituirlas (queda a medias)
     try {
+        $n = 0
         Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
-            Where-Object { $_.CommandLine -and $_.Name -like 'python*' -and $_.CommandLine -like '*Programs\WidgetArena*widget_arena.py*' -and $_.ProcessId -ne $PID } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            Where-Object { ($_.CommandLine -and $_.Name -like 'python*' -and $_.CommandLine -like '*Programs\WidgetArena*widget_arena.py*' -and $_.ProcessId -ne $PID) -or
+                           ($_.Name -eq 'QtWebEngineProcess.exe' -and $_.ExecutablePath -and $_.ExecutablePath -like ($Prog + '\*')) } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }
+        if ($n -gt 0) { Say ('cerrado Widget Arena (' + $n + ' procesos)'); Start-Sleep -Seconds 2 }
     } catch { }
+}
+
+# Librerias completas: cada archivo que dice su lista (RECORD) esta en su sitio. Devuelve los paquetes a los que les falta algo
+# ('PySide6_WebEngine==6.12.1.140 ...'). Una instalacion interrumpida deja paquetes que se importan pero no arrancan.
+function Test-QtLibs([string]$vpy) {
+    $chk = Join-Path $Stage 'comprobar_qt.py'
+    Set-Content -Path $chk -Encoding ASCII -Value @'
+import importlib.metadata as m, os
+bad = []
+for d in ('shiboken6', 'PySide6', 'PySide6_Essentials', 'PySide6_Addons', 'PySide6_WebEngine', 'PySide6_Pdf'):
+    try:
+        dist = m.distribution(d)
+    except Exception:
+        continue
+    miss = [f for f in (dist.files or []) if '__pycache__' not in str(f) and not os.path.exists(str(f.locate()))]
+    if miss:
+        bad.append('%s==%s' % (dist.metadata['Name'], dist.version))
+print(' '.join(bad))
+'@
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $out = (& $vpy $chk 2>$null | Out-String).Trim()
+    $ErrorActionPreference = $old
+    return $out
 }
 
 # [PACK226] codigo de compra: PREFIJO-XXXX-XXXX-XXXX-XXXX (16 en base 32 de Crockford, el ultimo de control). Devuelve '' si no vale.
@@ -260,6 +288,17 @@ try {
     if (-not (Test-Path $manFile)) { throw 'La instalacion no termino (no hay manifiesto).' }
     $man = Get-Content $manFile -Raw | ConvertFrom-Json
     $vpy = Join-Path $Prog '.venv\Scripts\python.exe'
+
+    # [PACK226] una instalacion anterior interrumpida puede haber dejado Qt a medias: se comprueba archivo a archivo y se repara
+    $rotos = Test-QtLibs $vpy
+    if ($rotos) {
+        Say ('librerias incompletas (' + $rotos + '): se reinstalan')
+        Stop-Running
+        Invoke-Native $vpy (@('-m', 'pip', 'install', '--force-reinstall', '--no-deps') + ($rotos -split ' '))
+        $rotos = Test-QtLibs $vpy
+        if ($rotos) { throw ('Las librerias de Qt siguen incompletas (' + $rotos + '). Cierra Widget Arena y vuelve a ejecutar el instalador; si se repite, puede que el antivirus este bloqueando archivos.') }
+        Say 'librerias reparadas'
+    }
     $sh = New-Object -ComObject WScript.Shell
     foreach ($lnk in @($man.shortcuts)) {
         if ($lnk -and (Test-Path $lnk)) {
