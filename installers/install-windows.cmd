@@ -54,17 +54,37 @@ function Invoke-Native([string]$exe, [string[]]$argList) {
     if ($LASTEXITCODE -ne 0) { throw ("Fallo: " + (Split-Path $exe -Leaf) + " " + ($argList -join ' ') + " (codigo " + $LASTEXITCODE + ")") }
 }
 
+# Todo lo de Widget Arena que este abierto, este donde este instalado: el programa (python con widget_arena.py, o un .exe
+# compilado) y sus procesos de paginas web. Si quedara alguno, tendria cogidas las librerias (la instalacion quedaria a medias) y,
+# al abrir el programa nuevo, el codigo de compra le llegaria a el en vez de al nuevo.
+function Get-WaProcs {
+    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+    $main = @($all | Where-Object { $_.ProcessId -ne $PID -and (
+        ($_.Name -like 'python*' -and $_.CommandLine -and $_.CommandLine -like '*widget_arena*.py*' -and $_.CommandLine -notlike '*herramientas.py*') -or
+        ($_.Name -like 'widget*arena*.exe') ) })
+    $ids = @($main | ForEach-Object { $_.ProcessId })
+    $web = @($all | Where-Object { $_.Name -eq 'QtWebEngineProcess.exe' -and (($ids -contains $_.ParentProcessId) -or
+        ($_.ExecutablePath -and ($_.ExecutablePath -like ($Prog + '\*') -or $_.ExecutablePath -like ($Root + '\*')))) })
+    return @($main + $web)
+}
+
 function Stop-Running {
-    # el programa y sus procesos de paginas web (QtWebEngineProcess.exe): si quedan vivos, tienen cogidas las librerias de Qt y la
-    # instalacion no puede sustituirlas (queda a medias)
-    try {
-        $n = 0
-        Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
-            Where-Object { ($_.CommandLine -and $_.Name -like 'python*' -and $_.CommandLine -like '*Programs\WidgetArena*widget_arena.py*' -and $_.ProcessId -ne $PID) -or
-                           ($_.Name -eq 'QtWebEngineProcess.exe' -and $_.ExecutablePath -and $_.ExecutablePath -like ($Prog + '\*')) } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }
-        if ($n -gt 0) { Say ('cerrado Widget Arena (' + $n + ' procesos)'); Start-Sleep -Seconds 2 }
-    } catch { }
+    for ($round = 0; $round -lt 3; $round++) {
+        $p = @(Get-WaProcs)
+        if ($p.Count -eq 0) { return }
+        if ($round -eq 0) { Say ('cerrando Widget Arena (' + $p.Count + ' procesos abiertos)') }
+        foreach ($x in $p) { Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue }
+        foreach ($x in $p) { Wait-Process -Id $x.ProcessId -Timeout 5 -ErrorAction SilentlyContinue }
+        Start-Sleep -Milliseconds 500
+    }
+    for ($ask = 0; $ask -lt 3; $ask++) {
+        $p = @(Get-WaProcs)
+        if ($p.Count -eq 0) { return }
+        Show-Box ('Hay un Widget Arena abierto que no se puede cerrar desde aqui (' + (($p | ForEach-Object { $_.Name + ' ' + $_.ProcessId }) -join ', ') + ").`n`nCierralo (icono junto al reloj > Salir, o desde el Administrador de tareas) y pulsa Aceptar.") 'Warning'
+        foreach ($x in @(Get-WaProcs)) { Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 1
+    }
+    if (@(Get-WaProcs).Count -gt 0) { throw 'Sigue abierto Widget Arena y no se puede instalar encima. Cierralo y vuelve a ejecutar el instalador.' }
 }
 
 # Librerias completas: cada archivo que dice su lista (RECORD) esta en su sitio. Devuelve los paquetes a los que les falta algo
@@ -278,6 +298,7 @@ try {
         Say 'entorno anterior incompleto: se borra para rehacerlo'
         Remove-Item -LiteralPath $oldVenv -Recurse -Force -ErrorAction SilentlyContinue
     }
+    Stop-Running                                       # por si se abrio mientras descargaba
     Invoke-Native $py @('-u', (Join-Path $Stage 'herramientas.py'), 'install', 'widget_arena.py', '--mode', 'script', '--desktop', '--menu', '--venv', 'yes')
 
     # --- 5) icono, "Aplicaciones instaladas" y desinstalador -------------------------------------------------------

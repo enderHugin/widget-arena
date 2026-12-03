@@ -57,7 +57,20 @@ LOG="$ROOT/logs/instalacion.log"
 exec > >(tee -a "$LOG") 2>&1            # todo lo que sale por pantalla queda tambien en el registro
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') ==="; echo "$(uname -srm) | $(command -v bash) $BASH_VERSION | usuario $(id -un)"
 say "registro de esta instalacion: $LOG"
-pkill -f "$PROG/widget_arena.py" 2>/dev/null || true
+# todo Widget Arena que este abierto (este donde este instalado) y sus procesos de paginas web: si siguiera abierto, al abrir el
+# programa nuevo el codigo de compra le llegaria a el en vez de al nuevo
+wa_pids() { ps -u "$(id -u)" -o pid=,args= 2>/dev/null | grep -E 'widget_arena[^ ]*\.py|QtWebEngineProcess' | grep -E 'widget_arena|WidgetArena' \
+            | grep -v -E 'herramientas\.py|grep|install-|\.command' | awk -v me="$$" '$1 != me {print $1}'; }
+stop_running() {
+  local p n=0
+  p="$(wa_pids)"; [ -z "$p" ] && return 0
+  say "cerrando Widget Arena ($(echo "$p" | wc -w) procesos abiertos)"
+  kill $p 2>/dev/null || true
+  while [ -n "$(wa_pids)" ] && [ $n -lt 10 ]; do sleep 0.5; n=$((n + 1)); done
+  p="$(wa_pids)"; [ -n "$p" ] && { kill -9 $p 2>/dev/null || true; sleep 1; }
+  return 0
+}
+stop_running
 
 # --- 1) uv ---------------------------------------------------------------------------------------------------------
 step 1 "Preparando el gestor de Python (uv)"
