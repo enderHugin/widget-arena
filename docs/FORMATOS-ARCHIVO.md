@@ -42,6 +42,7 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
 - `fw` × `fh` es el tamaño de cada celda. El fotograma `i` está en la columna `i % cols` y la fila `i // cols`.
 - Cada actitud es un tramo de fotogramas (`start`, `count`), con sus fotogramas por segundo (`fps`). Si no se repite (`loop: false`), al terminar se queda en el último fotograma o pasa a la actitud `next`. Con `flip`, los fotogramas se ven en espejo (así se reutilizan, por ejemplo, para andar hacia el otro lado).
 - `default` es la actitud con la que empieza.
+- `pixel` (desde el pack 222): pixel art. Se escala sin suavizar, y un widget nuevo sale a un múltiplo exacto del dibujo. En el `anim.json` de una carpeta, también `"pixel": true`.
 - `role` (desde el pack 220) es el **papel** de la actitud en el comportamiento del widget:
 
   | Papel | Para qué |
@@ -53,11 +54,12 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
   | `clic` | Al hacer clic. Si no se repite, al terminar vuelve a la suya. |
 
   Si una actitud no dice su papel, se deduce del nombre: andar/caminar/walk, andar_izquierda/walk_left, mirar/ojos/look, encima/contento/hover, clic/tocar/saltar/jump.
-- En el widget, la capa 2 lleva `"anim": {"att": "...", "paused": false, "speed": 1.0, "flip": false, "eyes": true, "react": true, "walk": true, "walk_every": 60}`:
+- En el widget, la capa 2 lleva `"anim": {"att": "...", "paused": false, "speed": 1.0, "flip": false, "pixel": true, "eyes": true, "react": true, "walk": true, "walk_every": 60}`:
   - `att`: la actitud elegida (la suya).
   - `paused`: la pausa.
   - `speed`: la velocidad (multiplica los fps).
   - `flip`: el espejo de todo el widget.
+  - `pixel`: si se escala sin suavizar; si no está, lo que diga la hoja.
   - `eyes`, `react` y `walk`: si mira al ratón, si reacciona (encima y clic) y si pasea.
   - `walk_every`: cada cuántos segundos pasea, más o menos.
   - Las opciones que no están se toman como activas. El comportamiento no cambia lo guardado, salvo la posición al acabar un paseo, que no entra en deshacer.

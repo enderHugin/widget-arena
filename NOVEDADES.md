@@ -1,3 +1,10 @@
+## Pack 222 · 2026-12-03
+- **Animaciones en pixel art:**
+  - Al hacer el widget más grande o más pequeño, cada píxel del dibujo se ve como un cuadrado nítido, sin suavizar ni emborronar.
+  - Un widget animado nuevo sale a un tamaño que es un múltiplo exacto del dibujo (un dibujo de 52 × 60 píxeles sale a 208 × 240).
+  - El diálogo de la animación lo detecta solo (pocos colores y sin semitransparencias) y se puede cambiar con su casilla *Pixel art*. En el `anim.json` se pone con `"pixel": true`.
+  - En el menú del widget, *Contenido › Capa 2 › Animación › Pixel art (sin suavizar al escalar)*.
+
 ## Pack 221 · 2026-12-03
 - **Los archivos de Widget Arena se abren con doble clic**: `.wawidget`, `.waset`, `.wapaper`, `.waframe` y `.wapack`.
   - Un `.wawidget` (o una forma de papel) **aparece ya en el escritorio** y queda en *Mis widgets*. Si ese modelo ya estaba, no se duplica.

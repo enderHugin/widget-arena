@@ -2918,7 +2918,7 @@ def anim_meta_parse(txt):
         names = [x['name'] for x in atts]
         dflt = d.get('default') if d.get('default') in names else next((x for x in names if x.lower() in ANIM_IDLE_NAMES), names[0])
         return {'v': int(d.get('v', 1) or 1), 'fw': fw, 'fh': fh, 'cols': cols, 'n': n, 'rows': (n + cols - 1) // cols,
-                'fps': gfps, 'att': atts, 'default': dflt}
+                'fps': gfps, 'att': atts, 'default': dflt, 'pixel': bool(d.get('pixel', False))}
     except (TypeError, ValueError, KeyError):
         return None
 
@@ -3011,7 +3011,7 @@ def anim_read_frames(path):
     return frames, fps
 
 
-def anim_scan_folder(folder):
+def anim_scan_folder(folder, with_cfg=False):
     """Actitudes de una carpeta: cada subcarpeta con imagenes es una actitud (sus imagenes, en orden natural, son los fotogramas; un GIF o
     WebP animado aporta todos los suyos). Sin subcarpetas, las imagenes de la carpeta son una sola actitud. Un anim.json opcional da
     fps, repeticion, "luego" (actitud al terminar), "inicial" y espejos ("espejo_de"). Devuelve ([{name, files, fps, loop, next,
@@ -3069,10 +3069,36 @@ def anim_scan_folder(folder):
                          'loop': bool(opt(c, 'repetir', 'bucle', 'loop', default=True)), 'next': opt(c, 'luego', 'despues', 'next'),
                          'role': opt(c, 'papel', 'role')})
             have.append(str(name))
+    if with_cfg:                                       # [PACK222] (y lo demas del anim.json: "pixel")
+        return atts, (cfg.get('inicial') or cfg.get('default')), cfg
     return atts, (cfg.get('inicial') or cfg.get('default'))
 
 
-def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS):
+def anim_is_pixel_art(frames, max_colors=64):
+    """[PACK222] True si los fotogramas parecen pixel art: transparencia de todo o nada y pocos colores."""
+    if not frames:
+        return False
+    cols = set()
+    for f in frames[:4]:
+        im = f.convertToFormat(QImage.Format_ARGB32)
+        w, h = im.width(), im.height()
+        if w * h > 512 * 512:
+            return False
+        step = 1 if w * h <= 160 * 160 else 2
+        for y in range(0, h, step):
+            for x in range(0, w, step):
+                p = im.pixel(x, y)
+                a = (p >> 24) & 0xFF
+                if 0 < a < 250:
+                    return False
+                if a:
+                    cols.add(p & 0xFFFFFF)
+                    if len(cols) > max_colors:
+                        return False
+    return True
+
+
+def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS, pixel=False):
     """Monta la hoja. atts: [{name, frames: [QImage]} o {name, mirror_of: nombre}, con fps, loop y next opcionales].
     Los fotogramas van en rejilla casi cuadrada, cada uno centrado y apoyado abajo en una celda del tamano del mayor (los pies en
     el suelo), sin reescalar si cabe: la imagen no pierde nada. Si la hoja pasara de ANIM_MAX_PX se reducen todos por igual.
@@ -3115,6 +3141,8 @@ def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS):
                 e['role'] = a['role']
             matts.append(e)
     raw = {'v': 1, 'fw': cw, 'fh': ch, 'cols': cols, 'n': n, 'fps': gfps, 'att': matts, 'default': default}
+    if pixel:
+        raw['pixel'] = True
     if out_path:
         from PySide6.QtGui import QImageWriter
         sheet = QImage(cols * cw, rows * ch, QImage.Format_ARGB32_Premultiplied)
@@ -3125,7 +3153,8 @@ def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS):
         for a in real:
             for f in a['frames']:
                 if scale < 0.9999:
-                    f = f.scaled(max(1, int(round(f.width() * scale))), max(1, int(round(f.height() * scale))), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                    f = f.scaled(max(1, int(round(f.width() * scale))), max(1, int(round(f.height() * scale))), Qt.KeepAspectRatio,
+                                 Qt.FastTransformation if pixel else Qt.SmoothTransformation)
                 x = (i % cols) * cw + (cw - f.width()) // 2
                 y = (i // cols) * ch + (ch - f.height())
                 p.drawImage(QPoint(int(x), int(y)), f)
@@ -3168,6 +3197,7 @@ class AnimCreateDialog(QDialog):
         self.default = None
         self._live_sig = None
         self._live_done = False
+        self._folder_cfg = {}
         self._pv_i = 0
         self._busy = False
         self.result_path = None
@@ -3247,8 +3277,13 @@ class AnimCreateDialog(QDialog):
         self.cb_default.activated.connect(self._on_default)
         self.ed_file = QLineEdit()
         self.ed_file.setToolTip("Se guarda como <nombre>.anim.png en la carpeta images de los datos: un PNG normal con todos los fotogramas")
+        self.chk_pixel = QCheckBox("Pixel art: al cambiar de tama\u00f1o, cada p\u00edxel se ve como un cuadrado n\u00edtido (sin suavizar)")      # [PACK222]
+        self.chk_pixel.setToolTip("Se marca sola si los fotogramas tienen pocos colores y sin semitransparencias. "
+                                  "Un widget nuevo sale a un tama\u00f1o que es un m\u00faltiplo exacto del dibujo.")
+        self.chk_pixel.toggled.connect(lambda _c: None if self._busy else self._changed(False))
         f2.addRow("Actitud inicial:", self.cb_default)
         f2.addRow("Nombre del archivo:", self.ed_file)
+        f2.addRow("", self.chk_pixel)
         lay.addLayout(f2)
         self.info = QLabel("")
         self.info.setWordWrap(True)
@@ -3299,8 +3334,18 @@ class AnimCreateDialog(QDialog):
             fps = fps or fp
         return frames, fps
 
+    def _set_pixel(self, on):
+        prev, self._busy = self._busy, True
+        try:
+            self.chk_pixel.setChecked(bool(on))
+        finally:
+            self._busy = prev
+
+    def pixel(self):
+        return self.chk_pixel.isChecked()
+
     def load_folder(self, folder):
-        specs, dflt = anim_scan_folder(folder)
+        specs, dflt, self._folder_cfg = anim_scan_folder(folder, with_cfg=True)
         atts, bad = [], []
         for s in specs:
             if s.get('mirror_of'):
@@ -3327,6 +3372,8 @@ class AnimCreateDialog(QDialog):
         self.atts = atts
         self.default = by.get(dflt) or next((a for a in atts if a['name'].lower() in ANIM_IDLE_NAMES), atts[0])
         self.ed_file.setText(os.path.basename(os.path.normpath(folder)))
+        self._set_pixel(self._folder_cfg.get('pixel') if 'pixel' in self._folder_cfg else
+                        anim_is_pixel_art([f for a in atts if a.get('frames') for f in a['frames'][:1]]))
         if bad:
             self.info.setText("Sin im\u00e1genes legibles: " + ", ".join(bad))
         self._changed(True, select=0)
@@ -3354,6 +3401,7 @@ class AnimCreateDialog(QDialog):
         if not add:
             self.atts = []
             self.ed_file.setText(stem)
+            self._set_pixel(anim_is_pixel_art(frames[:1]))
         a = {'name': self._unique(stem), 'frames': frames, 'fps': float(fps or ANIM_DEFAULT_FPS), 'loop': True, 'next': None, 'role': None}
         self.atts.append(a)
         self._guess_roles(self.atts)
@@ -3540,7 +3588,7 @@ class AnimCreateDialog(QDialog):
             self.info.setText(pr)
             return
         try:
-            meta, sc = anim_build_sheet(self.build_list(), None, self.default_name())
+            meta, sc = anim_build_sheet(self.build_list(), None, self.default_name(), pixel=self.pixel())
             t = "%d actitudes \u00b7 %d fotogramas \u00b7 cada fotograma %d \u00d7 %d px \u00b7 hoja %d \u00d7 %d px" % (
                 len(meta['att']), meta['n'], meta['fw'], meta['fh'], meta['sw'], meta['sh'])
             if sc < 0.9999:
@@ -3583,10 +3631,13 @@ class AnimCreateDialog(QDialog):
             im = im.transformed(QTransform().scale(-1, 1))
         pm = QPixmap(self._checker)
         p = QPainter(pm)
-        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
-        k = min((self.PV - 12) / float(max(1, im.width())), (self.PV - 12) / float(max(1, im.height())), 4.0)
+        px = self.pixel()                                  # [PACK222] pixel art: a un multiplo entero y sin suavizar
+        p.setRenderHint(QPainter.SmoothPixmapTransform, not px)
+        k = min((self.PV - 12) / float(max(1, im.width())), (self.PV - 12) / float(max(1, im.height())), 4.0 if not px else 8.0)
+        if px:
+            k = max(1.0, float(int(k))) if k >= 1 else 1.0 / int(-(-1.0 // k))
         w, h = im.width() * k, im.height() * k
-        p.drawImage(QRectF((self.PV - w) / 2.0, (self.PV - h) / 2.0, w, h), im)
+        p.drawImage(QRectF(int((self.PV - w) / 2.0), int((self.PV - h) / 2.0), w, h), im)
         p.end()
         self.pv.setPixmap(pm)
 
@@ -3616,7 +3667,7 @@ class AnimCreateDialog(QDialog):
             dest, k = os.path.join(IMAGES_DIR, "%s_%d%s" % (name, k, ANIM_EXT)), k + 1
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            self.result_meta, _sc = anim_build_sheet(self.build_list(), dest, self.default_name())
+            self.result_meta, _sc = anim_build_sheet(self.build_list(), dest, self.default_name(), pixel=self.pixel())
         except Exception as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "Animaci\u00f3n", "No se pudo guardar la animaci\u00f3n:\n%s" % e)
@@ -3958,6 +4009,7 @@ class StickerWindow(QMainWindow):
         self._l2_anim_att, self._l2_anim_idx = None, 0
         self._l2_anim_paused, self._l2_anim_speed, self._l2_anim_flip = False, 1.0, False
         self._l2_anim_base_att, self._l2_anim_hold, self._l2_anim_rflip = None, False, False      # [PACK220] su actitud, fotograma fijo, espejo del paseo
+        self._l2_anim_pixel = False                        # [PACK222] escalar sin suavizar (pixel art)
         self._pet = None
         
         self._hue_scroll_layer_num = 0
@@ -8120,6 +8172,7 @@ class StickerWindow(QMainWindow):
             sp = 1.0
         self._l2_anim_speed = max(0.05, min(10.0, sp))
         self._l2_anim_flip = bool(st.get('flip', False))
+        self._l2_anim_pixel = bool(st['pixel']) if 'pixel' in st else bool(meta.get('pixel', False))          # [PACK222]
 
     def _anim_ok(self):
         a, s = self._l2_anim, self._l2_sheet
@@ -8188,18 +8241,20 @@ class StickerWindow(QMainWindow):
         except (TypeError, ValueError):
             r = 0.0
         idx = max(0, min(int(self._l2_anim_idx or 0), att['count'] - 1))
-        key = (self._l2_sheet.cacheKey(), att['name'], att['start'], self._anim_flip_of(att), idx, w, h, keep, ck, r)
+        px = bool(self._l2_anim_pixel)                     # [PACK222] pixel art: sin suavizar
+        key = (self._l2_sheet.cacheKey(), att['name'], att['start'], self._anim_flip_of(att), idx, w, h, keep, ck, r, px)
         d = self._anim_disp
         pm = d.get(key)
         if pm is None:
             src = self._anim_crop(att['name'], idx)
             if src is None:
                 return None
-            pm = src.scaled(QSize(w, h), Qt.KeepAspectRatio if keep else Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            tm = Qt.FastTransformation if px else Qt.SmoothTransformation
+            pm = src.scaled(QSize(w, h), Qt.KeepAspectRatio if keep else Qt.IgnoreAspectRatio, tm)
             if ck[0] in (1, 2) and not pm.isNull():
                 pm = _apply_clip_mask(pm, _clip_shape_image(ck[0], pm.width(), pm.height(), ck[1]))
             if r:
-                pm = pm.transformed(QTransform().rotate(r), Qt.SmoothTransformation)
+                pm = pm.transformed(QTransform().rotate(r), tm)
             if len(d) >= max(16, min(600, 48000000 // max(1, pm.width() * pm.height() * 4))):
                 d.clear()
             d[key] = pm
@@ -8317,6 +8372,8 @@ class StickerWindow(QMainWindow):
                 pass
         if 'flip' in st and bool(st['flip']) != self._l2_anim_flip:
             self._l2_anim_flip = bool(st['flip'])
+        if 'pixel' in st and bool(st['pixel']) != self._l2_anim_pixel:          # [PACK222]
+            self._l2_anim_pixel = bool(st['pixel'])
         self._anim_refresh()
         self._pet_sync()                                   # [PACK220] (pausa, opciones de comportamiento...)
         return True
@@ -16860,7 +16917,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 221                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 222                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -29113,7 +29170,7 @@ class WidgetManager(QObject):
         st, win = self.global_state.get(widget_id), self.widgets.get(widget_id)
         if not isinstance(st, dict) or not isinstance(st.get('template_data'), dict):
             return False
-        kw = {k: v for k, v in kw.items() if k in ('att', 'paused', 'speed', 'flip', 'restart', 'eyes', 'react', 'walk', 'walk_every') and v is not None}
+        kw = {k: v for k, v in kw.items() if k in ('att', 'paused', 'speed', 'flip', 'restart', 'eyes', 'react', 'walk', 'walk_every', 'pixel') and v is not None}
         if persist:
             tds = [st['template_data']]
             if win is not None and win.current_template_data is not st['template_data']:
@@ -29162,6 +29219,12 @@ class WidgetManager(QObject):
         a_f.setChecked(bool(st.get('flip')))
         a_f.triggered.connect(lambda c=False: self.anim_set(widget_id, flip=bool(c)))
         am.addAction(a_f)
+        a_px = QAction("Pixel art (sin suavizar al escalar)", am)          # [PACK222]
+        a_px.setCheckable(True)
+        a_px.setChecked(bool(st['pixel']) if 'pixel' in st else bool(meta.get('pixel')))
+        a_px.setToolTip("Cada p\u00edxel del dibujo se ve como un cuadrado n\u00edtido al hacer el widget m\u00e1s grande o m\u00e1s peque\u00f1o")
+        a_px.triggered.connect(lambda c=False: self.anim_set(widget_id, pixel=bool(c)))
+        am.addAction(a_px)
         sp_m = QMenu("Velocidad", am)
         g2 = QActionGroup(sp_m)
         try:
@@ -29237,7 +29300,11 @@ class WidgetManager(QObject):
             l2.pop(k, None)
         td.pop('base_note', None)                          # la capa 2 ya no es una forma de papel que el programa redibuja
         if new or not isinstance(l2.get('geometry'), dict):
-            k = min(1.0, 320.0 / max(meta['fw'], meta['fh']))
+            m_ = max(meta['fw'], meta['fh'])
+            if meta.get('pixel'):                          # [PACK222] pixel art: un multiplo exacto del dibujo (nitido)
+                k = float(max(1, 240 // m_)) if m_ <= 240 else 1.0 / -(-m_ // 320)
+            else:
+                k = min(1.0, 320.0 / m_)
             w, h = max(8, int(round(meta['fw'] * k))), max(8, int(round(meta['fh'] * k)))
             l2['geometry'] = {'x': 0, 'y': 0, 'w': w, 'h': h}
         return td
@@ -29255,14 +29322,15 @@ class WidgetManager(QObject):
                 os.makedirs(d, exist_ok=True)
                 self._live_n = getattr(self, '_live_n', 0) + 1
                 path = os.path.join(d, "vivo_%d_%d%s" % (int(time.time() * 1000), self._live_n, ANIM_EXT))
-                meta, _sc = anim_build_sheet(dlg.build_list(), path, dlg.default_name())
+                meta, _sc = anim_build_sheet(dlg.build_list(), path, dlg.default_name(), pixel=dlg.pixel())
                 td = self._anim_fill_td(copy.deepcopy(st['template_data']), _store_path(path), meta)
                 self._live_wid = widget_id                 # mientras tanto, guardar o cambiar de set no toma la vista previa como estado
                 win.load_template_data(td)
                 dlg._live_sig = sig
             else:
-                meta, _sc = anim_build_sheet(dlg.build_list(), None, dlg.default_name())
+                meta, _sc = anim_build_sheet(dlg.build_list(), None, dlg.default_name(), pixel=dlg.pixel())
                 win.anim_override_meta(meta)
+                win.anim_apply({'pixel': dlg.pixel()})
             win.anim_apply({'att': dlg.current_name(), 'restart': True})
         except Exception as e:
             log_warn("Animacion", "Vista en vivo: %s" % e)

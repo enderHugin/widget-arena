@@ -44,6 +44,8 @@ ok(specs[0]['fps'] == 8 and specs[1]['fps'] == 10 and specs[2]['loop'] is False 
 # ---- dialogo: carga, espejo, montaje
 d = wa.AnimCreateDialog(mgr, None, None)
 ok(d.load_folder(src), 'el dialogo carga la carpeta')
+if hasattr(d, 'chk_pixel'):
+    d.chk_pixel.setChecked(False)            # (desde el pack 222 estos dibujos de prueba cuentan como pixel art)
 ok([a['name'] for a in d.atts] == ['andar', 'quieto', 'saltar', 'andar_izq'] and d.default['name'] == 'quieto', 'actitudes en el dialogo y la inicial')
 ok(d.atts[3].get('src') is d.atts[0] and d.atts[2]['next'] is d.atts[1], 'espejo y "al terminar" enlazados')
 ok('fotogramas' in d.info.text() and 'hoja' in d.info.text(), 'informe: %s' % d.info.text())
@@ -72,7 +74,7 @@ ok(win.layer2_base_pixmap.size() == QSize(80, 64), 'la "imagen" de la capa es un
 ok(win.layer2_label.pixmap().size() == QSize(80, 64), 'se ve un fotograma del tamano de la capa')
 t = win._l2_anim_timer
 ok(t.isActive() and t.interval() == 100, 'el reloj va a 10 fotogramas/s (%d ms)' % t.interval())
-win._l2_anim_timer.stop(); win._l2_anim_idx = 0; win._anim_show()       # pasos a mano (sin el reloj)
+win._l2_anim_timer.stop(); win._l2_anim_idx = 0; win._anim_show(); win._update_window_mask_now()       # pasos a mano (sin el reloj)
 k0 = win.layer2_label.pixmap().cacheKey()
 h0 = QRegion(win._hit_win) if win._hit_win is not None else None
 win._anim_tick()
