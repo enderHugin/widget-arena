@@ -1,7 +1,7 @@
 ## Instalador nuevo · 2026-12-03
 - **Windows:** el instalador es una ventana sencilla, sin consola. Antes de empezar comprueba que el ordenador puede (Windows 10 u 11 de 64 bits, espacio libre, conexión) y, si falta algo, lo dice con palabras normales y deja reintentar.
 - Cierra Widget Arena si está abierto y, si una instalación anterior se quedó a medias (por ejemplo, con el disco lleno), la repara.
-- **Instalar Tim:** pide el código de compra y, si está mal escrito, lo dice al momento. Al terminar, Tim aparece en el escritorio.
+- **Instalar Tim:** la tienda lo da con el código ya dentro: se abre y se pulsa Instalar. El de la página pide el código y, si está mal escrito, lo dice al momento. Al terminar, Tim aparece en el escritorio.
 - Tus notas siguen donde estaban. Los instaladores los hace ahora [py-installer](https://github.com/enderHugin/py-installer), el mismo que usan cam-ui y md-reader.
 
 ## Pack 226 · 2026-12-03

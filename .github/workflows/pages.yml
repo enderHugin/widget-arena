@@ -20,14 +20,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYI_REF: 353a3d05037d0f61703010ce18b92aad12a4c723     # la misma version de py-installer que en "uses:" (mas abajo)
+  PYI_REF: 483565f8a40906a26948ecf2c438fa35d175a67c     # la misma version de py-installer que en "uses:" (mas abajo)
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: enderHugin/py-installer@353a3d05037d0f61703010ce18b92aad12a4c723
+      - uses: enderHugin/py-installer@483565f8a40906a26948ecf2c438fa35d175a67c
         id: pyi
       - name: Lo propio de Widget Arena (fuentes, packs, tienda, sitemap)
         run: python3 tools/site_extras.py _site "${{ steps.pyi.outputs.base-url }}"
@@ -111,14 +111,18 @@ jobs:
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WidgetArena') { throw 'quedo la entrada anterior en Aplicaciones instaladas' }
           if (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\widget-arena')) { throw 'falta la entrada en Aplicaciones instaladas' }
           'OK'
-      - name: Instalar Tim (con codigo, con la ventana)
+      - name: Instalar Tim (con el codigo dentro, como lo entrega la tienda; con la ventana)
         shell: pwsh
         run: |
+          # lo mismo que hace el modulo de PrestaShop (valivancodigos, personalizar): set "WA_CODIGO=..." tras @echo off
           $log = "$env:LOCALAPPDATA\WidgetArena\logs\instalacion.log"
           $n0 = (Get-Content $log).Count
+          $t = [IO.File]::ReadAllText("_site\dl\instalar-tim.cmd")
+          if ($t.IndexOf("@echo off`r`n") -lt 0) { throw 'el instalador ya no tiene @echo off con CRLF: el modulo de la tienda no podria meter el codigo' }
+          $t = $t.Replace("@echo off`r`n", "@echo off`r`nset `"WA_CODIGO=TIM-PRWE-BADE-C1ER-RTEN`"`r`n")
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\Instalar Tim.cmd", $t, (New-Object Text.UTF8Encoding $false))
           $env:PYI_AUTO = '1'
-          $env:WA_CODIGO = 'tim-prwe-bade-c1er-rten'
-          cmd /c "_site\dl\instalar-tim.cmd"
+          cmd /c "$env:RUNNER_TEMP\Instalar Tim.cmd"      # con un espacio en el nombre, como lo guarda el navegador
           $rc = $LASTEXITCODE
           $new = (Get-Content $log | Select-Object -Skip $n0) -join "`n"
           if ($rc -ne 0) { $new | Out-Host; throw ('fallo: ' + $rc) }

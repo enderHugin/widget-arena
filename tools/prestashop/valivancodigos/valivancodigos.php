@@ -3,8 +3,10 @@
  * valivancodigos.php - Codigos de Widget Arena para PrestaShop 1.6.
  *
  * Cuando un pedido pasa a un estado pagado, entrega a cada unidad de un producto que tenga codigos cargados el siguiente
- * codigo libre de su lista: lo guarda con el pedido, lo manda por correo al cliente (con copia a la tienda), lo muestra
- * en el detalle del pedido de su cuenta, en la pagina de confirmacion y en la ficha del pedido del panel.
+ * codigo libre de su lista y lo guarda con el pedido. Lo muestra en la pagina de confirmacion, en el detalle del pedido de
+ * su cuenta y en la ficha del pedido del panel, con un boton que descarga el instalador de Windows con el codigo ya
+ * dentro (el cliente solo pulsa Instalar). Si el pago se confirma despues (transferencia, el panel...), tambien lo manda
+ * por correo, porque el cliente ya no esta en la pagina (con la opcion "siempre", tambien al pagar en el momento).
  * Avisa a la tienda cuando quedan pocos codigos o cuando no queda ninguno.
  * Nunca interrumpe un pedido: cualquier error queda en el registro (Parametros avanzados > Registros).
  */
@@ -18,18 +20,21 @@ class ValivanCodigos extends Module
     const WEB_PROGRAMA = 'https://enderhugin.github.io/widget-arena/';
     const WEB_INSTALADOR = 'https://enderhugin.github.io/widget-arena/dl/instalar-%s.cmd';
     const FORMA = '/^[A-Z0-9]{2,32}(-[0-9A-Z]{4}){4}$/';
+    const ENV_CODIGO = 'WA_CODIGO';        // el instalador (py-installer) lee el codigo de esta variable
+    const CACHE_SEG = 3600;                // el instalador publicado se guarda una hora
 
     public function __construct()
     {
         $this->name = 'valivancodigos';
         $this->tab = 'checkout';
-        $this->version = '1.1.0';
+        $this->version = '1.2.0';
+        $this->controllers = array('descarga');
         $this->author = 'Widget Arena';
         $this->need_instance = 0;
         $this->bootstrap = true;
         parent::__construct();
         $this->displayName = 'Códigos de Widget Arena';
-        $this->description = 'Envía por correo un código de compra cuando se paga un pedido con un widget de la tienda.';
+        $this->description = 'Entrega un código de compra cuando se paga un pedido con un widget de la tienda, con su instalador para Windows ya listo.';
         $this->ps_versions_compliancy = array('min' => '1.6', 'max' => _PS_VERSION_);
     }
 
@@ -52,7 +57,8 @@ class ValivanCodigos extends Module
             && $this->registerHook('displayOrderConfirmation')
             && $this->registerHook('displayAdminOrder')
             && Configuration::updateValue('VALIVAN_CODIGOS_AVISO', 20)
-            && Configuration::updateValue('VALIVAN_CODIGOS_COPIA', 1);
+            && Configuration::updateValue('VALIVAN_CODIGOS_COPIA', 1)
+            && Configuration::updateValue('VALIVAN_CODIGOS_SIEMPRE', 0);
     }
 
     public function uninstall()
@@ -60,6 +66,7 @@ class ValivanCodigos extends Module
         // La tabla no se borra: guarda que codigo se entrego en cada pedido.
         Configuration::deleteByName('VALIVAN_CODIGOS_AVISO');
         Configuration::deleteByName('VALIVAN_CODIGOS_COPIA');
+        Configuration::deleteByName('VALIVAN_CODIGOS_SIEMPRE');
         return parent::uninstall();
     }
 
@@ -117,6 +124,101 @@ class ValivanCodigos extends Module
     {
         $pre = strtolower(preg_replace('/[^A-Za-z0-9]/', '', substr($codigo, 0, (int)strpos($codigo, '-'))));
         return sprintf(self::WEB_INSTALADOR, $pre !== '' ? $pre : 'tim');
+    }
+
+    /** Prefijo de un codigo en minusculas (TIM-... -> tim). */
+    public static function producto($codigo)
+    {
+        $pre = strtolower(preg_replace('/[^A-Za-z0-9]/', '', substr($codigo, 0, (int)strpos($codigo, '-'))));
+        return $pre !== '' ? $pre : 'tim';
+    }
+
+    /** El instalador publicado con el codigo dentro: una linea  set "WA_CODIGO=..."  justo despues de @echo off. */
+    public static function personalizar($cmd, $codigo)
+    {
+        if (!is_string($cmd) || !preg_match(self::FORMA, $codigo) || strpos($cmd, '##PS##') === false) {
+            return false;
+        }
+        $linea = 'set "'.self::ENV_CODIGO.'='.$codigo.'"';
+        foreach (array("@echo off\r\n", "@echo off\n") as $marca) {
+            $i = strpos($cmd, $marca);
+            if ($i !== false) {
+                $fin = substr($marca, 9);
+                return substr($cmd, 0, $i + strlen($marca)).$linea.$fin.substr($cmd, $i + strlen($marca));
+            }
+        }
+        return false;
+    }
+
+    /** El instalador publicado de un producto (se guarda una hora; si la web no contesta, vale el guardado). */
+    public function instaladorBase($producto)
+    {
+        $dir = (defined('_PS_CACHE_DIR_') ? _PS_CACHE_DIR_ : dirname(__FILE__).'/') .'valivancodigos/';
+        $f = $dir.'instalar-'.preg_replace('/[^a-z0-9]/', '', $producto).'.cmd';
+        $viejo = is_file($f) ? (string)@file_get_contents($f) : '';
+        if ($viejo !== '' && time() - (int)@filemtime($f) < self::CACHE_SEG) {
+            return $viejo;
+        }
+        $nuevo = $this->bajar(sprintf(self::WEB_INSTALADOR, $producto));
+        if (is_string($nuevo) && strpos($nuevo, '##PS##') !== false && strpos($nuevo, '@echo off') !== false) {
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            @file_put_contents($f, $nuevo);
+            return $nuevo;
+        }
+        if ($viejo === '') {
+            PrestaShopLogger::addLog('valivancodigos: no se pudo bajar el instalador de '.$producto, 2, null, null, null, true);
+        }
+        return $viejo !== '' ? $viejo : false;
+    }
+
+    protected function bajar($url)
+    {
+        return Tools::file_get_contents($url, false, null, 15);
+    }
+
+    /** Enlace que descarga el instalador con el n-esimo codigo del pedido (la clave del pedido hace de contrasena). */
+    public function urlDescarga($order, $n)
+    {
+        return $this->context->link->getModuleLink($this->name, 'descarga',
+            array('pedido' => (int)$order->id, 'clave' => $order->secure_key, 'n' => (int)$n), true);
+    }
+
+    /** Lo que se descarga: ['nombre' => ..., 'datos' => ...], ['url' => instalador sin codigo] si la web no contesta,
+     *  o false si el pedido o la clave no valen. */
+    public function descargaPara($id_order, $clave, $n)
+    {
+        $order = new Order((int)$id_order);
+        if (!Validate::isLoadedObject($order) || !is_string($clave) || strlen($clave) < 16 || (string)$order->secure_key === '') {
+            return false;
+        }
+        $igual = function_exists('hash_equals') ? hash_equals((string)$order->secure_key, $clave) : ((string)$order->secure_key === $clave);
+        if (!$igual) {
+            return false;
+        }
+        $c = $this->codigosDelPedido((int)$order->id);
+        if (!isset($c[(int)$n])) {
+            return false;
+        }
+        $codigo = $c[(int)$n]['codigo'];
+        $p = self::producto($codigo);
+        $datos = self::personalizar($this->instaladorBase($p), $codigo);
+        if ($datos === false) {
+            return array('url' => self::instalador($codigo));
+        }
+        $nombre = 'Instalar '.ucfirst($p).(count($c) > 1 ? ' '.((int)$n + 1) : '').'.cmd';
+        return array('nombre' => $nombre, 'datos' => $datos);
+    }
+
+    /** El pago lo esta haciendo el propio cliente en su navegador: despues vera la pagina de confirmacion con su descarga. */
+    protected function pagoEnCaja($order)
+    {
+        $c = $this->context;
+        if (!isset($c->controller) || !is_object($c->controller) || !($c->controller instanceof FrontController)) {
+            return false;
+        }
+        return isset($c->customer) && Validate::isLoadedObject($c->customer) && (int)$c->customer->id === (int)$order->id_customer;
     }
 
     /** Anade codigos (uno por linea) a un producto. Devuelve [anadidos, repetidos, no_validos]. */
@@ -223,13 +325,19 @@ class ValivanCodigos extends Module
         }
         $html = '';
         $txt = '';
+        $todos = array();
+        foreach ($this->codigosDelPedido((int)$order->id) as $i => $r) {
+            $todos[$r['codigo']] = $i;
+        }
         foreach ($lista as $n) {
+            $url = isset($todos[$n['codigo']]) ? $this->urlDescarga($order, $todos[$n['codigo']]) : self::instalador($n['codigo']);
             $html .= '<p style="margin:8px 0;font-family:Consolas,\'Courier New\',monospace;font-size:20px;letter-spacing:1px;color:#333">'
                 .'<b>'.Tools::safeOutput($n['codigo']).'</b>'
                 .' <span style="font-family:Arial,sans-serif;font-size:13px;color:#777;letter-spacing:0">('.Tools::safeOutput($n['producto']).')</span></p>'
-                .'<p style="margin:4px 0 12px 0;font-family:Arial,sans-serif;font-size:13px">Instalador para Windows: '
-                .'<a href="'.Tools::safeOutput(self::instalador($n['codigo'])).'" style="color:#337ff1">'.Tools::safeOutput(self::instalador($n['codigo'])).'</a></p>';
-            $txt .= $n['codigo'].' ('.$n['producto'].")\n    Instalador para Windows: ".self::instalador($n['codigo'])."\n";
+                .'<p style="margin:4px 0 14px 0"><a href="'.Tools::safeOutput($url).'" style="display:inline-block;background:#337ff1;color:#fff;'
+                .'font-family:Arial,sans-serif;font-size:15px;font-weight:bold;text-decoration:none;padding:10px 18px;border-radius:4px">'
+                .'Descargar el instalador para Windows</a></p>';
+            $txt .= $n['codigo'].' ('.$n['producto'].")\n    Instalador para Windows (ya lleva el codigo): ".$url."\n";
         }
         $vars = array(
             '{firstname}' => $customer->firstname,
@@ -275,7 +383,11 @@ class ValivanCodigos extends Module
             }
             $pagado = (int)$estado->logable || (isset($estado->paid) && (int)$estado->paid);
             if ($pagado) {
-                $this->entregar($id_order, true);
+                // pagando en el momento, el cliente pasa ahora a la confirmacion, que le da la descarga: sin correo
+                // (salvo con la opcion "siempre"). Si el pago llega despues (transferencia, el panel, un aviso del banco), correo.
+                $order = new Order($id_order);
+                $correo = (int)Configuration::get('VALIVAN_CODIGOS_SIEMPRE') || !Validate::isLoadedObject($order) || !$this->pagoEnCaja($order);
+                $this->entregar($id_order, $correo);
             }
         } catch (Exception $e) {
             PrestaShopLogger::addLog('valivancodigos: '.$e->getMessage(), 3, null, 'Order', $id_order, true);
@@ -284,17 +396,18 @@ class ValivanCodigos extends Module
         }
     }
 
-    private function cajaCodigos($codigos, $titulo)
+    private function cajaCodigos($order, $codigos, $titulo)
     {
         $h = '<div class="box valivan-codigos"><h3 class="page-subheading">'.Tools::safeOutput($titulo).'</h3>';
-        foreach ($codigos as $c) {
+        foreach ($codigos as $i => $c) {
             $p = new Product((int)$c['id_product'], false, (int)$this->context->language->id);
             $h .= '<p style="font-family:Consolas,\'Courier New\',monospace;font-size:18px;letter-spacing:1px;margin:6px 0"><b>'
                 .Tools::safeOutput($c['codigo']).'</b> <span style="font-family:inherit;font-size:13px;color:#777;letter-spacing:0">('
-                .Tools::safeOutput(is_array($p->name) ? reset($p->name) : $p->name).')</span></p>';
+                .Tools::safeOutput(is_array($p->name) ? reset($p->name) : $p->name).')</span></p>'
+                .'<p><a class="btn btn-default button button-medium" href="'.Tools::safeOutput($this->urlDescarga($order, $i)).'" rel="nofollow">'
+                .'<span>Descargar el instalador para Windows</span></a></p>';
         }
-        $inst = self::instalador($codigos[0]['codigo']);
-        $h .= '<p><b>En Windows:</b> descarga y abre <a href="'.Tools::safeOutput($inst).'">el instalador</a>. Te pide el código, instala Widget Arena '
+        $h .= '<p><b>En Windows:</b> abre el instalador que se descarga. Ya lleva tu código: solo tienes que pulsar «Instalar». Instala Widget Arena '
             .'(gratis) y el widget aparece en tu escritorio. Si Windows avisa, pulsa «Más información» y «Ejecutar de todas formas».</p>'
             .'<p><b>¿Ya tienes Widget Arena, o usas Mac o Linux?</b> Abre el menú de su icono (junto al reloj) › <b>Canjear código</b> y escribe el código. '
             .'Para instalarlo en Mac o Linux: <a href="'.self::WEB_PROGRAMA.'" target="_blank" rel="noopener">'.self::WEB_PROGRAMA.'</a></p></div>';
@@ -320,7 +433,7 @@ class ValivanCodigos extends Module
                 return '';
             }
             $c = $this->codigosDelPedido((int)$order->id);
-            return $c ? $this->cajaCodigos($c, 'Tus códigos de compra') : '';
+            return $c ? $this->cajaCodigos($order, $c, 'Tus códigos de compra') : '';
         } catch (Exception $e) {
             return '';
         }
@@ -335,7 +448,7 @@ class ValivanCodigos extends Module
             }
             $c = $this->codigosDelPedido((int)$order->id);
             if ($c) {
-                return $this->cajaCodigos($c, 'Tus códigos de compra');
+                return $this->cajaCodigos($order, $c, 'Tu compra está lista');
             }
             $con = $this->productosConCodigos();
             foreach ($order->getProducts() as $linea) {
@@ -418,6 +531,7 @@ class ValivanCodigos extends Module
         if (Tools::isSubmit('submitValivanAjustes')) {
             Configuration::updateValue('VALIVAN_CODIGOS_AVISO', max(0, (int)Tools::getValue('vc_aviso')));
             Configuration::updateValue('VALIVAN_CODIGOS_COPIA', (int)Tools::getValue('vc_copia') ? 1 : 0);
+            Configuration::updateValue('VALIVAN_CODIGOS_SIEMPRE', (int)Tools::getValue('vc_siempre') ? 1 : 0);
             $out .= $this->displayConfirmation('Ajustes guardados.');
         }
         $action = AdminController::$currentIndex.'&configure='.$this->name.'&token='.Tools::getAdminTokenLite('AdminModules');
@@ -463,6 +577,10 @@ class ValivanCodigos extends Module
             .'<div class="form-group"><label class="control-label col-lg-3">Copia a la tienda</label><div class="col-lg-9"><label>'
             .'<input type="checkbox" name="vc_copia" value="1"'.((int)Configuration::get('VALIVAN_CODIGOS_COPIA') ? ' checked="checked"' : '').'/> '
             .'Recibir una copia oculta de cada correo con códigos</label></div></div>'
+            .'<div class="form-group"><label class="control-label col-lg-3">Correo al cliente</label><div class="col-lg-9"><label>'
+            .'<input type="checkbox" name="vc_siempre" value="1"'.((int)Configuration::get('VALIVAN_CODIGOS_SIEMPRE') ? ' checked="checked"' : '').'/> '
+            .'Mandarlo siempre</label><p class="help-block">Sin marcar: si paga en el momento, el código y su instalador salen en la página '
+            .'de confirmación (y en Mis pedidos), sin correo. Si el pago llega después (transferencia, lo marcas tú...), se manda por correo.</p></div></div>'
             .'<div class="panel-footer"><button type="submit" name="submitValivanAjustes" class="btn btn-default pull-right"><i class="process-icon-save"></i> Guardar</button></div>'
             .'</div></form>';
         return $out;

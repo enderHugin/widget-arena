@@ -45,8 +45,10 @@ class Tools { static function safeOutput($s) { return htmlspecialchars((string)$
 class AdminController { static $currentIndex = 'index.php?controller=AdminModules'; }
 class PrestaShopLogger { static function addLog($m, $s = 1) { $GLOBALS['LOGS'][] = array($s, $m); } }
 class Language { static function getIsoById($i) { return $i == 2 ? 'fr' : 'es'; } static function getIdByIso($iso) { return $iso == 'es' ? 1 : 0; } }
-class Link { function getAdminLink($c) { return 'index.php?controller='.$c.'&token=abc'; } }
-class Context { static $c; public $language; public $link; static function getContext() { if (!self::$c) { self::$c = new Context(); self::$c->language = (object)array('id' => 1); self::$c->link = new Link(); } return self::$c; } }
+class Link { function getAdminLink($c) { return 'index.php?controller='.$c.'&token=abc'; }
+    function getModuleLink($m, $c, $p = array(), $ssl = null) { return 'https://tienda.test/module/'.$m.'/'.$c.'?'.http_build_query($p); } }
+class FrontController {} class ModuleFrontController extends FrontController {}
+class Context { static $c; public $language; public $link; public $controller; public $customer; static function getContext() { if (!self::$c) { self::$c = new Context(); self::$c->language = (object)array('id' => 1); self::$c->link = new Link(); } return self::$c; } }
 class Mail { static $fail = false; static function Send($id_lang, $tpl, $subj, $vars, $to, $toName = null, $from = null, $fromName = null, $att = null, $smtp = null, $path = null, $die = false, $id_shop = null, $bcc = null) {
     if (!file_exists($path.Language::getIsoById($id_lang).'/'.$tpl.'.html')) { throw new Exception('falta la plantilla '.$tpl); }
     $GLOBALS['MAILS'][] = array('lang' => $id_lang, 'tpl' => $tpl, 'subj' => $subj, 'vars' => $vars, 'to' => $to, 'bcc' => $bcc); return !self::$fail; } }
@@ -54,8 +56,8 @@ class Customer { public $id, $firstname = 'Ana', $lastname = 'Pérez', $email = 
 class Product { public $id, $name; function __construct($id, $full = false, $lang = null) { $this->id = in_array($id, array(50, 51)) ? $id : 0; $this->name = $id == 50 ? 'Tim en tu escritorio' : 'Otro widget'; } }
 class OrderState { public $id = 1, $logable, $paid; function __construct($l, $p) { $this->logable = $l; $this->paid = $p; } }
 class Order {
-    static $db = array(); static $langs = array(); public $id, $id_customer = 7, $id_lang = 1, $id_shop = 1;
-    function __construct($id) { if (isset(self::$db[$id])) { $this->id = $id; } if (isset(self::$langs[$id])) { $this->id_lang = self::$langs[$id]; } }
+    static $db = array(); static $langs = array(); public $id, $id_customer = 7, $id_lang = 1, $id_shop = 1, $secure_key = '';
+    function __construct($id) { if (isset(self::$db[$id])) { $this->id = $id; $this->secure_key = md5('clave'.$id); } if (isset(self::$langs[$id])) { $this->id_lang = self::$langs[$id]; } }
     function getProducts() { return self::$db[$this->id]; }
     function getUniqReference() { return 'REF'.$this->id; }
 }
@@ -64,7 +66,12 @@ function av() { return array_values(array_filter($GLOBALS['MAILS'], function ($x
 function ok($c, $m) { if (!$c) { echo "FALLA: $m\n"; exit(1); } echo "ok   $m\n"; }
 
 require dirname(__FILE__).'/valivancodigos/valivancodigos.php';
-$m = new ValivanCodigos();
+// el instalador publicado (imitado): .cmd con CRLF y el script de PowerShell detras de ##PS##
+$GLOBALS['WEB'] = ":: install-windows.cmd\r\n@echo off\r\nrem py-installer\r\ntitle Instalar Tim\r\npowershell ...\r\nexit /b %PYI_RC%\r\n##PS##\r\n# script\r\n";
+$GLOBALS['BAJADAS'] = array();
+class VcPrueba extends ValivanCodigos { protected function bajar($u) { $GLOBALS['BAJADAS'][] = $u; return $GLOBALS['WEB']; } }
+define('_PS_CACHE_DIR_', sys_get_temp_dir().'/vc_prueba_'.getmypid().'/');
+$m = new VcPrueba();
 ok($m->install() && in_array('actionOrderStatusPostUpdate', $GLOBALS['HOOKS']), 'se instala (tabla y ganchos)');
 $csv = "TIM-AAAA-BBBB-CCCC-DDD1\r\nTIM-AAAA-BBBB-CCCC-DDD2\nTIM-AAAA-BBBB-CCCC-DDD3\nTIM-AAAA-BBBB-CCCC-DDD4\nTIM-AAAA-BBBB-CCCC-DDD5\nTIM-AAAA-BBBB-CCCC-DDD6\nbasura\n\ntim-aaaa-bbbb-cccc-ddd1\n";
 $r = $m->cargar(50, $csv);
@@ -82,7 +89,8 @@ $m->hookActionOrderStatusPostUpdate(array('newOrderStatus' => new OrderState(1, 
 $c = $m->codigosDelPedido(101);
 ok(count($c) == 1 && $c[0]['codigo'] == 'TIM-AAAA-BBBB-CCCC-DDD1', 'pagado: le toca el primer codigo libre');
 $cm = cm();
-ok(strpos($cm[0]['vars']['{codigos_html}'], 'dl/instalar-tim.cmd') !== false && strpos($cm[0]['vars']['{codigos_txt}'], 'instalar-tim.cmd') !== false, 'el correo lleva el instalador de ese widget');
+$u = 'https://tienda.test/module/valivancodigos/descarga?pedido=101&clave='.md5('clave101').'&n=0';
+ok(strpos($cm[0]['vars']['{codigos_html}'], htmlspecialchars($u)) !== false && strpos($cm[0]['vars']['{codigos_txt}'], $u) !== false, 'el correo lleva la descarga del instalador con su codigo dentro');
 ok(count($cm) == 1 && $cm[0]['to'] == 'ana@example.com' && strpos($cm[0]['vars']['{codigos_txt}'], 'TIM-AAAA-BBBB-CCCC-DDD1') !== false && $cm[0]['bcc'] == 'tienda@valivan.test',
    'correo al cliente con su codigo (y copia oculta a la tienda)');
 $m->hookActionOrderStatusPostUpdate(array('newOrderStatus' => new OrderState(1, 0), 'id_order' => 101));
@@ -115,7 +123,8 @@ ok($m->libres(50) == 0 && $last['tpl'] == 'valivan_aviso' && strpos($last['subj'
 // ganchos de pantalla
 $o = new Order(101);
 $h = $m->hookDisplayOrderDetail(array('order' => $o));
-ok(strpos($h, 'TIM-AAAA-BBBB-CCCC-DDD1') !== false && strpos($h, 'Canjear c') !== false && strpos($h, 'instalar-tim.cmd') !== false, 'detalle del pedido en la cuenta: el codigo y como se usa');
+ok(strpos($h, 'TIM-AAAA-BBBB-CCCC-DDD1') !== false && strpos($h, 'Canjear c') !== false && strpos($h, 'descarga?pedido=101') !== false && strpos($h, 'Ya lleva tu c') !== false,
+   'detalle del pedido en la cuenta: el codigo, la descarga con el codigo dentro y como se usa');
 ok(strpos($m->hookDisplayOrderConfirmation(array('objOrder' => $o)), 'TIM-AAAA') !== false, 'confirmacion (pago con tarjeta): el codigo');
 Order::$db[107] = array(array('product_id' => 50, 'product_name' => 'Tim en tu escritorio', 'product_quantity' => 1));
 ok(strpos($m->hookDisplayOrderConfirmation(array('objOrder' => new Order(107))), 'te llegar') !== false, 'confirmacion (transferencia): el codigo llegara por correo');
@@ -141,4 +150,46 @@ $html = $m->getContent();
 ok(strpos($html, 'Tim en tu escritorio') !== false && strpos($html, 'name="vc_codigos"') !== false, 'pagina de configuracion: tabla y formulario');
 $_POST = array('submitValivanCodigos' => 1, 'vc_product' => 999, 'vc_codigos' => 'TIM-QQQQ-BBBB-CCCC-DDD1'); $html = $m->getContent(); $_POST = array();
 ok(strpos($html, '<err>No existe') !== false, 'no deja cargar codigos a un producto que no existe');
+// ---- el instalador con el codigo dentro
+$cmd = ValivanCodigos::personalizar($GLOBALS['WEB'], 'TIM-AAAA-BBBB-CCCC-DDD1');
+ok(strpos($cmd, "@echo off\r\nset \"WA_CODIGO=TIM-AAAA-BBBB-CCCC-DDD1\"\r\nrem py-installer") !== false && strlen($cmd) == strlen($GLOBALS['WEB']) + strlen("set \"WA_CODIGO=TIM-AAAA-BBBB-CCCC-DDD1\"\r\n"),
+   'personalizar: una linea set justo despues de @echo off (CRLF), lo demas igual');
+ok(ValivanCodigos::personalizar($GLOBALS['WEB'], 'TIM-AAAA"&calc&"') === false && ValivanCodigos::personalizar('<html>error</html>', 'TIM-AAAA-BBBB-CCCC-DDD1') === false,
+   'personalizar: nada que no sea un codigo, ni algo que no sea el instalador');
+$GLOBALS['BAJADAS'] = array();
+$r = $m->descargaPara(101, md5('clave101'), 0);
+ok($r['nombre'] == 'Instalar Tim.cmd' && strpos($r['datos'], 'set "WA_CODIGO=TIM-AAAA-BBBB-CCCC-DDD1"') !== false
+   && $GLOBALS['BAJADAS'] == array('https://enderhugin.github.io/widget-arena/dl/instalar-tim.cmd'), 'descarga: el instalador de Tim con su codigo');
+$m->descargaPara(101, md5('clave101'), 0);
+ok(count($GLOBALS['BAJADAS']) == 1, 'el instalador publicado se guarda un rato (no se baja en cada descarga)');
+ok($m->descargaPara(101, md5('otra'), 0) === false && $m->descargaPara(101, '', 0) === false && $m->descargaPara(101, md5('clave101'), 1) === false
+   && $m->descargaPara(999, md5('clave999'), 0) === false, 'descarga: con otra clave, sin clave, otro numero o un pedido que no existe, nada');
+$r2 = $m->descargaPara(102, md5('clave102'), 1);
+$c102 = $m->codigosDelPedido(102);
+ok($r2['nombre'] == 'Instalar Tim 2.cmd' && strpos($r2['datos'], $c102[1]['codigo']) !== false, 'dos unidades: un instalador por codigo');
+array_map('unlink', glob(_PS_CACHE_DIR_.'valivancodigos/*')); $GLOBALS['WEB'] = false;
+$r3 = $m->descargaPara(101, md5('clave101'), 0);
+ok(isset($r3['url']) && $r3['url'] == 'https://enderhugin.github.io/widget-arena/dl/instalar-tim.cmd', 'si la web no contesta y no hay nada guardado: el instalador normal (pide el codigo)');
+// ---- correo: pagando en el momento (el propio cliente, en la tienda) no hace falta
+$GLOBALS['WEB'] = "@echo off\r\n##PS##\r\n";
+$m->cargar(50, "TIM-CAJA-BBBB-CCCC-DDD1\nTIM-CAJA-BBBB-CCCC-DDD2\nTIM-CAJA-BBBB-CCCC-DDD3\n");
+$ctx = Context::getContext(); $ctx->controller = new ModuleFrontController(); $ctx->customer = new Customer(7);
+Order::$db[110] = array(array('product_id' => 50, 'product_name' => 'Tim', 'product_quantity' => 1));
+$n = count(cm());
+$m->hookActionOrderStatusPostUpdate(array('newOrderStatus' => new OrderState(1, 1), 'id_order' => 110));
+ok(count($m->codigosDelPedido(110)) == 1 && count(cm()) == $n, 'pagando en el momento: codigo sin correo (lo ve en la confirmacion)');
+ok(strpos($m->hookDisplayOrderConfirmation(array('objOrder' => new Order(110))), 'descarga?pedido=110') !== false, 'y la confirmacion le da la descarga');
+$ctx->customer = new Customer(0);
+Order::$db[111] = Order::$db[110];
+$m->hookActionOrderStatusPostUpdate(array('newOrderStatus' => new OrderState(1, 1), 'id_order' => 111));
+ok(count(cm()) == $n + 1, 'pago avisado por el banco (sin el cliente delante): correo');
+$ctx->controller = null; $ctx->customer = null;
+$GLOBALS['CONF']['VALIVAN_CODIGOS_SIEMPRE'] = 1; $ctx->controller = new ModuleFrontController(); $ctx->customer = new Customer(7);
+Order::$db[112] = Order::$db[110];
+$m->hookActionOrderStatusPostUpdate(array('newOrderStatus' => new OrderState(1, 1), 'id_order' => 112));
+ok(count(cm()) == $n + 2, 'con "mandarlo siempre": correo tambien al pagar en el momento');
+$ctx->controller = null; $ctx->customer = null; $GLOBALS['CONF']['VALIVAN_CODIGOS_SIEMPRE'] = 0;
+$_POST = array('submitValivanAjustes' => 1, 'vc_aviso' => 20, 'vc_copia' => 1, 'vc_siempre' => 1); $m->getContent(); $_POST = array();
+ok((int)Configuration::get('VALIVAN_CODIGOS_SIEMPRE') === 1 && strpos($m->getContent(), 'name="vc_siempre"') !== false, 'ajuste "mandarlo siempre" en la configuracion');
+array_map('unlink', glob(_PS_CACHE_DIR_.'valivancodigos/*')); @rmdir(_PS_CACHE_DIR_.'valivancodigos'); @rmdir(_PS_CACHE_DIR_);
 echo "FIN OK\n";

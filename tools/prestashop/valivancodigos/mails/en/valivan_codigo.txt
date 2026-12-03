@@ -4,8 +4,8 @@ Gracias por tu pedido {order_name}. Este es tu código de compra:
 
 {codigos_txt}
 EN WINDOWS
-1. Descarga y abre el instalador (el enlace de arriba).
-2. Te pedirá el código: cópialo de este correo y pégalo.
+1. Descarga el instalador (el enlace de arriba): ya lleva tu código.
+2. Ábrelo y pulsa "Instalar".
 3. Instalará Widget Arena, que es gratis, y aparecerá en tu escritorio.
 Si el navegador o Windows avisan de que no conocen el programa, elige "Conservar" o pulsa "Más información" y "Ejecutar de todas formas".
 

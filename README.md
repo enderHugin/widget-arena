@@ -37,7 +37,7 @@ La primera vez descarga unos cientos de MB (Qt). Volver a ejecutar el instalador
 
 En Windows sale una ventana sencilla, sin consola. Antes de empezar comprueba que el ordenador puede (Windows 10 o 11 de 64 bits, espacio libre, conexión) y lo dice con palabras normales si falta algo. Cierra Widget Arena si está abierto y, si una instalación anterior se quedó a medias, la repara.
 
-**Widgets de la tienda** (Windows): `instalar-tim.cmd` pide el código de compra, instala Widget Arena si hace falta y pone a Tim en el escritorio. Si ya tienes Widget Arena, basta con el menú de la bandeja › *Canjear código*.
+**Widgets de la tienda** (Windows): al comprar, la tienda da el instalador de Tim con el código ya dentro: se abre, se pulsa Instalar y Tim aparece en el escritorio (instala Widget Arena si hace falta). El `instalar-tim.cmd` de la página es el mismo, pero pide el código. Si ya tienes Widget Arena, basta con el menú de la bandeja › *Canjear código*.
 
 **Desinstalar:** en Windows, *Configuración → Aplicaciones → Widget Arena*. En Linux/macOS, `bash ~/.local/share/WidgetArena/uninstall.sh`
 (macOS: `~/Library/Application Support/WidgetArena/uninstall.sh`). Te pregunta si quieres borrar también tus datos.
