@@ -50,3 +50,9 @@ Cada cambio que llega a los usuarios es un **pack** con número (`APP_PACK` en `
 - `site/index.html` + `tools/build_site.sh` → `.github/workflows/pages.yml` → https://enderhugin.github.io/widget-arena/
 - Visitas y descargas: GoatCounter (`enderhugin.goatcounter.com`, código `SITE.goatcounter` en `site/index.html`). El contador público para enseñar las descargas en la web está desactivado en GoatCounter.
 - Google Search Console: verificado con `site/google90bee15042533fc7.html`. **No borrar ese archivo.** `build_site.sh` genera `sitemap.xml`.
+
+## La tienda (pack 225)
+- Formato y herramienta: [FORMATOS-ARCHIVO.md](FORMATOS-ARCHIVO.md#widgets-de-la-tienda-desde-el-pack-225) y `tools/tienda.py`.
+- **La clave privada y la lista de códigos nunca van al repositorio** (`.gitignore` las bloquea). El programa solo lleva las claves públicas (`TIENDA_CLAVES`).
+- Los dibujos de lo que se vende (Tim...) tampoco van al repositorio: el código es MIT, los personajes no.
+- Para añadir códigos o un widget nuevo hace falta la carpeta privada: pídesela al dueño para esa sesión.

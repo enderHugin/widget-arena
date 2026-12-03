@@ -12469,16 +12469,17 @@ _MENU_RULES_T = (
     ("Recargar", "pantalla"),
     ("Nuevo widget", "crear"), ("Nuevo con un aspecto", "crear"), ("Nueva nota", "crear"),
     ("Navegador", "explorar"), ("Widgets", "explorar"), ("Sets de widgets", "explorar"), ("Guardar y cargar", "explorar"), ("Edici", "explorar"),
-    ("Ajustes", "app"), ("Gu\u00eda", "app"), ("Mostrar u ocultar", "app"), ("Modo creativo", "app"), ("Acerca", "app"), ("Salir", "app"),
+    ("Ajustes", "app"), ("Tienda", "app"), ("Gu\u00eda", "app"), ("Mostrar u ocultar", "app"), ("Modo creativo", "app"), ("Acerca", "app"), ("Salir", "app"),
 )
 # Solo estas opciones (las mas usadas) llevan icono y negrita; sin colores ni franjas.
 _MENU_KEYS_W = ("Contenido", "Forma y borde", "Color y efectos", "Posici\u00f3n y tama\u00f1o", "Relaciones", "Clonar", "Eliminar")
-_MENU_KEYS_T = ("Nuevo widget...", "Navegador", "Sets de widgets", "Guardar y cargar", "Ajustes", "Salir")
+_MENU_KEYS_T = ("Nuevo widget...", "Navegador", "Sets de widgets", "Guardar y cargar", "Ajustes", "Tienda de widgets", "Salir")
 _MENU_ICONS = (
     ("Widget", "\U0001f9e9"), ("Contenido", "\U0001f4dd"), ("Forma y borde", "\U0001f532"), ("Color y efectos", "\U0001f3a8"),
     ("Posici\u00f3n y tama\u00f1o", "\U0001f4d0"), ("Corona", "\U0001f451"), ("Relaciones", "\U0001f331"), ("Clonar", "\U0001f4cb"),
     ("Eliminar", "\U0001f5d1"), ("Nuevo widget...", "\u2795"), ("Navegador", "\U0001f50d"),
-    ("Sets de widgets", "\U0001f464"), ("Guardar y cargar", "\U0001f4be"), ("Ajustes", "\u2699"), ("Salir", "\U0001f6aa"),
+    ("Sets de widgets", "\U0001f464"), ("Guardar y cargar", "\U0001f4be"), ("Ajustes", "\u2699"), ("Tienda de widgets", "\U0001f6cd"),
+    ("Salir", "\U0001f6aa"),
 )
 
 _MENU_ICON_CACHE = {}
@@ -15300,6 +15301,9 @@ class TemplateBrowser(QWidget):
         """[PACK96] Guarda en un .json el template seleccionado (o el aspecto en uso seleccionado)."""
         if not self._data:
             return
+        if tienda_de(self._data):                          # [PACK225]
+            self.status.setText("Es un widget de la tienda: no se puede exportar.")
+            return
         base = wa_stem(self._name or "aspecto_en_uso") + ".wawidget"
         path, _flt = QFileDialog.getSaveFileName(self, "Exportar widget", os.path.join(DATA_DIR, base), WA_FILTER['widget'])
         if path:
@@ -16974,7 +16978,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 224                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 225                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -17617,7 +17621,11 @@ def pack_build(path, meta, styles, sets, font_files=()):
         slugs.add(s)
         return s
     st_ent, set_ent = [], []
+    n_tienda = 0
     for name, td in styles:
+        if tienda_de(td):                              # [PACK225] los widgets de la tienda no viajan en un pack
+            n_tienda += 1
+            continue
         slug = uniq(_pack_slug(name, 'estilo'))
         prev = _pack_preview_png(td)
         used |= _pack_fonts_of(td)
@@ -17633,6 +17641,9 @@ def pack_build(path, meta, styles, sets, font_files=()):
         out = {}
         for k, v in notes.items():
             if isinstance(v, dict) and isinstance(v.get('template_data'), dict):
+                if tienda_de(v['template_data']):          # [PACK225]
+                    n_tienda += 1
+                    continue
                 v2 = copy.deepcopy(v)
                 used |= _pack_fonts_of(v['template_data'])
                 v2['template_data'] = pack_normalize_template(v['template_data'], assets, missing)
@@ -17688,7 +17699,8 @@ def pack_build(path, meta, styles, sets, font_files=()):
             z.writestr(n, assets[n], zipfile.ZIP_STORED)
     os.replace(tmp, str(path))
     return {'styles': len(st_ent), 'sets': len(set_ent), 'assets': len(assets), 'fonts': len(fonts), 'bytes': os.path.getsize(path),
-            'missing': sorted(set(missing)), 'fonts_used': sorted(used), 'font_families': [f['family'] for f in fonts], 'id': man['id']}
+            'missing': sorted(set(missing)), 'fonts_used': sorted(used), 'font_families': [f['family'] for f in fonts], 'id': man['id'],
+            'tienda': n_tienda}
 
 
 class PacksDialog(QDialog):
@@ -18628,6 +18640,467 @@ def embed_images_b64(td):
     return len(imgs), skipped
 
 
+# ==== [TIENDA-NUCLEO] inicio ====================================================================================================
+# [PACK225] Widgets de la tienda: firma Ed25519 (RFC 8032), codigos de compra y contenido cifrado. Solo biblioteca estandar: este bloque
+# tambien lo carga tools/tienda.py (sin Qt) para preparar los archivos que se venden. No lleva ningun secreto: la clave privada nunca
+# esta en el programa ni en el repositorio; el programa solo tiene las claves publicas (TIENDA_CLAVES) con las que comprueba la firma.
+#
+# Un .wawidget de la tienda es un .zip con: wa.json (como cualquier archivo propio, con 'tienda': true), data.json (un aviso para las
+# versiones que no saben abrirlo), tienda.json (la descripcion firmada: producto, nombre, autor, enlace, licencia, huella del contenido
+# y la lista de codigos), tienda.sig (la firma de tienda.json, en hexadecimal) y contenido.bin (el .wawidget de verdad, cifrado).
+# De cada codigo solo va su huella (no se puede sacar el codigo de ella) y la clave del contenido envuelta con ese codigo.
+import hashlib as _th
+import json as _tj
+import secrets as _ts
+import zipfile as _tz
+import io as _tio
+import re as _tre
+import datetime as _tdt
+
+TIENDA_FORMATO = "widget-arena-tienda"
+TIENDA_ALFABETO = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"          # base 32 de Crockford: sin I, L, O ni U (no se confunden al escribirlas)
+TIENDA_LARGO = 16                                              # 15 al azar (75 bits) + 1 de control
+_TIENDA_PROD_RE = _tre.compile(r'^[a-z0-9][a-z0-9_-]{0,31}$')
+
+
+class TiendaError(ValueError):
+    """Un archivo de la tienda que no se puede abrir (firma, formato, contenido)."""
+
+
+# ---- Ed25519 (RFC 8032, seccion 5.1): solo enteros de Python y hashlib.sha512
+_ED_P = 2 ** 255 - 19
+_ED_Q = 2 ** 252 + 27742317777372353535851937790883648493
+
+
+def _ed_inv(x):
+    return pow(x, _ED_P - 2, _ED_P)
+
+
+_ED_D = -121665 * _ed_inv(121666) % _ED_P
+_ED_SQRT_M1 = pow(2, (_ED_P - 1) // 4, _ED_P)
+
+
+def _ed_add(P, Q):
+    A = (P[1] - P[0]) * (Q[1] - Q[0]) % _ED_P
+    B = (P[1] + P[0]) * (Q[1] + Q[0]) % _ED_P
+    C = 2 * P[3] * Q[3] * _ED_D % _ED_P
+    D = 2 * P[2] * Q[2] % _ED_P
+    E, F, G, H = B - A, D - C, D + C, B + A
+    return (E * F % _ED_P, G * H % _ED_P, F * G % _ED_P, E * H % _ED_P)
+
+
+def _ed_mul(s, P):
+    Q = (0, 1, 1, 0)
+    while s > 0:
+        if s & 1:
+            Q = _ed_add(Q, P)
+        P = _ed_add(P, P)
+        s >>= 1
+    return Q
+
+
+def _ed_eq(P, Q):
+    return (P[0] * Q[2] - Q[0] * P[2]) % _ED_P == 0 and (P[1] * Q[2] - Q[1] * P[2]) % _ED_P == 0
+
+
+def _ed_x(y, sign):
+    if y >= _ED_P:
+        return None
+    x2 = (y * y - 1) * _ed_inv(_ED_D * y * y + 1) % _ED_P
+    if x2 == 0:
+        return None if sign else 0
+    x = pow(x2, (_ED_P + 3) // 8, _ED_P)
+    if (x * x - x2) % _ED_P:
+        x = x * _ED_SQRT_M1 % _ED_P
+    if (x * x - x2) % _ED_P:
+        return None
+    if (x & 1) != sign:
+        x = _ED_P - x
+    return x
+
+
+_ED_GY = 4 * _ed_inv(5) % _ED_P
+_ED_GX = _ed_x(_ED_GY, 0)
+_ED_G = (_ED_GX, _ED_GY, 1, _ED_GX * _ED_GY % _ED_P)
+
+
+def _ed_enc(P):
+    zi = _ed_inv(P[2])
+    x, y = P[0] * zi % _ED_P, P[1] * zi % _ED_P
+    return int.to_bytes(y | ((x & 1) << 255), 32, 'little')
+
+
+def _ed_dec(b):
+    if len(b) != 32:
+        return None
+    y = int.from_bytes(b, 'little')
+    sign = y >> 255
+    y &= (1 << 255) - 1
+    x = _ed_x(y, sign)
+    return None if x is None else (x, y, 1, x * y % _ED_P)
+
+
+def _ed_hq(b):
+    return int.from_bytes(_th.sha512(b).digest(), 'little') % _ED_Q
+
+
+def _ed_expand(seed):
+    if len(seed) != 32:
+        raise ValueError("la clave privada son 32 bytes")
+    h = _th.sha512(seed).digest()
+    a = int.from_bytes(h[:32], 'little')
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return a, h[32:]
+
+
+def ed25519_publica(seed):
+    """Clave publica (32 bytes) de una clave privada (32 bytes)."""
+    return _ed_enc(_ed_mul(_ed_expand(seed)[0], _ED_G))
+
+
+def ed25519_firmar(seed, msg):
+    a, prefix = _ed_expand(seed)
+    A = _ed_enc(_ed_mul(a, _ED_G))
+    r = _ed_hq(prefix + msg)
+    R = _ed_enc(_ed_mul(r, _ED_G))
+    s = (r + _ed_hq(R + A + msg) * a) % _ED_Q
+    return R + int.to_bytes(s, 32, 'little')
+
+
+def ed25519_verificar(pub, msg, sig):
+    """True si 'sig' es la firma de 'msg' con la clave publica 'pub' (bytes)."""
+    try:
+        if len(pub) != 32 or len(sig) != 64:
+            return False
+        A = _ed_dec(pub)
+        R = _ed_dec(sig[:32])
+        if A is None or R is None:
+            return False
+        s = int.from_bytes(sig[32:], 'little')
+        if s >= _ED_Q:
+            return False
+        h = _ed_hq(sig[:32] + pub + msg)
+        return _ed_eq(_ed_mul(s, _ED_G), _ed_add(R, _ed_mul(h, A)))
+    except (TypeError, ValueError):
+        return False
+
+
+# ---- codigos de compra: PRODUCTO-XXXX-XXXX-XXXX-XXXX (el prefijo y los guiones son opcionales al escribirlo)
+def _tienda_control(body):
+    return TIENDA_ALFABETO[sum((i + 1) * TIENDA_ALFABETO.index(c) for i, c in enumerate(body)) % 31]
+
+
+def tienda_codigo_nuevo():
+    """Un codigo nuevo al azar (16 caracteres, el ultimo de control)."""
+    body = ''.join(_ts.choice(TIENDA_ALFABETO) for _ in range(TIENDA_LARGO - 1))
+    return body + _tienda_control(body)
+
+
+def tienda_codigo_bonito(producto, c):
+    """'tim', 'ABCD...' -> 'TIM-ABCD-EFGH-JKMN-PQRS'."""
+    c = str(c)
+    return '-'.join([str(producto).upper()] + [c[i:i + 4] for i in range(0, len(c), 4)])
+
+
+def tienda_forma(texto, producto=''):
+    """(codigo de 16, '') si lo escrito tiene forma de codigo; (None, motivo) si no: 'vacio', 'largo', 'letra:X' o 'control'.
+    Admite minusculas, espacios, guiones, el prefijo del producto, O por 0 e I o L por 1."""
+    s = ''.join(c for c in str(texto or '').upper() if c.isalnum())
+    pre = ''.join(c for c in str(producto or '').upper() if c.isalnum())
+    if pre and s.startswith(pre) and len(s) == len(pre) + TIENDA_LARGO:
+        s = s[len(pre):]
+    if not s:
+        return None, 'vacio'
+    s = s.translate(str.maketrans('OIL', '011'))
+    if len(s) != TIENDA_LARGO:
+        return None, 'largo'
+    for c in s:
+        if c not in TIENDA_ALFABETO:
+            return None, 'letra:' + c
+    if _tienda_control(s[:-1]) != s[-1]:
+        return None, 'control'
+    return s, ''
+
+
+def _tienda_h(tag, producto, c):
+    return _th.sha256(('wa-tienda/%s/%s/%s' % (tag, producto, c)).encode('utf-8')).digest()
+
+
+def _tienda_xor(data, clave, nonce):
+    """Cifra / descifra (es lo mismo): XOR con un flujo BLAKE2b con clave (contador de 64 bits tras el nonce)."""
+    n = len(data)
+    if not n:
+        return b''
+    ks = b''.join(_th.blake2b(nonce + i.to_bytes(8, 'little'), key=clave, digest_size=64).digest() for i in range((n + 63) // 64))
+    return (int.from_bytes(data, 'little') ^ int.from_bytes(ks[:n], 'little')).to_bytes(n, 'little')
+
+
+def tienda_es(path):
+    """True si es un archivo de la tienda (un .zip con tienda.json)."""
+    try:
+        if not _tz.is_zipfile(path):
+            return False
+        with _tz.ZipFile(path) as z:
+            return 'tienda.json' in z.namelist()
+    except (OSError, _tz.BadZipFile):
+        return False
+
+
+def tienda_leer(path, claves):
+    """(descripcion, contenido cifrado) de un archivo de la tienda, si su firma es buena con alguna de 'claves' {id: publica en hex}.
+    Si no, TiendaError."""
+    try:
+        with _tz.ZipFile(path) as z:
+            if z.getinfo('tienda.json').file_size > (8 << 20):
+                raise TiendaError("la descripci\u00f3n es demasiado grande")
+            mb = z.read('tienda.json')
+            sig = bytes.fromhex(z.read('tienda.sig').decode('ascii').strip())
+            man = _tj.loads(mb.decode('utf-8'))
+            if not isinstance(man, dict) or man.get('formato') != TIENDA_FORMATO:
+                raise TiendaError("no es un widget de la tienda")
+            pub = (claves or {}).get(str(man.get('clave') or ''))
+            if not pub:
+                raise TiendaError("est\u00e1 firmado con una clave que este programa no conoce (\u00bfhay una versi\u00f3n m\u00e1s nueva?)")
+            if not ed25519_verificar(bytes.fromhex(pub), mb, sig):
+                raise TiendaError("la firma no es v\u00e1lida: el archivo se ha modificado")
+            cont = man.get('contenido') if isinstance(man.get('contenido'), dict) else {}
+            if not _TIENDA_PROD_RE.match(str(man.get('producto') or '')) or not isinstance(man.get('codigos'), list):
+                raise TiendaError("la descripci\u00f3n no es v\u00e1lida")
+            enc = z.read(str(cont.get('archivo') or 'contenido.bin'))
+    except TiendaError:
+        raise
+    except (OSError, KeyError, ValueError, UnicodeDecodeError, _tz.BadZipFile) as e:
+        raise TiendaError("el archivo est\u00e1 incompleto o da\u00f1ado (%s)" % e)
+    if _th.sha256(enc).hexdigest() != str(cont.get('sha256') or ''):
+        raise TiendaError("el contenido no es el que se firm\u00f3: el archivo se ha modificado")
+    return man, enc
+
+
+def tienda_abrir(man, enc, c):
+    """El .wawidget de dentro (bytes) si 'c' (codigo de 16) es uno de los de este archivo; None si no."""
+    p = str(man.get('producto'))
+    chk = _tienda_h('chk', p, c)[:16].hex()
+    for it in man.get('codigos') or []:
+        if isinstance(it, (list, tuple)) and len(it) == 2 and it[0] == chk:
+            try:
+                k = bytes(a ^ b for a, b in zip(bytes.fromhex(it[1]), _tienda_h('key', p, c)))
+                plain = _tienda_xor(enc, k, bytes.fromhex(str(man['contenido']['nonce'])))
+            except (ValueError, KeyError, TypeError):
+                return None
+            return plain if plain[:2] == b'PK' else None
+    return None
+
+
+def tienda_empaquetar(widget_bytes, info, codigos, seed, id_clave, aviso=None):
+    """Bytes del .wawidget de la tienda. widget_bytes: un .wawidget normal. info: producto, nombre, autor, url, licencia, version.
+    codigos: los codigos (de 16) que lo abren. seed: clave privada (32 bytes). aviso: datos de un widget sencillo para versiones antiguas."""
+    p = str(info.get('producto') or '')
+    if not _TIENDA_PROD_RE.match(p):
+        raise ValueError("el nombre de producto solo puede llevar minusculas, numeros, - y _ (hasta 32)")
+    try:
+        with _tz.ZipFile(_tio.BytesIO(widget_bytes)) as z:
+            names = z.namelist()
+            wa = _tj.loads(z.read('wa.json').decode('utf-8'))
+    except (KeyError, ValueError, _tz.BadZipFile) as e:
+        raise ValueError("no es un .wawidget (%s)" % e)
+    if 'tienda.json' in names or wa.get('kind') != 'widget':
+        raise ValueError("hay que partir de un .wawidget normal (no de uno de la tienda ni de un set)")
+    cods = sorted(set(codigos))
+    for c in cods:
+        if tienda_forma(c)[0] != c:
+            raise ValueError("c\u00f3digo no v\u00e1lido: %s" % c)
+    if not cods:
+        raise ValueError("hace falta al menos un c\u00f3digo")
+    k = _ts.token_bytes(32)
+    nonce = _ts.token_bytes(16)
+    enc = _tienda_xor(widget_bytes, k, nonce)
+    lst = sorted([_tienda_h('chk', p, c)[:16].hex(), bytes(a ^ b for a, b in zip(k, _tienda_h('key', p, c))).hex()] for c in cods)
+    man = {'formato': TIENDA_FORMATO, 'v': 1, 'clave': str(id_clave), 'producto': p,
+           'nombre': str(info.get('nombre') or p), 'autor': str(info.get('autor') or ''), 'url': str(info.get('url') or ''),
+           'licencia': str(info.get('licencia') or ''), 'version': str(info.get('version') or '1'),
+           'creado': _tdt.datetime.now().isoformat(timespec='seconds'),
+           'contenido': {'archivo': 'contenido.bin', 'sha256': _th.sha256(enc).hexdigest(), 'nonce': nonce.hex(), 'bytes': len(widget_bytes)},
+           'codigos': lst}
+    mb = _tj.dumps(man, ensure_ascii=False, indent=1).encode('utf-8')
+    sig = ed25519_firmar(seed, mb)
+    head = {'format': 'widget-arena-file', 'format_version': 1, 'kind': 'widget', 'tienda': True, 'producto': p,
+            'app_pack': wa.get('app_pack'), 'created': man['creado']}
+    out = _tio.BytesIO()
+    with _tz.ZipFile(out, 'w') as z:
+        z.writestr('wa.json', _tj.dumps(head, indent=2).encode('utf-8'), _tz.ZIP_DEFLATED)
+        z.writestr('data.json', _tj.dumps(aviso or {}, indent=2, ensure_ascii=False).encode('utf-8'), _tz.ZIP_DEFLATED)
+        z.writestr('tienda.json', mb, _tz.ZIP_DEFLATED)
+        z.writestr('tienda.sig', sig.hex().encode('ascii'), _tz.ZIP_STORED)
+        z.writestr('contenido.bin', enc, _tz.ZIP_STORED)
+    return out.getvalue()
+# ==== [TIENDA-NUCLEO] fin =======================================================================================================
+
+
+TIENDA_CLAVES = {'valivan-1': 'c21fcd64c0f78f4931e5bd7e5edc36ebbb4792d56d34e5685ed92cac5efc9b60'}          # [PACK225] claves PUBLICAS de quien vende (la privada no esta aqui)
+TIENDA_URL = "https://valivan.shop"
+TIENDA_COMPRAS = os.path.join(DATA_DIR, "tienda_compras.json")          # lo que has abierto con su codigo (para no pedirlo otra vez)
+_TIENDA_TMP = []
+
+
+class TiendaCancelado(TiendaError):
+    """No se escribio el codigo (se cerro la ventana)."""
+
+
+def tienda_compras():
+    try:
+        with open(TIENDA_COMPRAS, 'r', encoding='utf-8') as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def tienda_compras_guardar(d):
+    try:
+        os.makedirs(os.path.dirname(TIENDA_COMPRAS), exist_ok=True)
+        tmp = TIENDA_COMPRAS + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(d, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, TIENDA_COMPRAS)
+    except OSError as e:
+        log_warn("Tienda", "No se pudo guardar la compra: %s" % e)
+
+
+def _tienda_tmpdir():
+    """Carpeta temporal para el widget de dentro mientras se importa (se borra al salir)."""
+    if not _TIENDA_TMP:
+        import tempfile
+        import atexit
+        d = tempfile.mkdtemp(prefix='wa-tienda-')
+        _TIENDA_TMP.append(d)
+        atexit.register(lambda: shutil.rmtree(d, ignore_errors=True))
+    return _TIENDA_TMP[0]
+
+
+def tienda_marca(man):
+    """Lo que queda en el widget importado para saber que es de la tienda."""
+    return {'producto': man.get('producto'), 'nombre': man.get('nombre'), 'autor': man.get('autor'), 'url': man.get('url') or TIENDA_URL,
+            'licencia': man.get('licencia'), 'version': man.get('version')}
+
+
+def tienda_de(td):
+    """La marca de la tienda de un widget (dict) o None si es uno normal."""
+    t = td.get('tienda') if isinstance(td, dict) else None
+    return t if isinstance(t, dict) and t.get('producto') else None
+
+
+def tienda_quitar(notes):
+    """Quita de un dict de notas {id: estado} los widgets de la tienda (no viajan en sets ni packs). Devuelve cuantos quito."""
+    ids = [k for k, v in notes.items() if isinstance(v, dict) and tienda_de(v.get('template_data'))]
+    for k in ids:
+        notes.pop(k, None)
+    return len(ids)
+
+
+def tienda_abrir_web(url=None):
+    from PySide6.QtGui import QDesktopServices
+    u = str(url or TIENDA_URL)
+    if not u.lower().startswith(('https://', 'http://')):
+        u = TIENDA_URL
+    QDesktopServices.openUrl(QUrl(u))
+
+
+def tienda_desbloquear(path, parent=None):
+    """Comprueba la firma, pide el codigo si hace falta (una vez: queda guardado en este equipo) y deja el .wawidget de dentro en una
+    carpeta temporal. Devuelve (descripcion, ruta del .wawidget de dentro)."""
+    man, enc = tienda_leer(path, TIENDA_CLAVES)
+    p = man['producto']
+    comp = tienda_compras()
+    c = (comp.get(p) or {}).get('codigo') if isinstance(comp.get(p), dict) else None
+    plain = tienda_abrir(man, enc, c) if c else None
+    if plain is None:
+        if QApplication.instance() is None:
+            raise TiendaError("hace falta el c\u00f3digo de compra")
+        dlg = TiendaCodigoDialog(man, enc, parent)
+        if dlg.exec() != QDialog.Accepted or dlg.plano is None:
+            raise TiendaCancelado("sin el c\u00f3digo de compra no se puede abrir \u00ab%s\u00bb" % (man.get('nombre') or p))
+        plain, c = dlg.plano, dlg.codigo
+        comp[p] = dict(tienda_marca(man), codigo=c, fecha=datetime.datetime.now().isoformat(timespec='seconds'))
+        tienda_compras_guardar(comp)
+        log_info("Tienda", "Abierto con su codigo: %s" % p)
+    inner = os.path.join(_tienda_tmpdir(), "%s-%s.wawidget" % (p, _th.sha256(plain).hexdigest()[:12]))
+    if not os.path.exists(inner):
+        with open(inner, 'wb') as f:
+            f.write(plain)
+    if tienda_es(inner):
+        raise TiendaError("el contenido no es un widget normal")
+    return man, inner
+
+
+def _tienda_esc(s):
+    return str(s or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+class TiendaCodigoDialog(QDialog):
+    """Pide el codigo de compra de un widget de la tienda. Si es bueno deja en .plano el widget de dentro y en .codigo el codigo."""
+
+    def __init__(self, man, enc, parent=None):
+        super().__init__(parent)
+        self.man, self.enc, self.plano, self.codigo = man, enc, None, None
+        self.nombre = str(man.get('nombre') or man.get('producto'))
+        autor = str(man.get('autor') or '')
+        self.setWindowTitle("Widget de la tienda: %s" % self.nombre)
+        lay = QVBoxLayout(self)
+        t = QLabel("<b>%s</b>%s es un widget de la tienda.<br>Escribe el c\u00f3digo que te lleg\u00f3 con la compra (est\u00e1 en el correo "
+                   "y en tu cuenta de la tienda). Solo se pide una vez en este equipo." % (_tienda_esc(self.nombre), (" de " + _tienda_esc(autor)) if autor else ""))
+        t.setWordWrap(True)
+        lay.addWidget(t)
+        self.ed = QLineEdit()
+        self.ed.setPlaceholderText(tienda_codigo_bonito(man.get('producto'), 'X' * TIENDA_LARGO))
+        f = QFont("Consolas")
+        f.setStyleHint(QFont.Monospace)
+        f.setPointSize(12)
+        self.ed.setFont(f)
+        self.ed.setMinimumWidth(340)
+        lay.addWidget(self.ed)
+        self.msg = QLabel("")
+        self.msg.setWordWrap(True)
+        self.msg.setStyleSheet("color:#c0392b;")
+        lay.addWidget(self.msg)
+        lic = str(man.get('licencia') or '')
+        if lic:
+            l2 = QLabel(_tienda_esc(lic))
+            l2.setWordWrap(True)
+            l2.setStyleSheet("color:gray; font-size:11px;")
+            lay.addWidget(l2)
+        bb = QDialogButtonBox()
+        self.b_ok = bb.addButton("Abrir", QDialogButtonBox.ActionRole)
+        self.b_ok.setDefault(True)
+        self.b_shop = bb.addButton("Comprarlo en la tienda", QDialogButtonBox.ActionRole)
+        bb.addButton("Cancelar", QDialogButtonBox.RejectRole)
+        self.b_ok.clicked.connect(self._try)
+        self.b_shop.clicked.connect(lambda _c=False: tienda_abrir_web(self.man.get('url')))
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def _try(self, *_a):
+        c, why = tienda_forma(self.ed.text(), self.man.get('producto'))
+        if c is None:
+            if why == 'vacio':
+                t = "Escribe el c\u00f3digo."
+            elif why == 'largo':
+                t = ("Faltan o sobran caracteres: el c\u00f3digo tiene %d letras y n\u00fameros (sin contar \u00ab%s-\u00bb ni los guiones)."
+                     % (TIENDA_LARGO, str(self.man.get('producto') or '').upper()))
+            elif why.startswith('letra:'):
+                t = "La \u00ab%s\u00bb no puede ir en un c\u00f3digo." % why[6:]
+            else:
+                t = "Hay alg\u00fan car\u00e1cter mal escrito: rev\u00edsalo (la O vale como cero, y la I o la L como uno)."
+            self.msg.setText(t)
+            return
+        plain = tienda_abrir(self.man, self.enc, c)
+        if plain is None:
+            self.msg.setText("Ese c\u00f3digo no es de \u00ab%s\u00bb. Cada widget de la tienda tiene el suyo: mira que sea el de este." % self.nombre)
+            return
+        self.plano, self.codigo = plain, c
+        self.accept()
+
+
 # [PACK130] Archivos propios de Widget Arena. Son un .zip con: wa.json (que es: tipo, version del programa), data.json (lo mismo que llevaba el .json de
 # siempre, pero sin imagenes dentro) y las imagenes en images/, sticky/ y frames/. Se reconocen por el contenido, no por la extension.
 WA_FILE_FORMAT = "widget-arena-file"
@@ -18698,6 +19171,13 @@ def wa_file_read(path):
     kind = wa_file_kind(path)
     if kind is None:
         raise ValueError("no es un archivo de Widget Arena")
+    if tienda_es(path):                                 # [PACK225] de la tienda: firma, codigo de compra y el widget de dentro
+        man, inner = tienda_desbloquear(path)
+        kind, data = wa_file_read(inner)
+        if kind != 'widget':
+            raise TiendaError("el contenido no es un widget")
+        data['tienda'] = tienda_marca(man)
+        return kind, data
     with zipfile.ZipFile(path) as z:
         if z.getinfo('data.json').file_size > WA_MAX_JSON:
             raise ValueError("el archivo es demasiado grande")
@@ -18729,6 +19209,8 @@ def read_file_any(path):
 def wa_export_template(path, td, kind='widget', flt=''):
     """Guarda un modelo o una forma de papel: .wawidget / .wapaper (comprimido, con las imagenes que use) o .json (con ellas en base64).
     Devuelve (ruta, cuantas imagenes, [las que no se pudieron incluir])."""
+    if tienda_de(td):                                   # [PACK225] (las ventanas ya lo explican antes de llegar aqui)
+        raise ValueError("\u00ab%s\u00bb es un widget de la tienda: no se puede exportar" % tienda_de(td).get('nombre'))
     path, as_json = wa_out_path(path, kind, flt)
     td = copy.deepcopy(td)
     if as_json:
@@ -19507,6 +19989,8 @@ class PackExportDialog(QDialog):
         txt = "Pack guardado:\n%s\n\n%d widgets, %d sets, %d im\u00e1genes (%.1f MB)." % (path, r['styles'], r['sets'], r['assets'], r['bytes'] / 1048576.0)
         if r['missing']:
             txt += "\n\nNo se encontraron estas im\u00e1genes y quedaron sin ellas: " + ", ".join(r['missing'][:8]) + ("..." if len(r['missing']) > 8 else "")
+        if r.get('tienda'):                                # [PACK225]
+            txt += "\n\nNo van dentro %d widgets de la tienda: cada uno se consigue en la tienda." % r['tienda']
         free = [f for f in r['fonts_used'] if f not in r['font_families']]
         if free:
             txt += "\n\nUsan estas fuentes, que no van dentro: " + ", ".join(free[:6]) + ". Quien no las tenga ver\u00e1 otra letra."
@@ -28653,6 +29137,7 @@ class WidgetManager(QObject):
         cfg_menu.insertAction(integ_menu.menuAction(), me_action)
         cfg_menu.addMenu(data_menu_)
         menu.addMenu(cfg_menu)
+        menu.addMenu(self._build_tienda_menu(menu))          # [PACK225]
         guide_action = QAction("Gu\u00eda de gestos y atajos...", self)
         guide_action.triggered.connect(self.show_gesture_guide)
         menu.addAction(guide_action)
@@ -29497,6 +29982,73 @@ class WidgetManager(QObject):
         d.activateWindow()
         return d
 
+    def _build_tienda_menu(self, parent):
+        """[PACK225] Tienda de widgets: la web de la tienda y lo que has abierto con tu codigo."""
+        m = QMenu("Tienda de widgets", parent)
+        m.setToolTipsVisible(True)
+        a = QAction("Ver los widgets de la tienda...", self)
+        a.setToolTip("Abre %s en el navegador" % TIENDA_URL)
+        a.triggered.connect(lambda _c=False: tienda_abrir_web(TIENDA_URL))
+        m.addAction(a)
+        b = QAction("Mis compras...", self)
+        b.setToolTip("Los widgets de la tienda que has abierto en este equipo y sus c\u00f3digos (para abrirlos en otro)")
+        b.triggered.connect(lambda _c=False: self.show_tienda_compras())
+        m.addAction(b)
+        return m
+
+    def show_tienda_compras(self):
+        """[PACK225] Lo que has abierto con su codigo (los codigos sirven para abrirlos en otro equipo)."""
+        comp = {k: v for k, v in tienda_compras().items() if isinstance(v, dict) and v.get('codigo')}
+        dlg = QDialog(self.dialog_parent)
+        dlg.setWindowTitle("Mis compras")
+        lay = QVBoxLayout(dlg)
+        lines = []
+        for p in sorted(comp):
+            it = comp[p]
+            lines.append("%s%s\n    %s" % (it.get('nombre') or p, (" (" + str(it['autor']) + ")") if it.get('autor') else "", tienda_codigo_bonito(p, it.get('codigo', ''))))
+        if not lines:
+            lab = QLabel("Todav\u00eda no has abierto ning\u00fan widget de la tienda.\nCuando abras uno con su c\u00f3digo, aparecer\u00e1 aqu\u00ed.")
+            lay.addWidget(lab)
+        else:
+            lab = QLabel("Los widgets de la tienda que has abierto en este equipo. Con su c\u00f3digo los abres tambi\u00e9n en tus otros equipos.")
+            lab.setWordWrap(True)
+            lay.addWidget(lab)
+            ed = QTextEdit()
+            ed.setReadOnly(True)
+            ed.setPlainText("\n\n".join(lines))
+            lay.addWidget(ed)
+        bb = QDialogButtonBox()
+        b_shop = bb.addButton("Ver la tienda", QDialogButtonBox.ActionRole)
+        b_shop.clicked.connect(lambda _c=False: tienda_abrir_web(TIENDA_URL))
+        if lines:
+            b_cp = bb.addButton("Copiar", QDialogButtonBox.ActionRole)
+            b_cp.clicked.connect(lambda _c=False: QApplication.clipboard().setText("\n\n".join(lines)))
+        bb.addButton(QDialogButtonBox.Close)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+        dlg.resize(460, 280 if lines else 120)
+        self._tienda_dlg = dlg
+        dlg.exec()
+        self._tienda_dlg = None
+
+    def tienda_aviso(self, parent, td):
+        """[PACK225] Un widget de la tienda no se exporta ni se comparte: se explica y se ofrece la tienda."""
+        t = tienda_de(td) or {}
+        box = QMessageBox(parent)
+        box.setWindowTitle("Widget de la tienda")
+        box.setIcon(QMessageBox.Information)
+        box.setText("\u00ab%s\u00bb es un widget de la tienda%s: no se puede exportar ni compartir."
+                    % (t.get('nombre') or t.get('producto') or "Este widget", (" de " + str(t['autor'])) if t.get('autor') else ""))
+        box.setInformativeText("Quien lo quiera lo encuentra en la tienda. Con tu c\u00f3digo (Tienda de widgets \u203a Mis compras) "
+                               "lo abres tambi\u00e9n en tus otros equipos.")
+        b = box.addButton("Ver en la tienda", QMessageBox.ActionRole)
+        box.addButton(QMessageBox.Close)
+        self._tienda_box = box
+        box.exec()
+        self._tienda_box = None
+        if box.clickedButton() is b:
+            tienda_abrir_web(t.get('url'))
+
     def _build_simple_tray(self, menu):
         """[PACK153] Bandeja del modo usuario: solo lo imprescindible."""
         def add(text, fn, m=None):
@@ -29538,6 +30090,7 @@ class WidgetManager(QObject):
         add("Deshacer", self.undo_global)
         add("Rehacer", self.redo_global)
         menu.addSeparator()
+        menu.addMenu(self._build_tienda_menu(menu))          # [PACK225]
         add("Ayuda", self.show_gesture_guide)
         add("Buscar actualizaciones...", lambda: self.show_updates())
         mode_act = QAction("Modo creativo (todas las opciones)", self)
@@ -30413,6 +30966,10 @@ class WidgetManager(QObject):
             tip="Las familias agrupan widgets (puede estar en varias a la vez); el autor firma el widget")
         add(tpl_menu, "Exportar widget a un archivo...", lambda: self._export_widget_template(widget_id),
             tip="Guarda este widget en un archivo .wawidget (comprimido, con sus im\u00e1genes) para llevarlo a otro equipo o compartirlo")
+        _tnd = tienda_de(template_data)                  # [PACK225]
+        if _tnd:
+            add(tpl_menu, "Ver en la tienda...", lambda: tienda_abrir_web(_tnd.get('url')),
+                tip="\u00ab%s\u00bb es un widget de la tienda%s" % (_tnd.get('nombre') or _tnd.get('producto'), (" de " + str(_tnd['autor'])) if _tnd.get('autor') else ""))
         tpl_menu.addSeparator()
         add(tpl_menu, "Copiar widget (json)", lambda: self._copy_widget_template(widget_id),       # [PACK96]
             tip="Copia al portapapeles el JSON de este widget: forma, colores, texto e imagen")
@@ -30990,6 +31547,8 @@ class WidgetManager(QObject):
         txt = "%d widgets exportados a %s%s" % (r['styles'], os.path.basename(path), (" (con %d im\u00e1genes)" % r['assets']) if r['assets'] else "")
         if r.get('missing'):
             txt += "; no se encontraron: " + ", ".join(r['missing'][:4])
+        if r.get('tienda'):                                # [PACK225]
+            txt += "; sin %d de la tienda (no se pueden compartir)" % r['tienda']
 
         self._osd(txt, 3200)
         log_info("Packs", txt)
@@ -31043,6 +31602,9 @@ class WidgetManager(QObject):
 
     def _export_widget_template(self, widget_id):
         parent_widget = self.widgets.get(widget_id) 
+        if tienda_de(self.global_state[widget_id].get('template_data')):          # [PACK225]
+            self.tienda_aviso(parent_widget, self.global_state[widget_id]['template_data'])
+            return
         template_data = self._sample_td(self.global_state[widget_id]['template_data'])          # [PACK151]
         default_name = wa_stem(self.global_state[widget_id].get('template_name', 'exportado')) + ".wawidget"
 
@@ -34720,6 +35282,10 @@ class WidgetManager(QObject):
         notes = self._tree_notes(widget_id)
         if not notes:
             return None
+        _n_tienda = tienda_quitar(notes)                   # [PACK225] los de la tienda no viajan
+        if not notes:
+            self.tienda_aviso(parent, (self.global_state.get(widget_id) or {}).get('template_data'))
+            return None
         safe = HotkeyManager.safe_profile_name(self._tree_label(widget_id)) or "arbol"
         path, _flt = QFileDialog.getSaveFileName(parent, "Exportar \u00e1rbol de widgets", os.path.join(DATA_DIR, safe + ".waset"), WA_FILTER['set'])
         if not path:
@@ -34746,6 +35312,8 @@ class WidgetManager(QObject):
             return None
 
         msg = "\u00c1rbol exportado: %d widgets, %d im\u00e1genes" % (len(notes), media_count(imgs))
+        if _n_tienda:                                      # [PACK225]
+            msg += " (sin %d de la tienda: no se pueden compartir)" % _n_tienda
         if skipped:
             msg += "\nNo se pudieron incluir %d im\u00e1genes (no estaban en este equipo o son muy grandes): %s" % (len(skipped), ", ".join(skipped[:5]))
             QMessageBox.information(parent, "Exportar \u00e1rbol", msg)
@@ -35457,6 +36025,8 @@ class WidgetManager(QObject):
         if wa_file_kind(path):                  # [PACK130] .waset / .wawidget / .wapaper
             try:
                 _wk, raw = wa_file_read(path)
+            except TiendaCancelado:             # [PACK225] cerro la ventana del codigo: no es un error
+                return None
             except Exception as e:
                 QMessageBox.warning(parent, "Cargar archivo", f"No se pudo leer el archivo:\n{e}")
                 return None
@@ -36640,6 +37210,7 @@ class WidgetManager(QObject):
         try:
             path, _as_json = wa_out_path(path, 'set', _flt)
             data = copy.deepcopy({k: v for k, v in self.global_state.items() if isinstance(v, dict)})
+            _n_tienda = tienda_quitar(data)                # [PACK225] los de la tienda no viajan
             if not self._export_web_prepare(parent_widget, data):         # [PACK163]
                 return
             imgs, skipped = tree_collect_images(data, with_html=not _as_json)                  # [PACK126] las imagenes viajan dentro del archivo
@@ -36658,8 +37229,9 @@ class WidgetManager(QObject):
                     json.dump(data, f, indent=4)
             else:                                                 # [PACK130] .waset: comprimido, con las imagenes dentro
                 wa_file_write(path, 'set', data, imgs)
-            self._osd("Widgets exportados%s%s" % ((" (con %d im\u00e1genes)" % media_count(imgs)) if media_count(imgs) else "",
-                                                 ("; no se pudieron incluir: " + ", ".join(skipped[:4])) if skipped else ""), 2600)
+            self._osd("Widgets exportados%s%s%s" % ((" (con %d im\u00e1genes)" % media_count(imgs)) if media_count(imgs) else "",
+                                                   ("; no se pudieron incluir: " + ", ".join(skipped[:4])) if skipped else "",
+                                                   ("; sin %d de la tienda (no se pueden compartir)" % _n_tienda) if _n_tienda else ""), 2600)
         except Exception as e:
             print(f"ERROR: No se pudo exportar los widgets a {path}: {e}")
             QMessageBox.critical(parent_widget, "Error de exportaci\u00f3n", f"No se pudo guardar el archivo:\n{e}")

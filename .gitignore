@@ -5,3 +5,9 @@ herramientas.json
 widget_arena_data/
 widget_arena_location.json
 .venv/
+# [PACK225] secretos de la tienda: nunca al repositorio
+clave_privada_*
+codigos_*.json
+codigos_*.csv
+tienda-privado/
+tienda_privado/

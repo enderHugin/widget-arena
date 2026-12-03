@@ -88,3 +88,38 @@ mi-personaje/
 - Si los fotogramas no son todos del mismo tamaño, cada uno va centrado y apoyado abajo en una celda del tamaño del mayor, para que los pies queden en el suelo.
 - La imagen no se reescala, salvo que la hoja pase de 24 millones de píxeles: entonces se reducen todos los fotogramas por igual, y el diálogo lo avisa.
 - Una carpeta sin subcarpetas es una sola actitud. También se pueden elegir imágenes sueltas o un GIF / WebP animado.
+
+# Widgets de la tienda (desde el pack 225)
+
+Un widget que se vende es un `.wawidget` que solo se abre con un **código de compra**. Lo prepara quien vende con `tools/tienda.py`; el programa solo sabe comprobarlo.
+
+## Contenido del zip
+| Archivo | Qué es |
+|---|---|
+| `wa.json` | Como en cualquier archivo propio (`kind: widget`), con `"tienda": true` y el producto |
+| `data.json` | Una nota que dice «actualiza Widget Arena para abrirlo»: es lo que ven las versiones anteriores al pack 225 |
+| `tienda.json` | La descripción: producto, nombre, autor, enlace, licencia, versión, huella SHA-256 del contenido y la lista de códigos |
+| `tienda.sig` | La firma Ed25519 de `tienda.json`, en hexadecimal |
+| `contenido.bin` | El `.wawidget` de verdad, cifrado |
+
+- **Firma.** `tienda.json` va firmado con la clave privada de quien vende (`clave`: su id). El programa lleva las claves públicas en `TIENDA_CLAVES` y rechaza el archivo si la firma no cuadra: no se puede cambiar el contenido ni añadir códigos.
+- **Códigos.** `PRODUCTO-XXXX-XXXX-XXXX-XXXX`: 16 caracteres en base 32 de Crockford (sin I, L, O ni U), 15 al azar y uno de control que detecta casi todas las erratas. Al escribirlo dan igual las mayúsculas, los guiones y el prefijo, y la O vale como 0 y la I o la L como 1.
+- **Del código solo va su huella.** Por cada código, `tienda.json` lleva `[sha256("wa-tienda/chk/producto/código")[:16], clave ⊕ sha256("wa-tienda/key/producto/código")]`. Con el código bueno se saca la clave del contenido; sin él no se puede descifrar, y de la huella no se puede sacar el código.
+- **Cifrado.** XOR con un flujo BLAKE2b con clave (32 bytes al azar por archivo) y un nonce de 16 bytes.
+- **Al abrirlo** el programa comprueba la firma, pide el código una sola vez (queda en `tienda_compras.json` de los datos: *Tienda de widgets › Mis compras*) y lo importa como cualquier `.wawidget`, con la marca `tienda` en sus datos.
+- **Un widget con la marca `tienda` no se exporta** (ni suelto ni en un set, un árbol o un pack). En su menú, *Aspecto › Widget › Ver en la tienda...* abre su enlace.
+- Es una protección contra copiar el archivo sin más, no contra quien sepa programar: el programa es de código abierto.
+
+## Preparar un widget para venderlo (`tools/tienda.py`)
+Todo va en una **carpeta privada** fuera del repositorio (la herramienta se niega a usar una que esté dentro): la clave privada y la lista de códigos.
+
+```bash
+python tools/tienda.py claves     --carpeta ~/tienda-privado --id valivan-2     # solo para una clave nueva; su pública va en TIENDA_CLAVES
+python tools/tienda.py codigos    --carpeta ~/tienda-privado --producto tim --cuantos 500
+python tools/tienda.py empaquetar --carpeta ~/tienda-privado --producto tim --widget tim.wawidget --salida tim-tienda.wawidget \
+       --nombre Tim --autor Valivan --url https://valivan.shop/... --licencia "..."
+python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
+```
+- `codigos` añade un lote al registro (`codigos_tim.json`) y escribe `codigos_tim_lote_N.csv`, un código por línea, para cargarlo en la tienda (por ejemplo, en un módulo de PrestaShop que entrega un código por pedido).
+- `empaquetar` usa **todos** los códigos del registro: cuando se añade un lote se vuelve a empaquetar y se cambia el archivo de la tienda; los códigos ya vendidos siguen valiendo.
+- La herramienta usa el mismo código que el programa (el bloque `TIENDA-NUCLEO` de `widget_arena.py`, solo biblioteca estándar) y no necesita Qt.

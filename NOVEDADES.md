@@ -1,3 +1,11 @@
+## Pack 225 · 2026-12-03
+- **Widgets de la tienda:** hay widgets que se compran (el primero, Tim, de La Casita sobre la Roca). Se abren como cualquier `.wawidget`, con doble clic, y la primera vez piden el **código de compra** que llega con el pedido. En ese equipo no se vuelve a pedir.
+  - Si el código está mal escrito, la ventana dice qué pasa (faltan letras, una letra que no puede ir, una errata, un código de otro widget). Tiene un botón para ir a comprarlo.
+  - El archivo va firmado y cifrado: no se abre sin un código bueno, y si alguien lo modifica el programa no lo acepta.
+  - Un widget de la tienda no se puede exportar ni compartir, ni suelto ni dentro de un set o un pack. En su menú, *Aspecto › Widget › Ver en la tienda...*
+- **Menú de la bandeja › Tienda de widgets:** *Ver los widgets de la tienda* (abre valivan.shop) y *Mis compras* (lo que has abierto y sus códigos, para abrirlo en tus otros equipos). Está también en el modo usuario.
+- Las versiones anteriores, al abrir un widget de la tienda, muestran una nota que pide actualizar el programa.
+
 ## Pack 224 · 2026-12-03
 - Arreglado: al pasar el ratón por un widget animado o hacer clic en él, el resaltado (el tinte de color) dejaba encima una foto quieta del dibujo mientras la animación seguía debajo, como un fantasma. Los widgets animados ya no llevan ese tinte: el propio personaje reacciona al ratón.
 
