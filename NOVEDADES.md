@@ -1,3 +1,8 @@
+## Pack 223 · 2026-12-03
+- **Animaciones:**
+  - **Tamaño en pantalla:** un widget animado nuevo puede salir más pequeño o más grande que el dibujo. Sirve para dibujar al doble de tamaño y que se vea fino. Se elige en el diálogo (*Tamaño en pantalla*) o en el `anim.json` con `"escala": 0.5`.
+  - **Mirar desde la cabeza:** con `"mirar_centro": [x, y]` en el `anim.json` (dónde está la cabeza dentro del dibujo, de 0 a 1), el personaje mira al puntero desde su cabeza y no desde el centro del dibujo. Al pasar el puntero al otro lado se da la vuelta una vez, sin ir y venir.
+
 ## Pack 222 · 2026-12-03
 - **Animaciones en pixel art:**
   - Al hacer el widget más grande o más pequeño, cada píxel del dibujo se ve como un cuadrado nítido, sin suavizar ni emborronar.

@@ -2917,8 +2917,19 @@ def anim_meta_parse(txt):
             atts = [{'name': 'base', 'start': 0, 'count': n, 'fps': gfps, 'loop': True, 'flip': False}]
         names = [x['name'] for x in atts]
         dflt = d.get('default') if d.get('default') in names else next((x for x in names if x.lower() in ANIM_IDLE_NAMES), names[0])
+        sc = d.get('scale')                            # [PACK223] tamano en pantalla de un widget nuevo (1 = el del dibujo)
+        try:
+            sc = float(sc) if sc is not None else None
+            sc = sc if sc and 0.05 <= sc <= 8 else None
+        except (TypeError, ValueError):
+            sc = None
+        lk = d.get('look')                             # [PACK223] desde donde mira (fraccion del fotograma: la cabeza)
+        try:
+            lk = [float(lk[0]), float(lk[1])] if isinstance(lk, (list, tuple)) and len(lk) == 2 and all(0 <= float(v) <= 1 for v in lk) else None
+        except (TypeError, ValueError):
+            lk = None
         return {'v': int(d.get('v', 1) or 1), 'fw': fw, 'fh': fh, 'cols': cols, 'n': n, 'rows': (n + cols - 1) // cols,
-                'fps': gfps, 'att': atts, 'default': dflt, 'pixel': bool(d.get('pixel', False))}
+                'fps': gfps, 'att': atts, 'default': dflt, 'pixel': bool(d.get('pixel', False)), 'scale': sc, 'look': lk}
     except (TypeError, ValueError, KeyError):
         return None
 
@@ -3098,7 +3109,7 @@ def anim_is_pixel_art(frames, max_colors=64):
     return True
 
 
-def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS, pixel=False):
+def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS, pixel=False, extra=None):
     """Monta la hoja. atts: [{name, frames: [QImage]} o {name, mirror_of: nombre}, con fps, loop y next opcionales].
     Los fotogramas van en rejilla casi cuadrada, cada uno centrado y apoyado abajo en una celda del tamano del mayor (los pies en
     el suelo), sin reescalar si cabe: la imagen no pierde nada. Si la hoja pasara de ANIM_MAX_PX se reducen todos por igual.
@@ -3143,6 +3154,9 @@ def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS, pi
     raw = {'v': 1, 'fw': cw, 'fh': ch, 'cols': cols, 'n': n, 'fps': gfps, 'att': matts, 'default': default}
     if pixel:
         raw['pixel'] = True
+    for k_, v_ in (extra or {}).items():               # [PACK223] scale, look
+        if k_ in ('scale', 'look') and v_ is not None:
+            raw[k_] = v_
     if out_path:
         from PySide6.QtGui import QImageWriter
         sheet = QImage(cols * cw, rows * ch, QImage.Format_ARGB32_Premultiplied)
@@ -3281,8 +3295,17 @@ class AnimCreateDialog(QDialog):
         self.chk_pixel.setToolTip("Se marca sola si los fotogramas tienen pocos colores y sin semitransparencias. "
                                   "Un widget nuevo sale a un tama\u00f1o que es un m\u00faltiplo exacto del dibujo.")
         self.chk_pixel.toggled.connect(lambda _c: None if self._busy else self._changed(False))
+        self.sp_scale = QSpinBox()                         # [PACK223]
+        self.sp_scale.setRange(5, 800)
+        self.sp_scale.setSingleStep(5)
+        self.sp_scale.setValue(100)
+        self.sp_scale.setSuffix(" %")
+        self.sp_scale.setToolTip("Tama\u00f1o de un widget nuevo respecto al dibujo. Si dibujas al doble de tama\u00f1o, 50 % se ve m\u00e1s fino. "
+                                 "En el anim.json: \"escala\": 0.5")
+        self.sp_scale.valueChanged.connect(lambda _v: None if self._busy else self._changed(False))
         f2.addRow("Actitud inicial:", self.cb_default)
         f2.addRow("Nombre del archivo:", self.ed_file)
+        f2.addRow("Tama\u00f1o en pantalla:", self.sp_scale)
         f2.addRow("", self.chk_pixel)
         lay.addLayout(f2)
         self.info = QLabel("")
@@ -3344,6 +3367,13 @@ class AnimCreateDialog(QDialog):
     def pixel(self):
         return self.chk_pixel.isChecked()
 
+    def extra(self):
+        """[PACK223] Lo que va en la descripcion ademas de las actitudes: tamano en pantalla y desde donde mira."""
+        lk = self._folder_cfg.get('mirar_centro') or self._folder_cfg.get('look_center') or self._folder_cfg.get('look')
+        v = self.sp_scale.value()
+        return {'scale': (v / 100.0) if v != 100 else None,
+                'look': [float(lk[0]), float(lk[1])] if isinstance(lk, (list, tuple)) and len(lk) == 2 else None}
+
     def load_folder(self, folder):
         specs, dflt, self._folder_cfg = anim_scan_folder(folder, with_cfg=True)
         atts, bad = [], []
@@ -3374,6 +3404,15 @@ class AnimCreateDialog(QDialog):
         self.ed_file.setText(os.path.basename(os.path.normpath(folder)))
         self._set_pixel(self._folder_cfg.get('pixel') if 'pixel' in self._folder_cfg else
                         anim_is_pixel_art([f for a in atts if a.get('frames') for f in a['frames'][:1]]))
+        try:                                               # [PACK223]
+            sc = float(self._folder_cfg.get('escala', self._folder_cfg.get('scale', 1.0)) or 1.0)
+        except (TypeError, ValueError):
+            sc = 1.0
+        prev, self._busy = self._busy, True
+        try:
+            self.sp_scale.setValue(int(round(max(0.05, min(8.0, sc)) * 100)))
+        finally:
+            self._busy = prev
         if bad:
             self.info.setText("Sin im\u00e1genes legibles: " + ", ".join(bad))
         self._changed(True, select=0)
@@ -3588,7 +3627,7 @@ class AnimCreateDialog(QDialog):
             self.info.setText(pr)
             return
         try:
-            meta, sc = anim_build_sheet(self.build_list(), None, self.default_name(), pixel=self.pixel())
+            meta, sc = anim_build_sheet(self.build_list(), None, self.default_name(), pixel=self.pixel(), extra=self.extra())
             t = "%d actitudes \u00b7 %d fotogramas \u00b7 cada fotograma %d \u00d7 %d px \u00b7 hoja %d \u00d7 %d px" % (
                 len(meta['att']), meta['n'], meta['fw'], meta['fh'], meta['sw'], meta['sh'])
             if sc < 0.9999:
@@ -3667,7 +3706,7 @@ class AnimCreateDialog(QDialog):
             dest, k = os.path.join(IMAGES_DIR, "%s_%d%s" % (name, k, ANIM_EXT)), k + 1
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            self.result_meta, _sc = anim_build_sheet(self.build_list(), dest, self.default_name(), pixel=self.pixel())
+            self.result_meta, _sc = anim_build_sheet(self.build_list(), dest, self.default_name(), pixel=self.pixel(), extra=self.extra())
         except Exception as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "Animaci\u00f3n", "No se pudo guardar la animaci\u00f3n:\n%s" % e)
@@ -3827,11 +3866,27 @@ class _AnimPet(QObject):
         if n <= 1:
             return 0
         lab = w.layer2_label
-        c = lab.mapToGlobal(QPoint(lab.width() // 2, lab.height() // 2))
-        dx, dy = cur.x() - c.x(), cur.y() - c.y()
-        if math.hypot(dx, dy) < max(lab.width(), lab.height()) * 0.35:
-            return 0
-        ang = math.degrees(math.atan2(-dy, dx)) % 360.0
+        look = meta.get('look')
+        if look:                                           # [PACK223] desde la cabeza: el lado se decide por la mitad del dibujo
+            fx, fy = float(look[0]), float(look[1])        # (si no, al darse la vuelta la cabeza cambia de sitio y podria ir y venir)
+            if bool(w._l2_anim_flip):
+                fx = 1.0 - fx
+            o = lab.mapToGlobal(QPoint(lab.width() // 2, int(lab.height() * fy)))
+            ang = math.degrees(math.atan2(-(cur.y() - o.y()), cur.x() - o.x())) % 360.0
+            hx = fx if not (90.0 < ang < 270.0) else 1.0 - fx
+            h_ = lab.mapToGlobal(QPoint(int(lab.width() * hx), int(lab.height() * fy)))
+            if math.hypot(cur.x() - h_.x(), cur.y() - h_.y()) < max(lab.width(), lab.height()) * 0.16:
+                return 0
+            dx, dy = cur.x() - h_.x(), cur.y() - h_.y()
+            a2 = math.degrees(math.atan2(-dy, dx)) % 360.0
+            if (90.0 < a2 < 270.0) == (90.0 < ang < 270.0):
+                ang = a2                                   # la direccion fina, desde la cabeza (en el mismo lado)
+        else:
+            c = lab.mapToGlobal(QPoint(lab.width() // 2, lab.height() // 2))
+            dx, dy = cur.x() - c.x(), cur.y() - c.y()
+            if math.hypot(dx, dy) < max(lab.width(), lab.height()) * 0.35:
+                return 0
+            ang = math.degrees(math.atan2(-dy, dx)) % 360.0
         flip = bool(att.get('flip')) != bool(w._l2_anim_flip)
         if flip:
             ang = (180.0 - ang) % 360.0
@@ -8425,7 +8480,7 @@ class StickerWindow(QMainWindow):
         if a is None or not isinstance(meta, dict) or any(meta.get(k) != a.get(k) for k in ('fw', 'fh', 'cols', 'n')):
             return False
         m = copy.deepcopy(meta)
-        m['sw'], m['sh'], m['_path'] = a.get('sw'), a.get('sh'), a.get('_path')
+        m['sw'], m['sh'], m['_path'] = a.get('sw'), a.get('sh'), a.get('_path')          # (scale y look vienen con la descripcion nueva)
         self._l2_anim = m
         if self._l2_anim_att not in [x['name'] for x in m['att']]:
             self._l2_anim_att, self._l2_anim_idx = m['default'], 0
@@ -16917,7 +16972,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 222                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 223                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -29301,7 +29356,9 @@ class WidgetManager(QObject):
         td.pop('base_note', None)                          # la capa 2 ya no es una forma de papel que el programa redibuja
         if new or not isinstance(l2.get('geometry'), dict):
             m_ = max(meta['fw'], meta['fh'])
-            if meta.get('pixel'):                          # [PACK222] pixel art: un multiplo exacto del dibujo (nitido)
+            if meta.get('scale'):                          # [PACK223] el tamano que dice la animacion
+                k = float(meta['scale'])
+            elif meta.get('pixel'):                        # [PACK222] pixel art: un multiplo exacto del dibujo (nitido)
                 k = float(max(1, 240 // m_)) if m_ <= 240 else 1.0 / -(-m_ // 320)
             else:
                 k = min(1.0, 320.0 / m_)
@@ -29322,13 +29379,13 @@ class WidgetManager(QObject):
                 os.makedirs(d, exist_ok=True)
                 self._live_n = getattr(self, '_live_n', 0) + 1
                 path = os.path.join(d, "vivo_%d_%d%s" % (int(time.time() * 1000), self._live_n, ANIM_EXT))
-                meta, _sc = anim_build_sheet(dlg.build_list(), path, dlg.default_name(), pixel=dlg.pixel())
+                meta, _sc = anim_build_sheet(dlg.build_list(), path, dlg.default_name(), pixel=dlg.pixel(), extra=dlg.extra())
                 td = self._anim_fill_td(copy.deepcopy(st['template_data']), _store_path(path), meta)
                 self._live_wid = widget_id                 # mientras tanto, guardar o cambiar de set no toma la vista previa como estado
                 win.load_template_data(td)
                 dlg._live_sig = sig
             else:
-                meta, _sc = anim_build_sheet(dlg.build_list(), None, dlg.default_name(), pixel=dlg.pixel())
+                meta, _sc = anim_build_sheet(dlg.build_list(), None, dlg.default_name(), pixel=dlg.pixel(), extra=dlg.extra())
                 win.anim_override_meta(meta)
                 win.anim_apply({'pixel': dlg.pixel()})
             win.anim_apply({'att': dlg.current_name(), 'restart': True})

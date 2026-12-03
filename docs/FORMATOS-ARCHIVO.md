@@ -42,6 +42,7 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
 - `fw` × `fh` es el tamaño de cada celda. El fotograma `i` está en la columna `i % cols` y la fila `i // cols`.
 - Cada actitud es un tramo de fotogramas (`start`, `count`), con sus fotogramas por segundo (`fps`). Si no se repite (`loop: false`), al terminar se queda en el último fotograma o pasa a la actitud `next`. Con `flip`, los fotogramas se ven en espejo (así se reutilizan, por ejemplo, para andar hacia el otro lado).
 - `default` es la actitud con la que empieza.
+- `scale` y `look` (desde el pack 223): `scale` es el tamaño en pantalla de un widget nuevo respecto al dibujo. `look` es desde dónde mira, en fracciones del fotograma (la cabeza). En el `anim.json` se escriben `"escala": 0.5` y `"mirar_centro": [0.59, 0.33]`.
 - `pixel` (desde el pack 222): pixel art. Se escala sin suavizar, y un widget nuevo sale a un múltiplo exacto del dibujo. En el `anim.json` de una carpeta, también `"pixel": true`.
 - `role` (desde el pack 220) es el **papel** de la actitud en el comportamiento del widget:
 
