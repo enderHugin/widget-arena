@@ -1,4 +1,4 @@
-# Archivos `.waset`, `.wawidget`, `.wapaper` y `.waframe`
+# Archivos `.waset`, `.wawidget`, `.wapaper` y `.waframe` (y animaciones `.anim.png`)
 
 Cuatro tipos de archivo para llevar tu trabajo de un equipo a otro o compartirlo. Todos son un `.zip` con la misma estructura (los packs `.wapack` son otro formato, en [FORMATO-WAPACK.md](FORMATO-WAPACK.md)).
 
@@ -25,3 +25,43 @@ frames/...    marcos
 - **Las formas de papel no se guardan como bitmap**: su imagen se redibuja desde sus parámetros (`base_note`).
 - Los `.json` de versiones anteriores (con las imágenes en base64) se siguen leyendo, y se pueden escribir eligiendo ese tipo al guardar.
 - Nunca incluye datos de Telegram.
+
+# Animaciones (`.anim.png`, desde el pack 219)
+
+Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejilla y su descripción en un bloque de texto del propio PNG (clave `WidgetArenaAnim`). Cualquier visor de imágenes la abre. Viaja en packs, `.wawidget` y copias como cualquier otra imagen de capa, y los efectos de imagen (tono, brillo…) se aplican una sola vez a toda la hoja.
+
+```
+{"v": 1, "fw": 80, "fh": 64, "cols": 3, "n": 9, "fps": 12, "default": "quieto",
+ "att": [{"name": "andar",     "start": 0, "count": 4, "fps": 8,  "loop": true},
+         {"name": "quieto",    "start": 4, "count": 2, "fps": 12, "loop": true},
+         {"name": "saltar",    "start": 6, "count": 3, "fps": 12, "loop": false, "next": "quieto"},
+         {"name": "andar_izq", "start": 0, "count": 4, "fps": 8,  "loop": true, "flip": true}]}
+```
+
+- `fw` × `fh` es el tamaño de cada celda. El fotograma `i` está en la columna `i % cols` y la fila `i // cols`.
+- Cada actitud es un tramo de fotogramas (`start`, `count`), con sus fotogramas por segundo (`fps`). Si no se repite (`loop: false`), al terminar se queda en el último fotograma o pasa a la actitud `next`. Con `flip`, los fotogramas se ven en espejo (así se reutilizan, por ejemplo, para andar hacia el otro lado).
+- `default` es la actitud con la que empieza.
+- En el widget, la capa 2 lleva `"anim": {"att": "...", "paused": false, "speed": 1.0, "flip": false}`, con la actitud elegida, la pausa, la velocidad (multiplica los fps) y el espejo de todo el widget.
+
+## Montarla desde una carpeta
+
+*Nuevo widget animado…* (bandeja) o *Contenido › Capa 2 › Poner una animación…* (menú del widget) la montan:
+
+```
+mi-personaje/
+  quieto/   01.png 02.png …        una subcarpeta por actitud: sus imágenes son los fotogramas, en orden natural (2 antes que 10)
+  andar/    01.png … 08.png        PNG con fondo transparente; también vale un GIF o WebP animado dentro
+  saltar/   01.png … 06.png
+  anim.json                         opcional
+```
+
+```
+{"fps": 12, "inicial": "quieto",
+ "actitudes": {"andar":     {"fps": 10},
+               "saltar":    {"repetir": false, "luego": "quieto"},
+               "andar_izq": {"espejo_de": "andar"}}}
+```
+
+- Si los fotogramas no son todos del mismo tamaño, cada uno va centrado y apoyado abajo en una celda del tamaño del mayor, para que los pies queden en el suelo.
+- La imagen no se reescala, salvo que la hoja pase de 24 millones de píxeles: entonces se reducen todos los fotogramas por igual, y el diálogo lo avisa.
+- Una carpeta sin subcarpetas es una sola actitud. También se pueden elegir imágenes sueltas o un GIF / WebP animado.

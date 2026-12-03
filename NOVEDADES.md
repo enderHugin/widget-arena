@@ -1,3 +1,14 @@
+## Pack 219 · 2026-12-03
+- **Widgets animados.** La capa 2 de un widget puede ser una animación con transparencia y varias **actitudes** (quieto, andar, saltar…). Cada actitud tiene su velocidad, se repite o se reproduce una vez, y al terminar puede pasar a otra (por ejemplo, de saltar a quieto).
+  - **Bandeja › Nuevo widget animado…**, o en un widget, **Contenido › Capa 2 › Poner una animación…**: eliges una carpeta con una subcarpeta por actitud y dentro sus fotogramas PNG con fondo transparente, numerados en orden. También valen imágenes sueltas o un GIF / WebP animado.
+  - En el diálogo ves la animación de cada actitud, y puedes cambiar su nombre y su velocidad, si se repite, a qué actitud pasa al terminar, cuál es la inicial y **añadir un espejo** (los mismos fotogramas mirando hacia el otro lado, para andar a la izquierda).
+  - En un widget que ya existe, la animación se ve en el propio widget mientras eliges; **Cancelar** lo deja como estaba.
+  - Menú del widget, **Contenido › Capa 2 › Animación**: actitud, Pausar, Espejo, Velocidad (×0,25 a ×3) y *Pausar todas las animaciones*.
+- Se guarda como **un PNG normal** (`nombre.anim.png`, en la carpeta *images*): todos los fotogramas en una hoja, con su descripción dentro del archivo. Viaja en packs, widgets exportados y copias como cualquier imagen. Formato en `docs/FORMATOS-ARCHIVO.md`.
+- La imagen **no pierde calidad**: los fotogramas se guardan tal cual, sin reescalar. Solo si la hoja pasara de 24 millones de píxeles se reducen todos por igual, y el diálogo lo avisa.
+- Funciona con lo que ya tenían las imágenes: efectos de tono y color (se aplican una sola vez a toda la hoja), giro, recorte de la capa, cables y corona.
+- **Rendimiento:** cada fotograma se prepara una sola vez y después solo se cambia la imagen que se ve (unos 0,2 ms por fotograma). La zona del widget que agarra el ratón sigue al dibujo de cada fotograma. Una animación oculta, en pausa o en otro set no gasta nada.
+
 ## Pack 218 · 2026-11-26
 - **Ctrl + cifra crea un set nuevo vacío** cuando ningún set tiene esa tecla: se guarda en esa ranura (después lo abren Ctrl o Alt + la misma cifra) y se cambia a él. El set del que sales queda guardado como siempre.
 - Arreglado: Ctrl + cifra sin ranura asignada iba al set que ocupaba ese puesto en la lista **aunque ese set ya tuviera otra tecla** (por eso Ctrl+4 podía llevarte al de la ranura 1). Ahora va siempre al set que muestra esa tecla en las listas de sets.

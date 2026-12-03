@@ -2834,6 +2834,718 @@ class _WebZoomFilter(QObject):
         return False
 
 
+# ---------------------------------------------------------------- [PACK219] Widgets animados
+# Una animacion es UN archivo PNG normal: una hoja con todos los fotogramas en rejilla y su descripcion en un bloque de texto del
+# propio PNG (clave ANIM_KEY). Cualquier visor lo abre, viaja en packs, .wawidget y copias como cualquier imagen, y los efectos de
+# imagen (tono, brillo...) se aplican una sola vez a toda la hoja. Formato: docs/FORMATOS-ARCHIVO.md ("Animaciones").
+ANIM_KEY = "WidgetArenaAnim"
+ANIM_EXT = ".anim.png"
+ANIM_DEFAULT_FPS = 12.0
+ANIM_MAX_PX = 24 * 1000 * 1000            # pixeles de la hoja como mucho: si no caben, se reducen todos los fotogramas por igual
+ANIM_MAX_SIDE = 16000
+ANIM_IDLE_NAMES = ('quieto', 'parado', 'reposo', 'idle', 'stand', 'base')
+ANIM_IMG_EXT = ('.png', '.webp', '.gif', '.jpg', '.jpeg', '.bmp')
+_ANIM_MEMO = {}
+
+
+def _anim_nat_key(s):
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', str(s))]
+
+
+def anim_meta_parse(txt):
+    """Descripcion de una hoja (dict) ya validada; None si no es una animacion valida."""
+    try:
+        d = json.loads(txt) if isinstance(txt, str) else txt
+        if not isinstance(d, dict):
+            return None
+        fw, fh, cols, n = int(d['fw']), int(d['fh']), int(d['cols']), int(d['n'])
+        if fw < 1 or fh < 1 or cols < 1 or n < 1:
+            return None
+        gfps = float(d.get('fps') or ANIM_DEFAULT_FPS)
+        atts = []
+        for a in d.get('att') or []:
+            if not isinstance(a, dict) or not str(a.get('name') or '').strip():
+                continue
+            s, c = int(a.get('start', 0)), int(a.get('count', 0))
+            name = str(a['name']).strip()[:60]
+            if s < 0 or c < 1 or s + c > n or name in [x['name'] for x in atts]:
+                continue
+            e = {'name': name, 'start': s, 'count': c, 'fps': max(0.1, min(120.0, float(a.get('fps') or gfps))),
+                 'loop': bool(a.get('loop', True)), 'flip': bool(a.get('flip', False))}
+            if a.get('next'):
+                e['next'] = str(a['next'])
+            atts.append(e)
+        if not atts:
+            atts = [{'name': 'base', 'start': 0, 'count': n, 'fps': gfps, 'loop': True, 'flip': False}]
+        names = [x['name'] for x in atts]
+        dflt = d.get('default') if d.get('default') in names else next((x for x in names if x.lower() in ANIM_IDLE_NAMES), names[0])
+        return {'v': int(d.get('v', 1) or 1), 'fw': fw, 'fh': fh, 'cols': cols, 'n': n, 'rows': (n + cols - 1) // cols,
+                'fps': gfps, 'att': atts, 'default': dflt}
+    except (TypeError, ValueError, KeyError):
+        return None
+
+
+def anim_meta_of_file(real):
+    """Descripcion de la animacion de un PNG (None si no lo es). Solo se lee la cabecera; se recuerda por fecha y tamano del archivo."""
+    if not real:
+        return None
+    try:
+        st_ = os.stat(real)
+    except OSError:
+        return None
+    key = (os.path.normcase(os.path.abspath(real)), st_.st_mtime, st_.st_size)
+    if key not in _ANIM_MEMO:
+        meta = None
+        try:
+            if str(real).lower().endswith('.png'):
+                from PySide6.QtGui import QImageReader
+                r = QImageReader(real)
+                t = r.text(ANIM_KEY)
+                if t:
+                    meta = anim_meta_parse(t)
+                    sz = r.size()
+                    if meta is not None and (sz.width() < meta['cols'] * meta['fw'] or sz.height() < meta['rows'] * meta['fh']):
+                        log_warn("Animacion", "La hoja %s es mas pequena de lo que dice su descripcion" % real)
+                        meta = None
+                    if meta is not None:
+                        meta['sw'], meta['sh'], meta['_path'] = sz.width(), sz.height(), key[0]
+        except Exception as e:
+            log_warn("Animacion", "No se pudo leer %s: %s" % (real, e))
+            meta = None
+        if len(_ANIM_MEMO) > 256:
+            _ANIM_MEMO.clear()
+        _ANIM_MEMO[key] = meta
+    m = _ANIM_MEMO[key]
+    return copy.deepcopy(m) if m else None
+
+
+def anim_meta_for(path, layer_num=2):
+    """Descripcion de la animacion a la que apunta la ruta guardada en una capa; None si esa imagen no es una animacion."""
+    if not isinstance(path, str) or not path.strip().lower().endswith('.png'):
+        return None
+    try:
+        return anim_meta_of_file(_find_stored_file(path, layer_num))
+    except Exception:
+        return None
+
+
+def anim_att(meta, name=None):
+    """La actitud con ese nombre; si no existe, la inicial."""
+    for a in meta['att']:
+        if a['name'] == name:
+            return a
+    return next((a for a in meta['att'] if a['name'] == meta.get('default')), meta['att'][0])
+
+
+def anim_frame_rect(meta, i):
+    return QRect((i % meta['cols']) * meta['fw'], (i // meta['cols']) * meta['fh'], meta['fw'], meta['fh'])
+
+
+def anim_first_frame(pm, meta, name=None, flip=False):
+    """Primer fotograma de una actitud (la inicial si no se dice) de una hoja ya cargada (QPixmap o QImage): para miniaturas y vistas previas."""
+    a = anim_att(meta, name)
+    f = pm.copy(anim_frame_rect(meta, a['start']))
+    if bool(a.get('flip')) != bool(flip):
+        f = f.transformed(QTransform().scale(-1, 1))
+    return f
+
+
+def anim_read_frames(path):
+    """Fotogramas (QImage) de un archivo y sus fotogramas por segundo (None si no los dice): un GIF o WebP animado da todos; una imagen, uno."""
+    from PySide6.QtGui import QImageReader
+    r = QImageReader(path)
+    frames, delays = [], []
+    if r.supportsAnimation():
+        while r.canRead() and len(frames) < 2000:
+            im = r.read()
+            if im.isNull():
+                break
+            frames.append(im.convertToFormat(QImage.Format_ARGB32))
+            if r.nextImageDelay() > 0:
+                delays.append(r.nextImageDelay())
+    else:
+        im = r.read()
+        if not im.isNull():
+            frames.append(im.convertToFormat(QImage.Format_ARGB32))
+    fps = None
+    if delays:
+        fps = max(0.5, min(60.0, round(1000.0 / (sum(delays) / float(len(delays))), 1)))
+    return frames, fps
+
+
+def anim_scan_folder(folder):
+    """Actitudes de una carpeta: cada subcarpeta con imagenes es una actitud (sus imagenes, en orden natural, son los fotogramas; un GIF o
+    WebP animado aporta todos los suyos). Sin subcarpetas, las imagenes de la carpeta son una sola actitud. Un anim.json opcional da
+    fps, repeticion, "luego" (actitud al terminar), "inicial" y espejos ("espejo_de"). Devuelve ([{name, files, fps, loop, next,
+    mirror_of}], inicial)."""
+    def imgs(d):
+        try:
+            names = [f for f in os.listdir(d) if f.lower().endswith(ANIM_IMG_EXT) and os.path.isfile(os.path.join(d, f))]
+        except OSError:
+            return []
+        return [os.path.join(d, f) for f in sorted(names, key=_anim_nat_key)]
+    cfg = {}
+    for fn in ('anim.json', 'animacion.json', 'animaci\u00f3n.json'):
+        p = os.path.join(folder, fn)
+        if os.path.isfile(p):
+            try:
+                with open(p, encoding='utf-8') as f:
+                    cfg = json.load(f) or {}
+            except (OSError, ValueError) as e:
+                log_warn("Animacion", "%s no se pudo leer: %s" % (p, e))
+                cfg = {}
+            break
+    if not isinstance(cfg, dict):
+        cfg = {}
+    acfg = cfg.get('actitudes') or cfg.get('attitudes') or {}
+    acfg = acfg if isinstance(acfg, dict) else {}
+    atts = []
+    try:
+        subs = sorted([d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d))], key=_anim_nat_key)
+    except OSError:
+        subs = []
+    for s in subs:
+        fl = imgs(os.path.join(folder, s))
+        if fl:
+            atts.append({'name': s, 'files': fl})
+    if not atts:
+        fl = imgs(folder)
+        if fl:
+            atts.append({'name': os.path.basename(os.path.normpath(folder)) or 'base', 'files': fl})
+    def opt(c, *keys, default=None):
+        for k in keys:
+            if k in c:
+                return c[k]
+        return default
+    for a in atts:
+        c = acfg.get(a['name']) if isinstance(acfg.get(a['name']), dict) else {}
+        a['fps'] = opt(c, 'fps', default=cfg.get('fps'))
+        a['loop'] = bool(opt(c, 'repetir', 'bucle', 'loop', default=True))
+        a['next'] = opt(c, 'luego', 'despues', 'next')
+    have = [a['name'] for a in atts]
+    for name, c in acfg.items():
+        src = opt(c, 'espejo_de', 'mirror_of') if isinstance(c, dict) else None
+        if src and src in have and name not in have:
+            atts.append({'name': str(name), 'files': [], 'mirror_of': src, 'fps': opt(c, 'fps'),
+                         'loop': bool(opt(c, 'repetir', 'bucle', 'loop', default=True)), 'next': opt(c, 'luego', 'despues', 'next')})
+            have.append(str(name))
+    return atts, (cfg.get('inicial') or cfg.get('default'))
+
+
+def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS):
+    """Monta la hoja. atts: [{name, frames: [QImage]} o {name, mirror_of: nombre}, con fps, loop y next opcionales].
+    Los fotogramas van en rejilla casi cuadrada, cada uno centrado y apoyado abajo en una celda del tamano del mayor (los pies en
+    el suelo), sin reescalar si cabe: la imagen no pierde nada. Si la hoja pasara de ANIM_MAX_PX se reducen todos por igual.
+    Sin out_path solo calcula la descripcion. Devuelve (meta, escala aplicada)."""
+    import math
+    real = [a for a in atts if a.get('frames')]
+    if not real:
+        raise ValueError("No hay fotogramas")
+    fw = max(f.width() for a in real for f in a['frames'])
+    fh = max(f.height() for a in real for f in a['frames'])
+    n = sum(len(a['frames']) for a in real)
+    scale = 1.0
+    if n * fw * fh > ANIM_MAX_PX:
+        scale = math.sqrt(ANIM_MAX_PX / float(n * fw * fh))
+    cw, ch = max(1, int(fw * scale)), max(1, int(fh * scale))
+    cols = max(1, min(n, int(math.ceil(math.sqrt(n * ch / float(cw))))))
+    rows = (n + cols - 1) // cols
+    if cols * cw > ANIM_MAX_SIDE or rows * ch > ANIM_MAX_SIDE:
+        s2 = min(ANIM_MAX_SIDE / float(cols * cw), ANIM_MAX_SIDE / float(rows * ch))
+        scale *= s2
+        cw, ch = max(1, int(fw * scale)), max(1, int(fh * scale))
+    gfps = float(fps or ANIM_DEFAULT_FPS)
+    matts, starts, i = [], {}, 0
+    for a in real:
+        starts[a['name']] = (i, len(a['frames']))
+        e = {'name': a['name'], 'start': i, 'count': len(a['frames']), 'fps': float(a.get('fps') or gfps), 'loop': bool(a.get('loop', True))}
+        if a.get('next'):
+            e['next'] = a['next']
+        matts.append(e)
+        i += len(a['frames'])
+    for a in atts:
+        if not a.get('frames') and a.get('mirror_of') in starts:
+            s, c = starts[a['mirror_of']]
+            e = {'name': a['name'], 'start': s, 'count': c, 'fps': float(a.get('fps') or gfps), 'loop': bool(a.get('loop', True)), 'flip': True}
+            if a.get('next'):
+                e['next'] = a['next']
+            matts.append(e)
+    raw = {'v': 1, 'fw': cw, 'fh': ch, 'cols': cols, 'n': n, 'fps': gfps, 'att': matts, 'default': default}
+    if out_path:
+        from PySide6.QtGui import QImageWriter
+        sheet = QImage(cols * cw, rows * ch, QImage.Format_ARGB32_Premultiplied)
+        sheet.fill(Qt.transparent)
+        p = QPainter(sheet)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        i = 0
+        for a in real:
+            for f in a['frames']:
+                if scale < 0.9999:
+                    f = f.scaled(max(1, int(round(f.width() * scale))), max(1, int(round(f.height() * scale))), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                x = (i % cols) * cw + (cw - f.width()) // 2
+                y = (i // cols) * ch + (ch - f.height())
+                p.drawImage(QPoint(int(x), int(y)), f)
+                i += 1
+        p.end()
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)) or '.', exist_ok=True)
+        tmp = out_path + '.tmp'
+        w = QImageWriter(tmp, b'png')
+        w.setText(ANIM_KEY, json.dumps(raw, ensure_ascii=True))
+        if not w.write(sheet.convertToFormat(QImage.Format_ARGB32)):
+            raise OSError(w.errorString())
+        os.replace(tmp, out_path)
+    meta = anim_meta_parse(raw)
+    meta['sw'], meta['sh'] = cols * cw, rows * ch
+    return meta, scale
+
+
+def _anim_checker(w, h, s=10):
+    pm = QPixmap(w, h)
+    pm.fill(QColor(236, 236, 236))
+    p = QPainter(pm)
+    for y in range(0, h, s):
+        for x in range((y // s) % 2 * s, w, 2 * s):
+            p.fillRect(x, y, s, s, QColor(208, 208, 208))
+    p.end()
+    return pm
+
+
+class AnimCreateDialog(QDialog):
+    """[PACK219] Crear o cambiar una animacion a partir de imagenes. Cada actitud (quieto, andar, saltar...) es una lista de fotogramas;
+    se cargan de una carpeta (una subcarpeta por actitud), de imagenes sueltas o de un GIF / WebP animado. Vista previa animada aqui y,
+    si es para un widget que ya existe, tambien en el propio widget (Cancelar lo deja como estaba)."""
+    PV = 240
+
+    def __init__(self, manager, widget_id=None, parent=None, live=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QListWidget
+        self.m, self.wid, self.live = manager, widget_id, live
+        self.atts = []                 # [{name, frames | src (espejo), fps, loop, next (otra actitud o None)}]
+        self.default = None
+        self._live_sig = None
+        self._live_done = False
+        self._pv_i = 0
+        self._busy = False
+        self.result_path = None
+        self.result_meta = None
+        self.setWindowTitle("Animaci\u00f3n del widget" if widget_id else "Nuevo widget animado")
+        lay = QVBoxLayout(self)
+        top = QHBoxLayout()
+        b1 = QPushButton("Elegir carpeta...")
+        b1.clicked.connect(lambda: self.pick_folder())
+        b2 = QPushButton("Elegir im\u00e1genes o un GIF...")
+        b2.clicked.connect(lambda: self.pick_files(False))
+        b3 = QPushButton("A\u00f1adir una actitud...")
+        b3.setToolTip("A\u00f1ade otra actitud con las im\u00e1genes que elijas (o un GIF / WebP animado), sin quitar las que ya hay")
+        b3.clicked.connect(lambda: self.pick_files(True))
+        for b in (b1, b2, b3):
+            top.addWidget(b)
+        top.addStretch(1)
+        lay.addLayout(top)
+        hl = QLabel("Una carpeta con una subcarpeta por actitud (quieto, andar, saltar...) y dentro sus fotogramas: im\u00e1genes PNG "
+                    "con fondo transparente, numeradas en orden. Si la carpeta no tiene subcarpetas, sus im\u00e1genes son una sola actitud. "
+                    "Tambi\u00e9n vale un GIF o un WebP animado.")
+        hl.setWordWrap(True)
+        lay.addWidget(hl)
+        mid = QHBoxLayout()
+        left = QVBoxLayout()
+        self.lst = QListWidget()
+        self.lst.currentRowChanged.connect(self._on_sel)
+        left.addWidget(self.lst, 1)
+        lb = QHBoxLayout()
+        self.b_mirror = QPushButton("A\u00f1adir espejo")
+        self.b_mirror.setToolTip("Otra actitud con los mismos fotogramas, mirando hacia el otro lado (por ejemplo, andar hacia la izquierda)")
+        self.b_mirror.clicked.connect(self.add_mirror)
+        self.b_del = QPushButton("Quitar")
+        self.b_del.clicked.connect(self.remove_sel)
+        lb.addWidget(self.b_mirror)
+        lb.addWidget(self.b_del)
+        left.addLayout(lb)
+        mid.addLayout(left, 1)
+        right = QVBoxLayout()
+        self.pv = QLabel()
+        self.pv.setFixedSize(self.PV, self.PV)
+        self.pv.setAlignment(Qt.AlignCenter)
+        self._checker = _anim_checker(self.PV, self.PV)
+        self.pv.setPixmap(self._checker)
+        right.addWidget(self.pv, 0, Qt.AlignHCenter)
+        form = QFormLayout()
+        self.ed_name = QLineEdit()
+        self.ed_name.textEdited.connect(self._on_name)
+        self.sp_fps = QDoubleSpinBox()
+        self.sp_fps.setRange(0.5, 60.0)
+        self.sp_fps.setDecimals(1)
+        self.sp_fps.setSingleStep(1.0)
+        self.sp_fps.setSuffix(" fotogramas/s")
+        self.sp_fps.valueChanged.connect(self._on_fps)
+        self.chk_loop = QCheckBox("Repetir sin parar")
+        self.chk_loop.toggled.connect(self._on_loop)
+        self.cb_next = QComboBox()
+        self.cb_next.activated.connect(self._on_next)
+        form.addRow("Nombre:", self.ed_name)
+        form.addRow("Velocidad:", self.sp_fps)
+        form.addRow("", self.chk_loop)
+        form.addRow("Al terminar:", self.cb_next)
+        right.addLayout(form)
+        mid.addLayout(right, 1)
+        lay.addLayout(mid, 1)
+        f2 = QFormLayout()
+        self.cb_default = QComboBox()
+        self.cb_default.setToolTip("La actitud con la que empieza el widget")
+        self.cb_default.activated.connect(self._on_default)
+        self.ed_file = QLineEdit()
+        self.ed_file.setToolTip("Se guarda como <nombre>.anim.png en la carpeta images de los datos: un PNG normal con todos los fotogramas")
+        f2.addRow("Actitud inicial:", self.cb_default)
+        f2.addRow("Nombre del archivo:", self.ed_file)
+        lay.addLayout(f2)
+        self.info = QLabel("")
+        self.info.setWordWrap(True)
+        lay.addWidget(self.info)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Ok).setText("Aceptar")
+        bb.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        bb.accepted.connect(self._accept)
+        bb.rejected.connect(self.reject)
+        self.btn_ok = bb.button(QDialogButtonBox.Ok)
+        lay.addWidget(bb)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._pv_tick)
+        self.resize(640, 560)
+        self._refresh()
+
+    # ---- carga
+    def _start_dir(self):
+        d = getattr(self.m, '_anim_last_dir', None)
+        return d if d and os.path.isdir(d) else os.path.expanduser('~')
+
+    def pick_folder(self):
+        d = QFileDialog.getExistingDirectory(self, "Carpeta de la animaci\u00f3n", self._start_dir())
+        if d:
+            self.m._anim_last_dir = os.path.dirname(os.path.normpath(d))
+            self.load_folder(d)
+
+    def pick_files(self, add=False):
+        fl, _f = QFileDialog.getOpenFileNames(self, "Fotogramas (en orden) o un GIF / WebP animado", self._start_dir(),
+                                              "Im\u00e1genes (*.png *.webp *.gif *.jpg *.jpeg *.bmp)")
+        if fl:
+            self.m._anim_last_dir = os.path.dirname(fl[0])
+            self.load_files(fl, add)
+
+    def _unique(self, name, skip=None):
+        base = str(name or 'actitud').strip() or 'actitud'
+        names = [a['name'] for a in self.atts if a is not skip]
+        n, k = base, 2
+        while n in names:
+            n, k = "%s %d" % (base, k), k + 1
+        return n
+
+    def _frames_of(self, files):
+        frames, fps = [], None
+        for f in files:
+            fr, fp = anim_read_frames(f)
+            frames += fr
+            fps = fps or fp
+        return frames, fps
+
+    def load_folder(self, folder):
+        specs, dflt = anim_scan_folder(folder)
+        atts, bad = [], []
+        for s in specs:
+            if s.get('mirror_of'):
+                continue
+            frames, fps = self._frames_of(s['files'])
+            if not frames:
+                bad.append(s['name'])
+                continue
+            atts.append({'name': s['name'], 'frames': frames, 'fps': float(s.get('fps') or fps or ANIM_DEFAULT_FPS),
+                         'loop': bool(s.get('loop', True)), '_next': s.get('next')})
+        by = {a['name']: a for a in atts}
+        for s in specs:
+            if s.get('mirror_of') in by:
+                src = by[s['mirror_of']]
+                atts.append({'name': s['name'], 'src': src, 'fps': float(s.get('fps') or src['fps']), 'loop': bool(s.get('loop', True)), '_next': s.get('next')})
+        by = {a['name']: a for a in atts}
+        for a in atts:
+            a['next'] = by.get(a.pop('_next', None))
+        if not atts:
+            QMessageBox.warning(self, "Animaci\u00f3n", "En esa carpeta no hay im\u00e1genes que se puedan leer.")
+            return False
+        self.atts = atts
+        self.default = by.get(dflt) or next((a for a in atts if a['name'].lower() in ANIM_IDLE_NAMES), atts[0])
+        self.ed_file.setText(os.path.basename(os.path.normpath(folder)))
+        if bad:
+            self.info.setText("Sin im\u00e1genes legibles: " + ", ".join(bad))
+        self._changed(True, select=0)
+        return True
+
+    def load_files(self, files, add=False):
+        files = sorted(files, key=lambda p: _anim_nat_key(os.path.basename(p)))
+        frames, fps = self._frames_of(files)
+        if not frames:
+            QMessageBox.warning(self, "Animaci\u00f3n", "No se pudo leer ninguna imagen.")
+            return False
+        stem = re.sub(r'[\s_\-.]*\d+$', '', os.path.splitext(os.path.basename(files[0]))[0]).strip() or 'base'
+        if not add:
+            self.atts = []
+            self.ed_file.setText(stem)
+        a = {'name': self._unique(stem), 'frames': frames, 'fps': float(fps or ANIM_DEFAULT_FPS), 'loop': True, 'next': None}
+        self.atts.append(a)
+        if self.default not in self.atts:
+            self.default = a
+        self._changed(True, select=len(self.atts) - 1)
+        return True
+
+    # ---- edicion
+    def sel(self):
+        r = self.lst.currentRow()
+        return self.atts[r] if 0 <= r < len(self.atts) else None
+
+    def add_mirror(self):
+        a = self.sel()
+        if a is None:
+            return
+        src = a.get('src') or a
+        m = {'name': self._unique(src['name'] + " (espejo)"), 'src': src, 'fps': a['fps'], 'loop': a['loop'], 'next': None}
+        self.atts.insert(self.atts.index(a) + 1, m)
+        self._changed(False, select=self.atts.index(m))
+
+    def remove_sel(self):
+        a = self.sel()
+        if a is None:
+            return
+        gone = [a] + [x for x in self.atts if x.get('src') is a]
+        self.atts = [x for x in self.atts if x not in gone]
+        for x in self.atts:
+            if x.get('next') in gone:
+                x['next'] = None
+        if self.default in gone:
+            self.default = self.atts[0] if self.atts else None
+        self._changed(any(x.get('frames') for x in gone), select=0)
+
+    def _on_sel(self, row):
+        a = self.sel()
+        prev, self._busy = self._busy, True
+        on = a is not None
+        try:
+            for w in (self.ed_name, self.sp_fps, self.chk_loop, self.b_mirror, self.b_del):
+                w.setEnabled(on)
+            self.ed_name.setText(a['name'] if on else "")
+            self.sp_fps.setValue(float(a['fps']) if on else ANIM_DEFAULT_FPS)
+            self.chk_loop.setChecked(bool(a['loop']) if on else True)
+            self.cb_next.clear()
+            self.cb_next.addItem("se queda en el \u00faltimo fotograma", None)
+            for x in self.atts:
+                if x is not a:
+                    self.cb_next.addItem("pasa a \u00ab%s\u00bb" % x['name'], x['name'])
+            if on and a.get('next') in self.atts:
+                self.cb_next.setCurrentIndex(max(0, self.cb_next.findData(a['next']['name'])))
+            self.cb_next.setEnabled(on and not a['loop'])
+        finally:
+            self._busy = prev
+        self._pv_i = 0
+        self._pv_restart()
+        if on and self.live is not None and not prev and self.problems() is None:
+            self.live(self)
+            self._live_done = True
+
+    def _on_name(self, t):
+        a = self.sel()
+        if a is None or self._busy:
+            return
+        a['name'] = t.strip()
+        self._changed(False)
+
+    def _on_fps(self, v):
+        a = self.sel()
+        if a is None or self._busy:
+            return
+        a['fps'] = float(v)
+        self._changed(False)
+
+    def _on_loop(self, c):
+        a = self.sel()
+        if a is None or self._busy:
+            return
+        a['loop'] = bool(c)
+        self.cb_next.setEnabled(not c)
+        self._changed(False)
+
+    def _on_next(self, i):
+        a = self.sel()
+        if a is None or self._busy:
+            return
+        nm = self.cb_next.itemData(i)
+        a['next'] = next((x for x in self.atts if x['name'] == nm), None)
+        self._changed(False)
+
+    def _on_default(self, i):
+        nm = self.cb_default.itemData(i)
+        self.default = next((x for x in self.atts if x['name'] == nm), self.default)
+        self._changed(False)
+
+    # ---- estado
+    def problems(self):
+        if not self.atts:
+            return "Elige una carpeta o unas im\u00e1genes."
+        names = [a['name'] for a in self.atts]
+        if any(not n for n in names):
+            return "Cada actitud necesita un nombre."
+        if len(set(names)) != len(names):
+            return "Hay dos actitudes con el mismo nombre."
+        return None
+
+    def frames_sig(self):
+        return tuple((id(a), len(a['frames'])) for a in self.atts if a.get('frames'))
+
+    def build_list(self):
+        out = []
+        for a in self.atts:
+            e = {'name': a['name'], 'fps': a['fps'], 'loop': a['loop']}
+            if a.get('next') in self.atts and not a['loop']:
+                e['next'] = a['next']['name']
+            if a.get('frames'):
+                e['frames'] = a['frames']
+            else:
+                e['mirror_of'] = a['src']['name']
+            out.append(e)
+        return out
+
+    def default_name(self):
+        return self.default['name'] if self.default in self.atts else None
+
+    def current_name(self):
+        a = self.sel()
+        return a['name'] if a is not None else None
+
+    @staticmethod
+    def _item_text(a):
+        if a.get('frames'):
+            return "%s  \u00b7  %d fotogramas" % (a['name'] or "(sin nombre)", len(a['frames']))
+        return "%s  \u00b7  espejo de \u00ab%s\u00bb" % (a['name'] or "(sin nombre)", a['src']['name'])
+
+    def _refresh(self, select=None):
+        prev, self._busy = self._busy, True
+        try:
+            if self.lst.count() != len(self.atts):
+                self.lst.clear()
+                for _a in self.atts:
+                    self.lst.addItem("")
+            for i, a in enumerate(self.atts):
+                self.lst.item(i).setText(self._item_text(a))
+            self.cb_default.clear()
+            for a in self.atts:
+                self.cb_default.addItem(a['name'], a['name'])
+            if self.default in self.atts:
+                self.cb_default.setCurrentIndex(self.atts.index(self.default))
+        finally:
+            self._busy = prev
+        if self.atts:
+            cur = self.lst.currentRow()
+            want = cur if select is None else select
+            want = max(0, min(want if (want is not None and want >= 0) else 0, len(self.atts) - 1))
+            if want != cur:
+                self.lst.setCurrentRow(want)
+            elif select is not None:
+                self._on_sel(want)
+        else:
+            self._on_sel(-1)
+        pr = self.problems()
+        self.btn_ok.setEnabled(pr is None)
+        if pr:
+            self.info.setText(pr)
+            return
+        try:
+            meta, sc = anim_build_sheet(self.build_list(), None, self.default_name())
+            t = "%d actitudes \u00b7 %d fotogramas \u00b7 cada fotograma %d \u00d7 %d px \u00b7 hoja %d \u00d7 %d px" % (
+                len(meta['att']), meta['n'], meta['fw'], meta['fh'], meta['sw'], meta['sh'])
+            if sc < 0.9999:
+                t += " (reducidos al %d %% para que la hoja no pase de %d millones de p\u00edxeles)" % (int(sc * 100), ANIM_MAX_PX // 1000000)
+            self.info.setText(t)
+        except Exception as e:
+            self.info.setText("No se puede montar: %s" % e)
+
+    def _changed(self, frames, select=None):
+        self._live_done = False
+        self._refresh(select)
+        self._pv_restart()
+        if self.live is not None and self.problems() is None and not self._live_done:
+            self.live(self)
+
+    # ---- vista previa
+    def _pv_frames(self):
+        a = self.sel()
+        if a is None:
+            return [], False
+        return (a.get('frames') or a['src']['frames']), a.get('src') is not None
+
+    def _pv_restart(self):
+        a = self.sel()
+        self.timer.stop()
+        if a is None:
+            self.pv.setPixmap(self._checker)
+            return
+        self.timer.setInterval(max(16, int(round(1000.0 / max(0.5, float(a['fps']))))))
+        self._pv_show()
+        self.timer.start()
+
+    def _pv_show(self):
+        fr, flip = self._pv_frames()
+        if not fr:
+            self.pv.setPixmap(self._checker)
+            return
+        im = fr[self._pv_i % len(fr)]
+        if flip:
+            im = im.transformed(QTransform().scale(-1, 1))
+        pm = QPixmap(self._checker)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        k = min((self.PV - 12) / float(max(1, im.width())), (self.PV - 12) / float(max(1, im.height())), 4.0)
+        w, h = im.width() * k, im.height() * k
+        p.drawImage(QRectF((self.PV - w) / 2.0, (self.PV - h) / 2.0, w, h), im)
+        p.end()
+        self.pv.setPixmap(pm)
+
+    def _pv_tick(self):
+        a = self.sel()
+        fr, _f = self._pv_frames()
+        if a is None or not fr:
+            return
+        i = self._pv_i + 1
+        if i >= len(fr):
+            i = 0 if a['loop'] else len(fr) - 1
+        self._pv_i = i
+        self._pv_show()
+
+    # ---- aceptar
+    def _accept(self):
+        pr = self.problems()
+        if pr:
+            QMessageBox.warning(self, "Animaci\u00f3n", pr)
+            return
+        name = re.sub(r'[<>:"/\\|?*]+', '_', self.ed_file.text().strip()).strip('. ') or 'animacion'
+        if name.lower().endswith(ANIM_EXT):
+            name = name[:-len(ANIM_EXT)]
+        os.makedirs(IMAGES_DIR, exist_ok=True)
+        dest, k = os.path.join(IMAGES_DIR, name + ANIM_EXT), 2
+        while os.path.exists(dest):
+            dest, k = os.path.join(IMAGES_DIR, "%s_%d%s" % (name, k, ANIM_EXT)), k + 1
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.result_meta, _sc = anim_build_sheet(self.build_list(), dest, self.default_name())
+        except Exception as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Animaci\u00f3n", "No se pudo guardar la animaci\u00f3n:\n%s" % e)
+            return
+        QApplication.restoreOverrideCursor()
+        self.result_path = dest
+        self.timer.stop()
+        self.accept()
+
+    def reject(self):
+        self.timer.stop()
+        super().reject()
+
+
 class StickerWindow(QMainWindow):
 
     MULTI_CLICK_MSEC = 400   # ventana (ms) para encadenar doble / triple clic
@@ -2912,6 +3624,11 @@ class StickerWindow(QMainWindow):
         self._mask_timer.timeout.connect(self._update_window_mask_now)
         self._mask_cache = {}
         self._scale_cache = {}
+        self._l2_anim = None                          # [PACK219] animacion de la capa 2: descripcion, hoja y estado
+        self._l2_sheet = None
+        self._anim_crops, self._anim_disp, self._anim_masks = {}, {}, {}
+        self._l2_anim_att, self._l2_anim_idx = None, 0
+        self._l2_anim_paused, self._l2_anim_speed, self._l2_anim_flip = False, 1.0, False
         
         self._hue_scroll_layer_num = 0
         self._hue_scroll_serial = 0
@@ -3825,7 +4542,8 @@ class StickerWindow(QMainWindow):
         l2_geom_dict = l2_data.get('geometry', {'x': 0, 'y': 0, 'w': 400, 'h': 225})
         l2_geom = QRect(l2_geom_dict['x'], l2_geom_dict['y'], l2_geom_dict['w'], l2_geom_dict['h'])
         l2_scaled = l2_data.get('scaled_contents', True)
-        
+        self._anim_init(anim_meta_for(str(l2_data.get('content') or '')) if l2_content_type == 'png' else None, l2_data.get('anim'))      # [PACK219]
+
         l2_rotation = l2_data.get('rotation', 0)
         self.layer2_anim_original_rot = l2_rotation
         self.layer2_label.setProperty("rotation", l2_rotation)
@@ -4038,6 +4756,7 @@ class StickerWindow(QMainWindow):
         self._l2_clip_key = None                           # [PACK134] la capa 1 ya esta puesta y visible: se recorta la capa 2 por su silueta
         self._l2_clip_refresh()
         self._recalculate_and_normalize()
+        self._anim_sync()                                  # [PACK219]
 
     def update_window_mask(self):
         # THROTTLE (no debounce): la primera peticion arranca el timer y las siguientes
@@ -4054,6 +4773,14 @@ class StickerWindow(QMainWindow):
         cached = self._mask_cache.get(slot)
         if cached is not None and cached[0] == key:
             return cached[1]
+        if slot == 'l2' and self._l2_anim is not None:          # [PACK219] animacion: la zona de cada fotograma se calcula una sola vez
+            m = self._anim_masks.get(key)
+            if m is None:
+                if len(self._anim_masks) > 600:
+                    self._anim_masks.clear()
+                m = self._anim_masks[key] = _hit_region(pixmap)
+            self._mask_cache[slot] = (key, m)
+            return m
         m = _hit_region(pixmap)
         self._mask_cache[slot] = (key, m)
         return m
@@ -4303,8 +5030,16 @@ class StickerWindow(QMainWindow):
         except RuntimeError:
             pass
 
+    def hideEvent(self, event):                            # [PACK219] una animacion que no se ve no gasta
+        super().hideEvent(event)
+        t = getattr(self, '_l2_anim_timer', None)
+        if t is not None:
+            t.stop()
+
     def showEvent(self, event):
         super().showEvent(event)
+        if self._l2_anim is not None:                      # [PACK219]
+            QTimer.singleShot(0, self._anim_sync)
         wh = self.windowHandle()
         if wh is not None and getattr(self, '_screen_hook_obj', None) is not wh:
             self._screen_hook_obj = wh
@@ -6114,6 +6849,8 @@ class StickerWindow(QMainWindow):
     def closeEvent(self, event):
         # Una nota cerrada/eliminada no debe seguir disparando notificaciones.
         self.widget_timer.stop()
+        if getattr(self, '_l2_anim_timer', None) is not None:          # [PACK219]
+            self._l2_anim_timer.stop()
         if self.manager.app_is_quitting:
             event.accept()
             return
@@ -6404,6 +7141,8 @@ class StickerWindow(QMainWindow):
         """[PACK172] Imagen sobre la que se mide el papel (borde superior, inclinacion, zona visible): la ORIGINAL de la capa 2, sin efectos. La medida
         usa el brillo de los pixeles; con el tono, la saturacion o el brillo cambiados esa medida variaba y la corona (y el anclaje de los cables)
         se desplazaba al girar la rueda. Sin imagen original (capa que no es imagen), la imagen que se muestra."""
+        if self._anim_ok():                                 # [PACK219] animacion: el primer fotograma de la actitud, no la hoja entera
+            return self._anim_paper_src()
         try:
             oi = getattr(self, 'layer2_original_image', None)
             if oi is not None and not oi.isNull():
@@ -6982,6 +7721,261 @@ class StickerWindow(QMainWindow):
             self.load_template_data(self.current_template_data)
 
     @Slot(float)
+    # ---------------------------------------------------------------- [PACK219] animacion de la capa 2
+    @property
+    def layer2_base_pixmap(self):
+        pm = getattr(self, '_l2_base_pm', None)
+        return pm if pm is not None else QPixmap()
+
+    @layer2_base_pixmap.setter
+    def layer2_base_pixmap(self, pm):
+        """Si llega la hoja de una animacion (recien cargada o con sus efectos), se guarda aparte y la 'imagen' de la capa pasa a ser el primer
+        fotograma de la actitud: asi todo lo que mide el papel (cables, corona, colores) trabaja con un fotograma y no con la hoja."""
+        a = getattr(self, '_l2_anim', None)
+        if a is not None and pm is not None and not pm.isNull() and pm.width() == a.get('sw') and pm.height() == a.get('sh'):
+            self._l2_sheet = pm
+            self._anim_crops, self._anim_disp = {}, {}
+            rep_ = self._anim_crop(self._l2_anim_att, 0)
+            if rep_ is not None:
+                pm = rep_
+        self._l2_base_pm = pm
+
+    def _anim_init(self, meta, st):
+        """Al cargar el contenido: descripcion de la animacion (None si la capa 2 no lo es) y el estado guardado (actitud, pausa, velocidad, espejo)."""
+        st = st if isinstance(st, dict) else {}
+        old = self._l2_anim
+        same = (meta is not None and old is not None and meta.get('_path') == old.get('_path')
+                and all(meta.get(k) == old.get(k) for k in ('fw', 'fh', 'cols', 'n', 'sw', 'sh')))
+        self._l2_anim = meta
+        if meta is None:
+            self._l2_sheet = None
+            self._anim_crops, self._anim_disp, self._anim_masks = {}, {}, {}
+            t = getattr(self, '_l2_anim_timer', None)
+            if t is not None:
+                t.stop()
+            return
+        if not same:
+            self._l2_sheet = None
+            self._anim_crops, self._anim_disp, self._anim_masks = {}, {}, {}
+        names = [x['name'] for x in meta['att']]
+        att = st.get('att') if st.get('att') in names else meta['default']
+        if not (same and att == self._l2_anim_att):
+            self._l2_anim_idx = 0
+        self._l2_anim_att = att
+        self._l2_anim_paused = bool(st.get('paused', False))
+        try:
+            sp = float(st.get('speed', 1.0) or 1.0)
+        except (TypeError, ValueError):
+            sp = 1.0
+        self._l2_anim_speed = max(0.05, min(10.0, sp))
+        self._l2_anim_flip = bool(st.get('flip', False))
+
+    def _anim_ok(self):
+        a, s = self._l2_anim, self._l2_sheet
+        return a is not None and s is not None and not s.isNull() and s.width() == a.get('sw') and s.height() == a.get('sh')
+
+    def _anim_flip_of(self, att):
+        return bool(att.get('flip')) != bool(self._l2_anim_flip)
+
+    def _anim_crop(self, name, idx):
+        """Fotograma idx de la actitud (con su espejo), recortado de la hoja con sus efectos; cacheado."""
+        if not self._anim_ok():
+            return None
+        a = self._l2_anim
+        att = anim_att(a, name)
+        flip = self._anim_flip_of(att)
+        key = (self._l2_sheet.cacheKey(), att['name'], att['start'], flip)
+        lst = self._anim_crops.get(key)
+        if lst is None or len(lst) != att['count']:
+            lst = self._anim_crops[key] = [None] * att['count']
+        i = max(0, min(int(idx or 0), att['count'] - 1))
+        pm = lst[i]
+        if pm is None:
+            pm = self._l2_sheet.copy(anim_frame_rect(a, att['start'] + i))
+            if flip:
+                pm = pm.transformed(QTransform().scale(-1, 1))
+            lst[i] = pm
+        return pm
+
+    def _anim_paper_src(self):
+        """Primer fotograma de la actitud en la imagen ORIGINAL (sin efectos), como _paper_src con una imagen normal."""
+        a = self._l2_anim
+        oi = getattr(self, 'layer2_original_image', None)
+        att = anim_att(a, self._l2_anim_att)
+        flip = self._anim_flip_of(att)
+        if oi is None or oi.isNull() or oi.width() != a.get('sw') or oi.height() != a.get('sh'):
+            return self.layer2_base_pixmap
+        k = (oi.cacheKey(), att['start'], flip)
+        c = getattr(self, '_anim_paper_cache', None)
+        if c is None or c[0] != k:
+            im = oi.copy(anim_frame_rect(a, att['start']))
+            if flip:
+                im = im.transformed(QTransform().scale(-1, 1))
+            c = self._anim_paper_cache = (k, QPixmap.fromImage(im))
+        return c[1]
+
+    def _anim_display(self, rot):
+        """Fotograma actual tal como se ve: escalado a la capa, recortado y girado. Cacheado: al animar solo se cambia la imagen de la etiqueta.
+        None si no hay animacion o si el recorte es por la silueta de la capa 1 (eso se calcula cada vez, por el camino de siempre)."""
+        if not self._anim_ok():
+            return None
+        ck = self._l2_clip()
+        if ck[0] == 3:
+            return None
+        l2 = self.current_template_data.get('layer2', {})
+        g = l2.get('geometry', {}) or {}
+        try:
+            w, h = int(g.get('w', 400)), int(g.get('h', 225))
+        except (TypeError, ValueError):
+            return None
+        if w < 1 or h < 1:
+            return None
+        keep = not l2.get('scaled_contents', True)
+        att = anim_att(self._l2_anim, self._l2_anim_att)
+        try:
+            r = round(float(rot or 0) % 360, 3)
+        except (TypeError, ValueError):
+            r = 0.0
+        idx = max(0, min(int(self._l2_anim_idx or 0), att['count'] - 1))
+        key = (self._l2_sheet.cacheKey(), att['name'], att['start'], self._anim_flip_of(att), idx, w, h, keep, ck, r)
+        d = self._anim_disp
+        pm = d.get(key)
+        if pm is None:
+            src = self._anim_crop(att['name'], idx)
+            if src is None:
+                return None
+            pm = src.scaled(QSize(w, h), Qt.KeepAspectRatio if keep else Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            if ck[0] in (1, 2) and not pm.isNull():
+                pm = _apply_clip_mask(pm, _clip_shape_image(ck[0], pm.width(), pm.height(), ck[1]))
+            if r:
+                pm = pm.transformed(QTransform().rotate(r), Qt.SmoothTransformation)
+            if len(d) >= max(16, min(600, 48000000 // max(1, pm.width() * pm.height() * 4))):
+                d.clear()
+            d[key] = pm
+        return pm
+
+    def _anim_timer_obj(self):
+        t = getattr(self, '_l2_anim_timer', None)
+        if t is None:
+            t = self._l2_anim_timer = QTimer(self)
+            t.timeout.connect(self._anim_tick)
+        return t
+
+    def _anim_sync(self):
+        """Arranca o para el reloj de la animacion segun su estado (pausa, visible, actitud que ya acabo...)."""
+        a = self._l2_anim
+        if a is None and getattr(self, '_l2_anim_timer', None) is None:
+            return
+        t = self._anim_timer_obj()
+        try:
+            paused_all = bool(self.manager.anims_paused_all())
+        except Exception:
+            paused_all = False
+        if (a is None or self._l2_anim_paused or paused_all or getattr(self, '_is_closing', False) or not self.isVisible()
+                or self.layer2_label.isHidden() or not self._anim_ok()):
+            t.stop()
+            return
+        att = anim_att(a, self._l2_anim_att)
+        if att['count'] <= 1 or (not att.get('loop', True) and self._l2_anim_idx >= att['count'] - 1 and not att.get('next')):
+            t.stop()
+            return
+        fps = float(att.get('fps') or a.get('fps') or ANIM_DEFAULT_FPS) * float(self._l2_anim_speed or 1.0)
+        iv = max(16, int(round(1000.0 / max(0.05, fps))))
+        if t.interval() != iv:
+            t.setInterval(iv)
+        if not t.isActive():
+            t.start()
+
+    def _anim_tick(self):
+        a = self._l2_anim
+        if a is None or getattr(self, '_is_closing', False) or not self.isVisible():
+            self._anim_timer_obj().stop()
+            return
+        att = anim_att(a, self._l2_anim_att)
+        i = self._l2_anim_idx + 1
+        if i >= att['count']:
+            if att.get('loop', True):
+                i = 0
+            else:
+                nxt = att.get('next')
+                if nxt and nxt != att['name'] and nxt in [x['name'] for x in a['att']]:
+                    self._l2_anim_att, self._l2_anim_idx = nxt, 0          # al terminar, pasa a otra actitud (no se guarda: es de ese momento)
+                    self._anim_refresh()
+                    return
+                self._l2_anim_idx = att['count'] - 1
+                self._anim_timer_obj().stop()
+                return
+        self._l2_anim_idx = i
+        self._anim_show()
+
+    def _anim_show(self):
+        """Pone el fotograma actual en la etiqueta de la capa 2. Si cambia de tamano (otra actitud, giro...), por el camino completo."""
+        try:
+            rot = float(self.layer2_label.property("rotation") or 0)
+        except (TypeError, ValueError):
+            rot = 0.0
+        pm = self._anim_display(rot)
+        if pm is None or pm.size() != self.layer2_label.size():
+            self._on_layer2_rotation_changed(rot)
+            return
+        self.layer2_label.setPixmap(pm)
+        self.update_window_mask()
+
+    def _anim_refresh(self):
+        """Tras cambiar de actitud o de espejo: el fotograma que representa al widget, el que se ve y el reloj."""
+        if self._anim_ok():
+            rep_ = self._anim_crop(self._l2_anim_att, 0)
+            if rep_ is not None and rep_.cacheKey() != self.layer2_base_pixmap.cacheKey():
+                self._l2_base_pm = rep_
+                self._cached_paper_bounds = None
+        self._anim_show()
+        self._anim_sync()
+
+    def anim_attitudes(self):
+        """Nombres de las actitudes de la animacion de la capa 2 ([] si no hay animacion)."""
+        return [x['name'] for x in self._l2_anim['att']] if self._l2_anim is not None else []
+
+    def anim_state(self):
+        if self._l2_anim is None:
+            return None
+        return {'att': self._l2_anim_att, 'idx': self._l2_anim_idx, 'paused': self._l2_anim_paused,
+                'speed': self._l2_anim_speed, 'flip': self._l2_anim_flip}
+
+    def anim_apply(self, st):
+        """Cambia el estado de la animacion EN EL MOMENTO (sin guardar): actitud ('att'), pausa, velocidad, espejo. Para guardarlo, WidgetManager.anim_set."""
+        a = self._l2_anim
+        if a is None or not isinstance(st, dict):
+            return False
+        if 'att' in st and st['att'] in [x['name'] for x in a['att']] and st['att'] != self._l2_anim_att:
+            self._l2_anim_att, self._l2_anim_idx = st['att'], 0
+        elif st.get('restart'):
+            self._l2_anim_idx = 0
+        if 'paused' in st:
+            self._l2_anim_paused = bool(st['paused'])
+        if 'speed' in st:
+            try:
+                self._l2_anim_speed = max(0.05, min(10.0, float(st['speed'] or 1.0)))
+            except (TypeError, ValueError):
+                pass
+        if 'flip' in st and bool(st['flip']) != self._l2_anim_flip:
+            self._l2_anim_flip = bool(st['flip'])
+        self._anim_refresh()
+        return True
+
+    def anim_override_meta(self, meta):
+        """Vista en vivo del dialogo de animacion: la misma hoja con otra descripcion (nombres, velocidades, espejos...), sin reescribir el archivo."""
+        a = self._l2_anim
+        if a is None or not isinstance(meta, dict) or any(meta.get(k) != a.get(k) for k in ('fw', 'fh', 'cols', 'n')):
+            return False
+        m = copy.deepcopy(meta)
+        m['sw'], m['sh'], m['_path'] = a.get('sw'), a.get('sh'), a.get('_path')
+        self._l2_anim = m
+        if self._l2_anim_att not in [x['name'] for x in m['att']]:
+            self._l2_anim_att, self._l2_anim_idx = m['default'], 0
+        self._anim_crops, self._anim_disp = {}, {}
+        self._anim_refresh()
+        return True
+
     def _on_layer2_rotation_changed(self, rotation_angle):
         if self.layer2_base_pixmap.isNull():
             return
@@ -6997,17 +7991,19 @@ class StickerWindow(QMainWindow):
             l2_scaled_type = l2_data.get('scaled_contents', True)
             aspect_mode = Qt.IgnoreAspectRatio if l2_scaled_type else Qt.KeepAspectRatio
             
-            scaled_base_pixmap = self._scaled_cached('l2', self.layer2_base_pixmap, original_geom_size, aspect_mode)
+            _ad = self._anim_display(rotation_angle)      # [PACK219] animacion: el fotograma actual ya escalado, recortado y girado (cacheado)
+            _src = self._anim_crop(self._l2_anim_att, self._l2_anim_idx) if (_ad is None and self._anim_ok()) else None
+            scaled_base_pixmap = _ad if _ad is not None else self._scaled_cached('l2', _src if _src is not None else self.layer2_base_pixmap, original_geom_size, aspect_mode)
             _ck = self._l2_clip()                         # [PACK134] recorte de forma: gira con la imagen
-            if _ck[0] in (1, 2) and not scaled_base_pixmap.isNull():
+            if _ad is None and _ck[0] in (1, 2) and not scaled_base_pixmap.isNull():
                 scaled_base_pixmap = _apply_clip_mask(scaled_base_pixmap, _clip_shape_image(_ck[0], scaled_base_pixmap.width(), scaled_base_pixmap.height(), _ck[1]))
 
-            if rotation_angle % 360 == 0:
+            if _ad is not None or rotation_angle % 360 == 0:
                 rotated_pixmap = scaled_base_pixmap
             else:
                 transform = QTransform().rotate(rotation_angle)
                 rotated_pixmap = scaled_base_pixmap.transformed(transform, Qt.SmoothTransformation)
-            
+
             if _ck[0] == 3:                               # [PACK134] recorte por la silueta de la capa 1: queda fijo en el widget
                 rotated_pixmap = self._clip_l2_silhouette(rotated_pixmap, QPoint(int(round(center_x_widget - rotated_pixmap.width() / 2.0)),
                                                                                  int(round(center_y_widget - rotated_pixmap.height() / 2.0))))
@@ -12772,6 +13768,10 @@ def _tpl_layer_pixmap(ld, num, size):
         pm = StickerWindow._load_image(None, str(ld.get("content", "")), 0, f"modelo L{num}", num)
         if pm is None or pm.isNull():
             return None
+        _am = anim_meta_for(_c151, num)                       # [PACK219] animacion: su primer fotograma, no la hoja entera
+        if _am is not None and pm.width() == _am['sw'] and pm.height() == _am['sh']:
+            _as = ld.get('anim') if isinstance(ld.get('anim'), dict) else {}
+            pm = anim_first_frame(pm, _am, _as.get('att'), bool(_as.get('flip')))
         eff = ld.get("image_effects")
         if not eff and ld.get("hue_target") is not None:
             eff = {"hue": ld.get("hue_target"), "saturation": 0, "brightness": 0, "contrast": 0, "colorize": False}
@@ -15460,7 +16460,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 218                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 219                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -15852,6 +16852,9 @@ def _pack_preview_png(td, box=(260, 190)):
         else:
             f = _find_stored_file(str(l2.get('content') or ''), 2)
             img = QImage(f) if f else None
+            _am = anim_meta_of_file(f) if f else None                    # [PACK219] animacion: su primer fotograma
+            if _am is not None and img is not None and not img.isNull() and img.width() == _am['sw'] and img.height() == _am['sh']:
+                img = anim_first_frame(img, _am, (l2.get('anim') or {}).get('att') if isinstance(l2.get('anim'), dict) else None)
         if img is None or img.isNull():
             return None
         fx = l2.get('image_effects')
@@ -26731,6 +27734,10 @@ class WidgetManager(QObject):
         html_action.setToolTip("Crea un widget cuya capa 2 es una p\u00e1gina HTML tuya (un reloj, un panel...). Se copia a la carpeta html de los datos.")
         html_action.triggered.connect(lambda _c=False: self.new_html_widget())
         menu.addAction(html_action)
+        anim_action = QAction("Nuevo widget animado...", self)          # [PACK219]
+        anim_action.setToolTip("Un widget con una animaci\u00f3n: fotogramas PNG transparentes (una subcarpeta por actitud) o un GIF / WebP animado")
+        anim_action.triggered.connect(lambda _c=False: self.anim_dialog(None))
+        menu.addAction(anim_action)
         browser_action = QAction("Navegador de widgets...", self)
         browser_action.triggered.connect(lambda: self.show_browser())
         menu.addAction(browser_action)
@@ -27458,6 +28465,190 @@ class WidgetManager(QObject):
             self.widgets[widget_id].load_template_data(data)
         self.save_global_state()
         self.build_tray_menu()
+
+    # ---------------------------------------------------------------- [PACK219] widgets animados
+    def anims_paused_all(self):
+        gs = getattr(self, 'global_state', None)
+        return bool(gs.get('anims_paused')) if isinstance(gs, dict) else False
+
+    def set_anims_paused_all(self, on):
+        self.global_state['anims_paused'] = bool(on)
+        for w in list(self.widgets.values()):
+            try:
+                w._anim_sync()
+            except Exception:
+                pass
+        self.save_global_state()
+        self._osd("Animaciones en pausa" if on else "Animaciones en marcha")
+
+    def anim_set(self, widget_id, persist=True, **kw):
+        """Cambia la animacion de un widget: att (actitud), paused, speed, flip. persist=False: solo en el momento (no se guarda)."""
+        st, win = self.global_state.get(widget_id), self.widgets.get(widget_id)
+        if not isinstance(st, dict) or not isinstance(st.get('template_data'), dict):
+            return False
+        kw = {k: v for k, v in kw.items() if k in ('att', 'paused', 'speed', 'flip', 'restart') and v is not None}
+        if persist:
+            tds = [st['template_data']]
+            if win is not None and win.current_template_data is not st['template_data']:
+                tds.append(win.current_template_data)
+            for td in tds:
+                l2 = td.setdefault('layer2', {})
+                a = dict(l2.get('anim') or {}) if isinstance(l2.get('anim'), dict) else {}
+                a.update({k: v for k, v in kw.items() if k != 'restart'})
+                if a.get('speed') == 1.0:
+                    a.pop('speed', None)
+                for k in ('paused', 'flip'):
+                    if a.get(k) is False:
+                        a.pop(k, None)
+                l2['anim'] = a
+            self.save_global_state()
+        return win.anim_apply(kw) if win is not None else False
+
+    def _anim_menu(self, parent_menu, widget_id, meta, ld):
+        """Submenu Animacion del widget: actitud, pausa, velocidad, espejo y pausa general."""
+        st = ld.get('anim') if isinstance(ld.get('anim'), dict) else {}
+        am = QMenu("Animaci\u00f3n", parent_menu)
+        am.setToolTipsVisible(True)
+        names = [a['name'] for a in meta['att']]
+        cur = st.get('att') if st.get('att') in names else meta['default']
+        att_m = QMenu("Actitud", am)
+        grp = QActionGroup(att_m)
+        for a in meta['att']:
+            act = QAction("%s   (%d fotogramas%s%s)" % (a['name'], a['count'], ", espejo" if a.get('flip') else "",
+                                                       "" if a.get('loop', True) else ", una vez"), att_m)
+            act.setCheckable(True)
+            act.setChecked(a['name'] == cur)
+            grp.addAction(act)
+            act.triggered.connect(lambda _c=False, n=a['name']: self.anim_set(widget_id, att=n, restart=True))
+            att_m.addAction(act)
+        am.addMenu(att_m)
+        a_p = QAction("Pausar", am)
+        a_p.setCheckable(True)
+        a_p.setChecked(bool(st.get('paused')))
+        a_p.triggered.connect(lambda c=False: self.anim_set(widget_id, paused=bool(c)))
+        am.addAction(a_p)
+        a_f = QAction("Espejo (mirar hacia el otro lado)", am)
+        a_f.setCheckable(True)
+        a_f.setChecked(bool(st.get('flip')))
+        a_f.triggered.connect(lambda c=False: self.anim_set(widget_id, flip=bool(c)))
+        am.addAction(a_f)
+        sp_m = QMenu("Velocidad", am)
+        g2 = QActionGroup(sp_m)
+        try:
+            cur_sp = float(st.get('speed', 1.0) or 1.0)
+        except (TypeError, ValueError):
+            cur_sp = 1.0
+        for v in (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0):
+            act = QAction(("\u00d7%s" % ("%g" % v).replace('.', ',')) + ("  (la suya)" if v == 1.0 else ""), sp_m)
+            act.setCheckable(True)
+            act.setChecked(abs(cur_sp - v) < 1e-6)
+            g2.addAction(act)
+            act.triggered.connect(lambda _c=False, v_=v: self.anim_set(widget_id, speed=v_))
+            sp_m.addAction(act)
+        am.addMenu(sp_m)
+        am.addSeparator()
+        a_all = QAction("Pausar todas las animaciones", am)
+        a_all.setCheckable(True)
+        a_all.setChecked(self.anims_paused_all())
+        a_all.triggered.connect(lambda c=False: self.set_anims_paused_all(bool(c)))
+        am.addAction(a_all)
+        parent_menu.addMenu(am)
+        return am
+
+    def _anim_fill_td(self, td, rel, meta, new=False):
+        """Pone la animacion en la capa 2 de unos datos de widget. En un widget que ya existe se conserva el recuadro de la capa (la animacion
+        se ve entera dentro, sin deformarse); en uno nuevo, el recuadro es el del fotograma (como mucho 320 px de lado)."""
+        l2 = td.setdefault('layer2', {})
+        l2.update({'type': 'png', 'content': rel, 'scaled_contents': False, 'background': l2.get('background', 'transparent'),
+                   'anim': {'att': meta.get('default')}})
+        for k in ('image_effects', 'hue_target', 'base_hue', 'base_hue_src', 'source'):
+            l2.pop(k, None)
+        td.pop('base_note', None)                          # la capa 2 ya no es una forma de papel que el programa redibuja
+        if new or not isinstance(l2.get('geometry'), dict):
+            k = min(1.0, 320.0 / max(meta['fw'], meta['fh']))
+            w, h = max(8, int(round(meta['fw'] * k))), max(8, int(round(meta['fh'] * k)))
+            l2['geometry'] = {'x': 0, 'y': 0, 'w': w, 'h': h}
+        return td
+
+    def _anim_live(self, widget_id, dlg):
+        """Vista en vivo sobre el widget mientras el dialogo esta abierto: la hoja solo se monta cuando cambian los fotogramas; nombres,
+        velocidades y espejos se pasan al widget sin reescribirla. No se guarda nada (se cancela volviendo a cargar lo original)."""
+        win, st = self.widgets.get(widget_id), self.global_state.get(widget_id)
+        if win is None or not isinstance(st, dict) or dlg.problems() is not None:
+            return
+        try:
+            sig = dlg.frames_sig()
+            if sig != dlg._live_sig:
+                d = os.path.join(STICKY_DIR, '_vivo')
+                os.makedirs(d, exist_ok=True)
+                self._live_n = getattr(self, '_live_n', 0) + 1
+                path = os.path.join(d, "vivo_%d_%d%s" % (int(time.time() * 1000), self._live_n, ANIM_EXT))
+                meta, _sc = anim_build_sheet(dlg.build_list(), path, dlg.default_name())
+                td = self._anim_fill_td(copy.deepcopy(st['template_data']), _store_path(path), meta)
+                self._live_wid = widget_id                 # mientras tanto, guardar o cambiar de set no toma la vista previa como estado
+                win.load_template_data(td)
+                dlg._live_sig = sig
+            else:
+                meta, _sc = anim_build_sheet(dlg.build_list(), None, dlg.default_name())
+                win.anim_override_meta(meta)
+            win.anim_apply({'att': dlg.current_name(), 'restart': True})
+        except Exception as e:
+            log_warn("Animacion", "Vista en vivo: %s" % e)
+
+    def anim_dialog(self, widget_id=None):
+        """Poner o cambiar la animacion de la capa 2 de un widget (con vista en vivo sobre el), o crear un widget animado (widget_id=None)."""
+        win = self.widgets.get(widget_id) if widget_id else None
+        st = self.global_state.get(widget_id) if widget_id else None
+        if widget_id and (win is None or not isinstance(st, dict)):
+            return None
+        dlg = AnimCreateDialog(self, widget_id, self.dialog_parent, live=(lambda d: self._anim_live(widget_id, d)) if widget_id else None)
+        if win is not None:
+            _cur = anim_meta_for(str((st['template_data'].get('layer2') or {}).get('content') or ''))
+            if _cur is not None:
+                dlg.ed_file.setText(os.path.basename(_cur.get('_path') or '').replace(ANIM_EXT, '') or 'animacion')
+        try:
+            ok = dlg.exec()
+        finally:
+            live_on = dlg._live_sig is not None
+            self._live_wid = None
+        return self.anim_dialog_done(widget_id, dlg if ok else None, live_on)
+
+    def anim_dialog_done(self, widget_id, dlg, live_on=False):
+        """Final del dialogo: dlg=None si se cancelo (el widget vuelve a como estaba)."""
+        win = self.widgets.get(widget_id) if widget_id else None
+        st = self.global_state.get(widget_id) if widget_id else None
+        self._live_wid = None
+        if dlg is None or not dlg.result_path:
+            if live_on and win is not None and isinstance(st, dict):
+                win.load_template_data(st['template_data'])
+            self._live_cleanup()
+            return None
+        rel = _store_path(dlg.result_path)
+        meta = dlg.result_meta
+        if win is not None and isinstance(st, dict):
+            td = st['template_data']
+            self._anim_fill_td(td, rel, meta)
+            win.load_template_data(td)
+            self.save_global_state()
+            self.build_tray_menu()
+            self._live_cleanup()
+            self._osd("Animaci\u00f3n puesta: %d actitudes" % len(meta['att']))
+            return widget_id
+        self._live_cleanup()
+        td = self._anim_fill_td({'geometry': {'x': 100, 'y': 100},
+                                 'layer1': {'type': 'text', 'content': '', 'background': 'transparent', 'font_family': 'Segoe Print',
+                                            'font_size': 16, 'color': '#1f2737', 'rotation': 0, 'image_effects': {}, 'scaled_contents': False},
+                                 'layer2': {'background': 'transparent', 'rotation': 0}}, rel, meta, new=True)
+        td['layer1']['geometry'] = dict(td['layer2']['geometry'])
+        try:
+            scr = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+            ag = scr.availableGeometry()
+            td['geometry'] = {'x': int(ag.center().x() - td['layer2']['geometry']['w'] / 2), 'y': int(ag.center().y() - td['layer2']['geometry']['h'] / 2)}
+        except Exception:
+            pass
+        state = {"enabled": True, "always_on_top": self._default_always_on_top(), "template_name": "",
+                 "custom_name": os.path.basename(dlg.result_path)[:-len(ANIM_EXT)].replace('_', ' '), "template_data": td}
+        return self.add_new_widget(state=state)
 
     def new_html_widget(self, path=None, w=400, h=225):
         """[PACK154] Crea un widget cuya capa 2 es una pagina HTML local: el archivo se copia a html/ (si no estaba ya) y el widget apunta a esa copia."""
@@ -28383,6 +29574,13 @@ class WidgetManager(QObject):
                 add(cm_, "Estirar imagen para llenar el recuadro",
                     lambda c, wid=widget_id, k=n_: self._toggle_layer_scaled_contents(wid, k, c),
                     checked=ld.get('scaled_contents', n_ == 2), enabled=(lt == 'png'))
+            if n_ == 2:                                    # [PACK219] animacion de la capa 2
+                _am = anim_meta_for(str(ld.get('content') or '')) if lt == 'png' else None
+                if _am is not None:
+                    self._anim_menu(cm_, widget_id, _am, ld)
+                add(cm_, "Cambiar la animaci\u00f3n..." if _am is not None else "Poner una animaci\u00f3n...",
+                    lambda: self.anim_dialog(widget_id),
+                    tip="Fotogramas PNG con fondo transparente, una carpeta con una subcarpeta por actitud (quieto, andar...) o un GIF / WebP animado")
             if cm_.actions():
                 lm_.addMenu(cm_)
             if n_ == 2:                                    # [PACK134] recorte de la capa 2 (cualquier imagen o web, no solo marcos)
