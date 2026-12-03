@@ -1,3 +1,6 @@
+## Pack 224 · 2026-12-03
+- Arreglado: al pasar el ratón por un widget animado o hacer clic en él, el resaltado (el tinte de color) dejaba encima una foto quieta del dibujo mientras la animación seguía debajo, como un fantasma. Los widgets animados ya no llevan ese tinte: el propio personaje reacciona al ratón.
+
 ## Pack 223 · 2026-12-03
 - **Animaciones:**
   - **Tamaño en pantalla:** un widget animado nuevo puede salir más pequeño o más grande que el dibujo. Sirve para dibujar al doble de tamaño y que se vea fino. Se elige en el diálogo (*Tamaño en pantalla*) o en el `anim.json` con `"escala": 0.5`.

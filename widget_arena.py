@@ -5195,6 +5195,8 @@ class StickerWindow(QMainWindow):
         self._recalculate_and_normalize()
         self._anim_sync()                                  # [PACK219]
         self._pet_sync()                                   # [PACK220]
+        if self._l2_anim is not None and self.hierarchy_border.isVisible():          # [PACK224] sin tinte quieto encima de la animacion
+            self._set_hierarchy_highlighted(False)
 
     def update_window_mask(self):
         # THROTTLE (no debounce): la primera peticion arranca el timer y las siguientes
@@ -7341,7 +7343,7 @@ class StickerWindow(QMainWindow):
         return self.manager.get_tint_color('child')
 
     def _set_hierarchy_highlighted(self, active, color=None):
-        if not active or getattr(self, '_inline_editing', False):          # [PACK183] editando el texto no hay tinte (dejaba el texto viejo encima)
+        if not active or getattr(self, '_inline_editing', False) or self._l2_anim is not None:          # [PACK183] editando el texto no hay tinte (dejaba el texto viejo encima); [PACK224] ni en una animacion (seria una foto quieta encima)
             self.hierarchy_border.hide()
             self._hierarchy_tint_timer.stop()
             self._hierarchy_tint_color = None
@@ -16972,7 +16974,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 223                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 224                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
