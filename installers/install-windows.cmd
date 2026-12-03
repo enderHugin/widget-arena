@@ -82,7 +82,7 @@ function Test-Space {
     $free = $null
     try { $free = [math]::Floor((Get-PSDrive -Name $drv.TrimEnd(':') -ErrorAction Stop).Free / 1MB) } catch { return }
     $need = 1600
-    if (Test-Path (Join-Path $Prog '.venv\Lib\site-packages\PySide6\Qt6Core.dll')) { $need = 700 }
+    if (Test-Path (Join-Path $Prog '.venv\Lib\site-packages\PySide6\Qt6Core.dll')) { $need = 1000 }   # actualizar o reparar
     Say ('espacio libre en ' + $drv + ' ' + $free + ' MB (hacen falta unos ' + $need + ' MB)')
     if ($free -lt $need) {
         throw ('No hay espacio suficiente en el disco ' + $drv + ' quedan ' + $free + ' MB y hacen falta unos ' + $need + ' MB.' + "`n`n" +
@@ -112,23 +112,39 @@ function Stop-Running {
 # Librerias completas: cada archivo que dice su lista (RECORD) esta en su sitio. Devuelve los paquetes a los que les falta algo
 # ('PySide6_WebEngine==6.12.1.140 ...'). Una instalacion interrumpida deja paquetes que se importan pero no arrancan.
 function Test-QtLibs([string]$vpy) {
+    # Devuelve 'PySide6==x.y.z' si a las librerias de Qt les falta algo (o '' si estan completas): cada archivo de su lista (RECORD)
+    # y los de las paginas web, que un intento interrumpido puede dejar sin copiar aunque el paquete parezca instalado. No se
+    # importa PySide6 (si esta roto podria cerrarse sin decir nada): solo se miran archivos.
     $chk = Join-Path $Stage 'comprobar_qt.py'
     Set-Content -Path $chk -Encoding ASCII -Value @'
-import importlib.metadata as m, os
-bad = []
+import importlib.metadata as m, importlib.util, os
+bad = False
 for d in ('shiboken6', 'PySide6', 'PySide6_Essentials', 'PySide6_Addons', 'PySide6_WebEngine', 'PySide6_Pdf'):
     try:
         dist = m.distribution(d)
     except Exception:
         continue
-    miss = [f for f in (dist.files or []) if '__pycache__' not in str(f) and not os.path.exists(str(f.locate()))]
-    if miss:
-        bad.append('%s==%s' % (dist.metadata['Name'], dist.version))
-print(' '.join(bad))
+    if any('__pycache__' not in str(f) and not os.path.exists(str(f.locate())) for f in (dist.files or [])):
+        bad = True
+try:
+    base = list(importlib.util.find_spec('PySide6').submodule_search_locations)[0]
+    if os.path.exists(os.path.join(base, 'Qt6WebEngineCore.dll')) or os.path.exists(os.path.join(base, 'QtWebEngineCore.pyd')):
+        for f in ('resources/qtwebengine_resources.pak', 'QtWebEngineProcess.exe', 'Qt6WebEngineCore.dll', 'QtWebEngineCore.pyd'):
+            if not os.path.exists(os.path.join(base, f)):
+                bad = True
+except Exception:
+    bad = True
+try:
+    v = m.version('PySide6')
+except Exception:
+    v = ''
+print(('PySide6==' + v if v else 'PySide6') if bad else 'OK')
 '@
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     $out = (& $vpy $chk 2>$null | Out-String).Trim()
     $ErrorActionPreference = $old
+    if ($out -eq 'OK') { return '' }
+    if (-not $out) { return 'PySide6' }                # ni siquiera pudo mirar: se reinstala
     return $out
 }
 
@@ -339,7 +355,7 @@ try {
     if ($rotos) {
         Say ('librerias incompletas (' + $rotos + '): se reinstalan')
         Stop-Running
-        Invoke-Native $vpy (@('-m', 'pip', 'install', '--force-reinstall', '--no-deps') + ($rotos -split ' '))
+        Invoke-Native $vpy @('-m', 'pip', 'install', '--force-reinstall', $rotos)          # con sus dependencias: Essentials, Addons, WebEngine...
         $rotos = Test-QtLibs $vpy
         if ($rotos) { throw ('Las librerias de Qt siguen incompletas (' + $rotos + '). Cierra Widget Arena y vuelve a ejecutar el instalador; si se repite, puede que el antivirus este bloqueando archivos.') }
         Say 'librerias reparadas'
