@@ -123,3 +123,11 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - `codigos` añade un lote al registro (`codigos_tim.json`) y escribe `codigos_tim_lote_N.csv`, un código por línea, para cargarlo en la tienda (por ejemplo, en un módulo de PrestaShop que entrega un código por pedido).
 - `empaquetar` usa **todos** los códigos del registro: cuando se añade un lote se vuelve a empaquetar y se cambia el archivo de la tienda; los códigos ya vendidos siguen valiendo.
 - La herramienta usa el mismo código que el programa (el bloque `TIENDA-NUCLEO` de `widget_arena.py`, solo biblioteca estándar) y no necesita Qt.
+
+## Canjear un código y los archivos publicados (desde el pack 226)
+- Los `.wawidget` de la tienda van en `site/tienda/` (cifrados: sin código no se abren). `tools/build_site.sh` los publica en `dl/tienda/<producto>.wawidget` y escribe:
+  - `dl/tienda.json`: el catálogo, `{"v": 1, "productos": {"tim": {"nombre", "autor", "tienda" (dónde se compra), "url", "sha256", "bytes", "instalador"}}}`.
+  - `dl/instalar-<producto>.cmd`: el instalador de Windows con `$Producto` y `$Prefijo` puestos. Pide el código al empezar (comprueba la letra de control), instala el programa y lo abre con `--canjear CÓDIGO`.
+- **Canjear código** (bandeja): las letras del principio del código dicen el producto, el catálogo dice de dónde se baja, y el archivo se guarda en `tienda/` de los datos. Luego se comprueba la firma y que el código lo abre, y se pone en el escritorio. Si el código no abre el archivo guardado, se baja otra vez una sola vez, por si es de un lote nuevo.
+- **Lote nuevo de códigos:** `tools/tienda.py codigos` y luego `empaquetar` con salida `site/tienda/<producto>.wawidget`. Después se sube el repositorio y se cargan los códigos del CSV en la tienda.
+- **Tienda PrestaShop 1.6** (valivan.shop, para Tim): el módulo `tools/prestashop/valivancodigos` entrega un código por unidad cuando el pedido pasa a pagado. Lo manda por correo con el enlace a `instalar-<producto>.cmd` y lo muestra en el pedido. Se sube desde *Módulos › Añadir nuevo módulo* (zip de la carpeta) y los códigos se cargan en su *Configurar*. Prueba sin PrestaShop: `php tools/prestashop/prueba_valivancodigos.php`.

@@ -18,6 +18,8 @@ $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
 $Base  = '__BASE_URL__'
+$Producto = ''      # [PACK226] en dl/instalar-<producto>.cmd: el widget de la tienda que se instala con su codigo (vacio: solo el programa)
+$Prefijo  = ''      # las letras con las que empiezan sus codigos (TIM)
 $Root  = Join-Path $env:LOCALAPPDATA 'WidgetArena'
 $Bin   = Join-Path $Root 'bin'
 $Rt    = Join-Path $Root 'runtime'
@@ -60,6 +62,36 @@ function Stop-Running {
     } catch { }
 }
 
+# [PACK226] codigo de compra: PREFIJO-XXXX-XXXX-XXXX-XXXX (16 en base 32 de Crockford, el ultimo de control). Devuelve '' si no vale.
+function Test-Codigo([string]$t, [string]$pre) {
+    $A = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+    $s = ($t.ToUpper() -replace '[^A-Z0-9]', '')
+    if ($pre -and $s.StartsWith($pre) -and $s.Length -eq ($pre.Length + 16)) { $s = $s.Substring($pre.Length) }
+    $s = $s.Replace('O', '0').Replace('I', '1').Replace('L', '1')
+    if ($s.Length -ne 16) { return '' }
+    $sum = 0
+    for ($i = 0; $i -lt 15; $i++) {
+        $v = $A.IndexOf([string]$s[$i])
+        if ($v -lt 0) { return '' }
+        $sum += ($i + 1) * $v
+    }
+    if ($A.IndexOf([string]$s[15]) -lt 0 -or [string]$A[$sum % 31] -ne [string]$s[15]) { return '' }
+    return ($pre + '-' + $s.Substring(0, 4) + '-' + $s.Substring(4, 4) + '-' + $s.Substring(8, 4) + '-' + $s.Substring(12, 4))
+}
+
+function Read-Codigo([string]$nombre, [string]$pre) {
+    try { Add-Type -AssemblyName Microsoft.VisualBasic } catch { return '' }
+    $msg = 'Escribe el codigo de compra de ' + $nombre + ' (te llego por correo; empieza por ' + $pre + '-).' + "`n`nPuedes copiarlo del correo y pegarlo aqui."
+    for ($i = 0; $i -lt 6; $i++) {
+        $t = [Microsoft.VisualBasic.Interaction]::InputBox($msg, ('Instalar ' + $nombre), '')
+        if (-not $t) { return '' }
+        $c = Test-Codigo $t $pre
+        if ($c) { return $c }
+        $msg = 'Ese codigo no esta bien escrito: son ' + $pre + '- y 16 letras y numeros (la O vale como cero, y la I o la L como uno).' + "`n`nRevisalo y vuelve a escribirlo:"
+    }
+    return ''
+}
+
 function Show-Box([string]$text, [string]$icon) {
     try {
         Add-Type -AssemblyName System.Windows.Forms
@@ -74,6 +106,19 @@ try {
     Write-Host '  ==============================' -ForegroundColor Yellow
     Write-Host '  Se instala solo para tu usuario. No hace falta nada mas: ni Python ni permisos de administrador.'
     Write-Host '  La primera vez descarga unos cientos de MB (las librerias de Qt); puede tardar unos minutos.'
+
+    $Codigo = ''                                       # [PACK226] el codigo del widget de la tienda (se pide antes de la espera larga)
+    if ($Producto) {
+        Write-Host ''
+        Write-Host ('  Este instalador pone a ' + $Producto + ' en tu escritorio.') -ForegroundColor Yellow
+        if ($env:WA_CODIGO) { $Codigo = Test-Codigo $env:WA_CODIGO $Prefijo }
+        if (-not $Codigo) { $Codigo = Read-Codigo $Producto $Prefijo }
+        if ($Codigo) {
+            Say ('codigo de ' + $Producto + ': ' + $Codigo.Substring(0, $Prefijo.Length + 5) + '...')
+        } else {
+            Show-Box ('Sin codigo se instala solo Widget Arena.' + "`n`n" + 'Cuando lo tengas, abre el menu de su icono (junto al reloj) y elige Canjear codigo.') 'Information'
+        }
+    }
 
     Say ('registro de esta instalacion: ' + $LogFile)
     Say ('Windows ' + [Environment]::OSVersion.Version + ' | PowerShell ' + $PSVersionTable.PSVersion + ' | procesador ' + $env:PROCESSOR_ARCHITECTURE + ' | usuario ' + $env:USERNAME)
@@ -288,9 +333,15 @@ Start-Process -WindowStyle Hidden -FilePath cmd.exe -ArgumentList '/c ping -n 4 
     Write-Host '  Listo. Widget Arena esta instalado.' -ForegroundColor Green
     Write-Host '  Lo encuentras en el menu Inicio y en el escritorio. Se abre ahora; busca su icono junto al reloj.'
     $cmd = @($man.command)
-    Start-Process -FilePath $cmd[0] -ArgumentList ('"' + $cmd[1] + '"') -WorkingDirectory $Prog
+    $argStr = '"' + $cmd[1] + '"'
+    if ($Codigo) { $argStr += ' --canjear ' + $Codigo }        # [PACK226] al abrirse canjea el codigo: el widget aparece en el escritorio
+    Start-Process -FilePath $cmd[0] -ArgumentList $argStr -WorkingDirectory $Prog
     Start-Sleep -Seconds 2
-    Show-Box ("Widget Arena esta instalado y se esta abriendo.`n`nBusca su icono junto al reloj (si no lo ves, en las flechas de iconos ocultos). Tambien lo tienes en el menu Inicio y en el escritorio.`n`nSi alguna vez no se abre, mira su registro: " + (Join-Path $Prog 'arranque.log')) 'Information'
+    if ($Codigo) {
+        Show-Box ("Listo. Widget Arena se esta abriendo y en unos segundos aparecera " + $Producto + " en tu escritorio.`n`nPara cambiarlo de sitio, arrastralo. Mas opciones: clic derecho sobre el, o el icono de Widget Arena junto al reloj.") 'Information'
+    } else {
+        Show-Box ("Widget Arena esta instalado y se esta abriendo.`n`nBusca su icono junto al reloj (si no lo ves, en las flechas de iconos ocultos). Tambien lo tienes en el menu Inicio y en el escritorio.`n`nSi alguna vez no se abre, mira su registro: " + (Join-Path $Prog 'arranque.log')) 'Information'
+    }
     try { Stop-Transcript | Out-Null } catch { }
     exit 0
 }

@@ -1,0 +1,18 @@
+Hola, {firstname}:
+
+Gracias por tu pedido {order_name}. Este es tu código de compra:
+
+{codigos_txt}
+EN WINDOWS
+1. Descarga y abre el instalador (el enlace de arriba).
+2. Te pedirá el código: cópialo de este correo y pégalo.
+3. Instalará Widget Arena, que es gratis, y aparecerá en tu escritorio.
+Si el navegador o Windows avisan de que no conocen el programa, elige "Conservar" o pulsa "Más información" y "Ejecutar de todas formas".
+
+¿YA TIENES WIDGET ARENA, O USAS MAC O LINUX?
+Abre el menú de su icono (junto al reloj) > Canjear código, y escribe el código.
+Para instalar Widget Arena en Mac o Linux: {url_programa}
+
+Guarda este correo: con el mismo código puedes ponerlo también en tus otros ordenadores.
+
+{shop_name} - {shop_url}

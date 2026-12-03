@@ -57,6 +57,37 @@ PYEOF2
 # fuentes libres (OFL): el programa las descarga solo desde aqui si no las encuentra (con su huella sha256 fijada en el codigo)
 mkdir -p "$OUT/dl/fonts"; cp defaults/fonts/*.ttf defaults/fonts/OFL-*.txt "$OUT/dl/fonts/"
 sub installers/install-windows.cmd | sed -e 's/\r$//' -e 's/$/\r/' > "$OUT/dl/install-windows.cmd"
+# [PACK226] widgets de la tienda (cifrados y firmados: sin su codigo de compra no se abren): dl/tienda/<producto>.wawidget,
+# el catalogo dl/tienda.json (lo lee "Canjear codigo") y un instalador por producto, dl/instalar-<producto>.cmd (pide el codigo)
+python3 - "$OUT" "$BASE" <<'PYEOF3'
+import hashlib, json, os, re, shutil, sys, zipfile
+out, base = sys.argv[1], sys.argv[2]
+src = 'site/tienda'
+cat = {'v': 1, 'productos': {}}
+inst = open(os.path.join(out, 'dl', 'install-windows.cmd'), 'rb').read().decode('utf-8')
+for f in sorted(os.listdir(src)) if os.path.isdir(src) else []:
+    if not f.endswith('.wawidget'):
+        continue
+    with zipfile.ZipFile(os.path.join(src, f)) as z:
+        man = json.loads(z.read('tienda.json').decode('utf-8'))
+    p = man['producto']
+    if not re.match(r'^[a-z0-9]{1,32}$', p):
+        sys.exit('producto con un nombre no valido para un instalador: %s' % p)
+    os.makedirs(os.path.join(out, 'dl', 'tienda'), exist_ok=True)
+    dst = os.path.join(out, 'dl', 'tienda', p + '.wawidget')
+    shutil.copyfile(os.path.join(src, f), dst)
+    data = open(dst, 'rb').read()
+    nombre = re.sub(r"[^A-Za-z0-9 ._-]", '', man.get('nombre') or p) or p
+    cmd = inst.replace("$Producto = ''", "$Producto = '%s'" % nombre, 1).replace("$Prefijo  = ''", "$Prefijo  = '%s'" % p.upper(), 1)
+    cmd = cmd.replace('title Widget Arena - instalador', 'title Instalar %s (Widget Arena)' % nombre, 1)
+    assert "$Producto = '%s'" % nombre in cmd and "$Prefijo  = '%s'" % p.upper() in cmd
+    open(os.path.join(out, 'dl', 'instalar-%s.cmd' % p), 'wb').write(cmd.encode('utf-8'))
+    cat['productos'][p] = {'nombre': man.get('nombre') or p, 'autor': man.get('autor', ''), 'tienda': man.get('url', ''),
+                           'url': base + '/dl/tienda/' + p + '.wawidget', 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data),
+                           'instalador': base + '/dl/instalar-%s.cmd' % p}
+json.dump(cat, open(os.path.join(out, 'dl', 'tienda.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+print('tienda:', ', '.join(sorted(cat['productos'])) or '(nada)')
+PYEOF3
 sub installers/install-unix.sh > "$OUT/dl/install-linux.sh"
 sub installers/install-unix.sh > "$OUT/dl/Widget Arena.command"
 chmod +x "$OUT/dl/install-linux.sh" "$OUT/dl/Widget Arena.command"

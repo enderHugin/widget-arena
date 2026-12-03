@@ -1,0 +1,5 @@
+Códigos de Widget Arena
+
+{mensaje_txt}
+
+{shop_name}

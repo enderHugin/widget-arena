@@ -1,3 +1,12 @@
+## Pack 226 · 2026-12-03
+- **Canjear código:** en el menú de la bandeja, *Canjear código...* Escribes el código de compra de un widget de la tienda (por ejemplo `TIM-XXXX-XXXX-XXXX-XXXX`) y el programa lo descarga, lo comprueba y lo pone en tu escritorio. Ya no hace falta bajar ningún archivo.
+  - Si ya lo tenías en el escritorio, no pone otro.
+  - Sin conexión, sirve el que ya se descargó.
+  - Si el código está mal escrito o no es de ningún widget, la ventana lo dice.
+- **Instalador de un widget de la tienda** (Windows): `instalar-tim.cmd` pide el código al empezar, instala Widget Arena y, al abrirlo, Tim aparece en el escritorio.
+- El programa se puede abrir con `--canjear CÓDIGO`. Si ya estaba abierto, el código le llega al que está abierto.
+- *Tienda de widgets › Ver los widgets de la tienda* ya no abre valivan.shop: la tienda de widgets tendrá su propia web. Cada widget sigue llevando a la página donde se compra.
+
 ## Pack 225 · 2026-12-03
 - **Widgets de la tienda:** hay widgets que se compran (el primero, Tim, de La Casita sobre la Roca). Se abren como cualquier `.wawidget`, con doble clic, y la primera vez piden el **código de compra** que llega con el pedido. En ese equipo no se vuelve a pedir.
   - Si el código está mal escrito, la ventana dice qué pasa (faltan letras, una letra que no puede ir, una errata, un código de otro widget). Tiene un botón para ir a comprarlo.

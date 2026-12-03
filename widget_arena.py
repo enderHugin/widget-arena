@@ -12469,7 +12469,7 @@ _MENU_RULES_T = (
     ("Recargar", "pantalla"),
     ("Nuevo widget", "crear"), ("Nuevo con un aspecto", "crear"), ("Nueva nota", "crear"),
     ("Navegador", "explorar"), ("Widgets", "explorar"), ("Sets de widgets", "explorar"), ("Guardar y cargar", "explorar"), ("Edici", "explorar"),
-    ("Ajustes", "app"), ("Tienda", "app"), ("Gu\u00eda", "app"), ("Mostrar u ocultar", "app"), ("Modo creativo", "app"), ("Acerca", "app"), ("Salir", "app"),
+    ("Ajustes", "app"), ("Canjear", "app"), ("Tienda", "app"), ("Gu\u00eda", "app"), ("Mostrar u ocultar", "app"), ("Modo creativo", "app"), ("Acerca", "app"), ("Salir", "app"),
 )
 # Solo estas opciones (las mas usadas) llevan icono y negrita; sin colores ni franjas.
 _MENU_KEYS_W = ("Contenido", "Forma y borde", "Color y efectos", "Posici\u00f3n y tama\u00f1o", "Relaciones", "Clonar", "Eliminar")
@@ -16978,7 +16978,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 225                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 226                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -17140,8 +17140,20 @@ def wa_open_args(argv=None):
 
 
 def _restart_args():
-    """Lo que se pasa al programa al reiniciarlo: sus opciones, no los archivos con los que se abrio (no se vuelven a cargar)."""
-    return [a for a in sys.argv[1:] if not (a and not a.startswith('-') and os.path.isfile(a))]
+    """Lo que se pasa al programa al reiniciarlo: sus opciones, no los archivos con los que se abrio (no se vuelven a cargar)
+    ni un codigo para canjear [PACK226]."""
+    out, skip = [], False
+    for a in sys.argv[1:]:
+        if skip:
+            skip = False
+            continue
+        if a == '--canjear':
+            skip = True
+            continue
+        if a.startswith('--canjear=') or (a and not a.startswith('-') and os.path.isfile(a)):
+            continue
+        out.append(a)
+    return out
 
 
 def _assoc_win_command():
@@ -17320,7 +17332,7 @@ def _instance_name():
     return "WidgetArena-" + hashlib.sha1(os.path.normcase(os.path.abspath(DATA_DIR)).encode('utf-8')).hexdigest()[:12]
 
 
-def instance_send(paths, timeout_ms=2500):
+def instance_send(paths, timeout_ms=2500, codes=None):
     """Si el programa ya esta abierto (con estos mismos datos), le pasa los archivos para que los abra el. True si lo ha hecho."""
     try:
         from PySide6.QtNetwork import QLocalSocket
@@ -17328,7 +17340,7 @@ def instance_send(paths, timeout_ms=2500):
         s.connectToServer(_instance_name())
         if not s.waitForConnected(timeout_ms):
             return False
-        s.write((json.dumps({'open': list(paths)}) + "\n").encode('utf-8'))
+        s.write((json.dumps({'open': list(paths), 'canjear': list(codes or [])}) + "\n").encode('utf-8'))
         s.flush()
         s.waitForBytesWritten(timeout_ms)
         s.waitForReadyRead(timeout_ms)                    # "ok" (o nada, si tarda): ya lo tiene
@@ -18938,9 +18950,239 @@ def tienda_empaquetar(widget_bytes, info, codigos, seed, id_clave, aviso=None):
 
 
 TIENDA_CLAVES = {'valivan-1': 'c21fcd64c0f78f4931e5bd7e5edc36ebbb4792d56d34e5685ed92cac5efc9b60'}          # [PACK225] claves PUBLICAS de quien vende (la privada no esta aqui)
-TIENDA_URL = "https://valivan.shop"
+TIENDA_URL = "https://enderhugin.github.io/widget-arena/"          # [PACK226] la tienda de widgets (mientras no tenga web propia, la del programa)
 TIENDA_COMPRAS = os.path.join(DATA_DIR, "tienda_compras.json")          # lo que has abierto con su codigo (para no pedirlo otra vez)
 _TIENDA_TMP = []
+TIENDA_DIR = os.path.join(DATA_DIR, "tienda")                  # [PACK226] los archivos de la tienda descargados (cifrados: sin codigo no se abren)
+TIENDA_CATALOGO_URL = UPDATE_BASE + "tienda.json"             # que producto es cada prefijo de codigo y de donde se baja
+TIENDA_CATALOGO_BASE = {'tim': {'nombre': 'Tim', 'url': UPDATE_BASE + 'tienda/tim.wawidget'}}       # por si no hay catalogo
+
+
+def _tienda_get(url, limit):
+    """Bytes de una direccion https (con limite de tamano)."""
+    import urllib.request
+    import ssl
+    if not str(url).lower().startswith('https://'):
+        raise TiendaError("direcci\u00f3n no permitida")
+    try:
+        import certifi
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        ctx = ssl.create_default_context()
+    req = urllib.request.Request(url, headers={'User-Agent': 'WidgetArena', 'Cache-Control': 'no-cache'})
+    with urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx)).open(req, timeout=30) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise TiendaError("la respuesta es demasiado grande")
+    return data
+
+
+def tienda_catalogo(con_estado=False):
+    """{producto: {'nombre', 'url', 'sha256'...}}: el de la web (si se puede leer) sobre el que lleva el programa.
+    con_estado=True: (catalogo, si se pudo leer de la web)."""
+    cat = copy.deepcopy(TIENDA_CATALOGO_BASE)
+    online = True
+    saved = os.path.join(TIENDA_DIR, 'catalogo.json')
+    try:
+        raw = _tienda_get(TIENDA_CATALOGO_URL + '?t=%d' % int(time.time()), 1 << 20)
+        d = json.loads(raw.decode('utf-8'))
+        try:
+            os.makedirs(TIENDA_DIR, exist_ok=True)
+            with open(saved + '.part', 'wb') as f:
+                f.write(raw)
+            os.replace(saved + '.part', saved)
+        except OSError:
+            pass
+    except Exception as e:
+        log_warn("Tienda", "No se pudo leer el cat\u00e1logo: %s" % e)
+        online = False
+        try:                                          # sin conexion: el ultimo que se leyo
+            with open(saved, 'r', encoding='utf-8') as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+    for k, v in ((d.get('productos') if isinstance(d, dict) else None) or {}).items():
+        if isinstance(v, dict) and str(v.get('url') or '').lower().startswith('https://'):
+            cat[str(k).lower()] = v
+    return (cat, online) if con_estado else cat
+
+
+def tienda_partir(texto):
+    """(producto, codigo de 16, motivo): el producto sale de las letras del principio (TIM-... -> 'tim')."""
+    s = ''.join(c for c in str(texto or '').upper() if c.isalnum())
+    if not s:
+        return None, None, 'vacio'
+    if len(s) <= TIENDA_LARGO:
+        return None, None, 'sin_prefijo' if len(s) == TIENDA_LARGO else 'largo'
+    p = s[:-TIENDA_LARGO].lower()
+    c, why = tienda_forma(s, p)
+    return p, c, why
+
+
+def tienda_traer(producto, forzar=False):
+    """Ruta del archivo de un producto: el que ya se bajo (si coincide con el catalogo) o uno recien bajado. TiendaError si no se puede."""
+    cat, online = tienda_catalogo(True)
+    it = cat.get(producto)
+    dest = os.path.join(TIENDA_DIR, producto + '.wawidget')
+    if not it:
+        if os.path.exists(dest):                      # no esta en el catalogo, pero ya se bajo
+            return dest, {}
+        if not online:
+            raise TiendaError("no se pudo comprobar el c\u00f3digo: comprueba la conexi\u00f3n a internet")
+        raise TiendaError("no hay ning\u00fan widget de la tienda con ese c\u00f3digo")
+    os.makedirs(TIENDA_DIR, exist_ok=True)
+    want = str(it.get('sha256') or '').lower()
+    if os.path.exists(dest) and not forzar:
+        try:
+            with open(dest, 'rb') as f:
+                have = _th.sha256(f.read()).hexdigest()
+            if not want or have == want:
+                return dest, it
+        except OSError:
+            pass
+    try:
+        data = _tienda_get(str(it['url']), 64 << 20)
+    except Exception as e:
+        if os.path.exists(dest):                      # sin conexion: el que ya estaba
+            log_warn("Tienda", "No se pudo bajar %s (%s): se usa el que ya estaba" % (producto, e))
+            return dest, it
+        raise TiendaError("no se pudo descargar: comprueba la conexi\u00f3n a internet (%s)" % e)
+    if want and _th.sha256(data).hexdigest() != want:
+        raise TiendaError("lo descargado no coincide con lo publicado; int\u00e9ntalo m\u00e1s tarde")
+    with open(dest + '.part', 'wb') as f:
+        f.write(data)
+    os.replace(dest + '.part', dest)
+    return dest, it
+
+
+def tienda_canjear_bajo(producto, c):
+    """Trae el archivo, comprueba su firma y que el codigo lo abre (si no lo abre, prueba una vez con uno recien bajado: puede ser de un
+    lote nuevo). Devuelve (ruta, descripcion). Sin Qt: se puede llamar desde otro hilo."""
+    path, _it = tienda_traer(producto)
+    man, enc = tienda_leer(path, TIENDA_CLAVES)
+    if tienda_abrir(man, enc, c) is None:
+        path, _it = tienda_traer(producto, forzar=True)
+        man, enc = tienda_leer(path, TIENDA_CLAVES)
+        if tienda_abrir(man, enc, c) is None:
+            raise TiendaError("ese c\u00f3digo no es v\u00e1lido para \u00ab%s\u00bb: rev\u00edsalo" % (man.get('nombre') or producto))
+    return path, man
+
+
+def wa_canjear_args(argv=None):
+    """Codigos pasados al arrancar: --canjear CODIGO o --canjear=CODIGO (el instalador de un widget de la tienda)."""
+    a = list(argv if argv is not None else sys.argv)[1:]
+    out = []
+    for i, x in enumerate(a):
+        if x == '--canjear' and i + 1 < len(a):
+            out.append(a[i + 1])
+        elif x.startswith('--canjear='):
+            out.append(x.split('=', 1)[1])
+    return [c for c in out if c.strip()]
+
+
+class TiendaCanjearDialog(QDialog):
+    """Bandeja > Canjear codigo: se escribe el codigo, se baja el widget, se comprueba y queda en .resultado (ruta, descripcion, codigo)."""
+
+    def __init__(self, codigo='', parent=None, auto=False):
+        super().__init__(parent)
+        self.setWindowTitle("Canjear c\u00f3digo")
+        self.resultado = None
+        self._hilo = None
+        lay = QVBoxLayout(self)
+        t = QLabel("Escribe el c\u00f3digo de compra que te lleg\u00f3 por correo (por ejemplo <b>TIM-XXXX-XXXX-XXXX-XXXX</b>). "
+                   "El widget se descarga y aparece en tu escritorio.")
+        t.setWordWrap(True)
+        lay.addWidget(t)
+        self.ed = QLineEdit(str(codigo or ''))
+        self.ed.setPlaceholderText("TIM-XXXX-XXXX-XXXX-XXXX")
+        f = QFont("Consolas")
+        f.setStyleHint(QFont.Monospace)
+        f.setPointSize(12)
+        self.ed.setFont(f)
+        self.ed.setMinimumWidth(360)
+        lay.addWidget(self.ed)
+        from PySide6.QtWidgets import QProgressBar
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 0)
+        self.bar.setTextVisible(False)
+        self.bar.setMaximumHeight(8)
+        self.bar.hide()
+        lay.addWidget(self.bar)
+        self.msg = QLabel("")
+        self.msg.setWordWrap(True)
+        lay.addWidget(self.msg)
+        bb = QDialogButtonBox()
+        self.b_ok = bb.addButton("Canjear", QDialogButtonBox.ActionRole)
+        self.b_ok.setDefault(True)
+        bb.addButton("Cerrar", QDialogButtonBox.RejectRole)
+        self.b_ok.clicked.connect(self._go)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self._poll = QTimer(self)
+        self._poll.setInterval(100)
+        self._poll.timeout.connect(self._check)
+        if auto and str(codigo or '').strip():
+            QTimer.singleShot(300, self._go)
+
+    def _err(self, t):
+        self.msg.setStyleSheet("color:#c0392b;")
+        self.msg.setText(t)
+
+    def _busy(self, on, t=''):
+        self.ed.setEnabled(not on)
+        self.b_ok.setEnabled(not on)
+        self.bar.setVisible(on)
+        self.msg.setStyleSheet("")
+        self.msg.setText(t)
+
+    def _go(self, *_a):
+        if self._hilo is not None:
+            return
+        p, c, why = tienda_partir(self.ed.text())
+        if c is None:
+            if why == 'vacio':
+                return self._err("Escribe el c\u00f3digo.")
+            if why == 'sin_prefijo':
+                return self._err("Escribe el c\u00f3digo entero, con las letras del principio (por ejemplo TIM-).")
+            if why == 'largo':
+                return self._err("Faltan o sobran caracteres: son unas letras (como TIM), un guion y 16 letras y n\u00fameros.")
+            if why.startswith('letra:'):
+                return self._err("La \u00ab%s\u00bb no puede ir en un c\u00f3digo." % why[6:])
+            return self._err("Hay alg\u00fan car\u00e1cter mal escrito: rev\u00edsalo (la O vale como cero, y la I o la L como uno).")
+        self._p, self._c, self._out = p, c, {}
+        self._busy(True, "Descargando y comprobando\u2026")
+        import threading
+
+        def work(out=self._out):
+            try:
+                out['ok'] = tienda_canjear_bajo(p, c)
+            except Exception as e:
+                out['err'] = e
+        self._hilo = threading.Thread(target=work, daemon=True)
+        self._hilo.start()
+        self._poll.start()
+
+    def _check(self):
+        if self._hilo is None or self._hilo.is_alive():
+            return
+        self._poll.stop()
+        self._hilo = None
+        out = self._out
+        if 'ok' in out:
+            path, man = out['ok']
+            self.resultado = (path, man, self._c)
+            self.accept()
+            return
+        self._busy(False)
+        e = out.get('err')
+        self._err(("No se pudo canjear: %s." % e) if isinstance(e, TiendaError) else ("No se pudo canjear (%s)." % e))
+
+    def reject(self):
+        if self._hilo is not None:                       # bajando: no se puede cerrar a medias
+            return
+        super().reject()
+
+
 
 
 class TiendaCancelado(TiendaError):
@@ -29137,6 +29379,10 @@ class WidgetManager(QObject):
         cfg_menu.insertAction(integ_menu.menuAction(), me_action)
         cfg_menu.addMenu(data_menu_)
         menu.addMenu(cfg_menu)
+        canj_action = QAction("Canjear c\u00f3digo...", self)          # [PACK226] el codigo de compra de un widget de la tienda
+        canj_action.setToolTip("Escribe el c\u00f3digo de compra de un widget de la tienda: se descarga y aparece en tu escritorio")
+        canj_action.triggered.connect(lambda _c=False: self.tienda_canjear())
+        menu.addAction(canj_action)
         menu.addMenu(self._build_tienda_menu(menu))          # [PACK225]
         guide_action = QAction("Gu\u00eda de gestos y atajos...", self)
         guide_action.triggered.connect(self.show_gesture_guide)
@@ -29996,6 +30242,45 @@ class WidgetManager(QObject):
         m.addAction(b)
         return m
 
+    def tienda_canjear(self, codigo='', auto=False):
+        """[PACK226] Canjear un codigo: baja el widget, lo abre y lo pone en el escritorio (si ya estaba, no lo repite)."""
+        dlg = getattr(self, '_canjear_dlg', None)
+        if dlg is not None:                               # ya abierta: se le pone el codigo nuevo
+            if codigo:
+                dlg.ed.setText(codigo)
+                if auto:
+                    dlg._go()
+            dlg.raise_()
+            dlg.activateWindow()
+            return None
+        dlg = TiendaCanjearDialog(codigo, self.dialog_parent, auto=auto)
+        self._canjear_dlg = dlg
+        try:
+            ok = dlg.exec() == QDialog.Accepted and dlg.resultado
+        finally:
+            self._canjear_dlg = None
+        if not ok:
+            return None
+        path, man, c = dlg.resultado
+        p = man['producto']
+        comp = tienda_compras()
+        comp[p] = dict(tienda_marca(man), codigo=c, fecha=datetime.datetime.now().isoformat(timespec='seconds'))
+        tienda_compras_guardar(comp)
+        log_info("Tienda", "Canjeado: %s" % p)
+        nombre = man.get('nombre') or p
+        ya = [w for w, st in self.global_state.items() if isinstance(st, dict) and (tienda_de(st.get('template_data')) or {}).get('producto') == p]
+        if ya:
+            w = self.widgets.get(ya[0])
+            if w is not None:
+                w.show()
+                w.raise_()
+            self._osd("\u00ab%s\u00bb ya estaba en tu escritorio" % nombre, 3000)
+            return ya[0]
+        r = self.load_anything(path, place=True)
+        if r:
+            self._osd("\u00ab%s\u00bb ya est\u00e1 en tu escritorio" % nombre, 3500)
+        return r
+
     def show_tienda_compras(self):
         """[PACK225] Lo que has abierto con su codigo (los codigos sirven para abrirlos en otro equipo)."""
         comp = {k: v for k, v in tienda_compras().items() if isinstance(v, dict) and v.get('codigo')}
@@ -30090,6 +30375,7 @@ class WidgetManager(QObject):
         add("Deshacer", self.undo_global)
         add("Rehacer", self.redo_global)
         menu.addSeparator()
+        add("Canjear c\u00f3digo...", lambda: self.tienda_canjear())          # [PACK226]
         menu.addMenu(self._build_tienda_menu(menu))          # [PACK225]
         add("Ayuda", self.show_gesture_guide)
         add("Buscar actualizaciones...", lambda: self.show_updates())
@@ -35984,6 +36270,9 @@ class WidgetManager(QObject):
         paths = [p for p in (msg.get('open') or []) if isinstance(p, str)] if isinstance(msg, dict) else []
         for i, p in enumerate(paths):
             QTimer.singleShot(50 + 200 * i, lambda p=p: self.open_from_shell(p))
+        codes = [c for c in (msg.get('canjear') or []) if isinstance(c, str)] if isinstance(msg, dict) else []          # [PACK226]
+        for i, c in enumerate(codes[:3]):
+            QTimer.singleShot(80 + 400 * i, lambda c=c: self.tienda_canjear(c, auto=True))
 
     def assoc_on(self):
         return assoc_state() in ('ok', 'stale')
@@ -37978,7 +38267,8 @@ if __name__ == '__main__':
     _screen_scale_setup()                      # [PACK213] antes de crear la aplicacion (Qt lee la escala al arrancar)
     app = QApplication(sys.argv)
     _open_args = wa_open_args()                        # [PACK221] doble clic en un archivo del programa
-    if _open_args and instance_send(_open_args):
+    _canj_args = wa_canjear_args()                     # [PACK226] el instalador de un widget de la tienda
+    if (_open_args or _canj_args) and instance_send(_open_args, codes=_canj_args):
         print("INFO: Widget Arena ya estaba abierto: se le pasan %s" % _open_args)
         sys.exit(0)
     _screen_scale_log()
@@ -38008,6 +38298,8 @@ if __name__ == '__main__':
         manager._instance_listen()
         for _i, _p in enumerate(_open_args):
             QTimer.singleShot(1500 + 300 * _i, lambda p=_p: manager.open_from_shell(p))
+        for _i, _c in enumerate(_canj_args[:3]):          # [PACK226]
+            QTimer.singleShot(2500 + 500 * _i, lambda c=_c: manager.tienda_canjear(c, auto=True))
         QTimer.singleShot(6000, assoc_startup_check)
     except Exception as e_inst:
         print(f"No se pudo preparar la apertura de archivos: {e_inst}")
