@@ -30,17 +30,21 @@ instala el programa **solo para tu usuario**, crea los accesos directos con su i
 | Sistema | Qué haces |
 |---|---|
 | **Windows** 10/11 (64 bits) | Abre `install-windows.cmd`. Si SmartScreen avisa: *Más información → Ejecutar de todas formas*. |
-| **macOS** 12+ | Abre `install-macos.zip` y haz doble clic en `Widget Arena.command` (si avisa: clic derecho → *Abrir*). |
+| **macOS** 12+ | Abre `install-macos.zip` y haz doble clic en `Instalar Widget Arena.command` (si avisa: clic derecho → *Abrir*). |
 | **Linux** (glibc) | `curl -fsSL <URL de la página>/dl/install-linux.sh \| bash` |
 
 La primera vez descarga unos cientos de MB (Qt). Volver a ejecutar el instalador **actualiza** el programa y conserva tus notas.
+
+En Windows sale una ventana sencilla, sin consola. Antes de empezar comprueba que el ordenador puede (Windows 10 o 11 de 64 bits, espacio libre, conexión) y lo dice con palabras normales si falta algo. Cierra Widget Arena si está abierto y, si una instalación anterior se quedó a medias, la repara.
+
+**Widgets de la tienda** (Windows): `instalar-tim.cmd` pide el código de compra, instala Widget Arena si hace falta y pone a Tim en el escritorio. Si ya tienes Widget Arena, basta con el menú de la bandeja › *Canjear código*.
 
 **Desinstalar:** en Windows, *Configuración → Aplicaciones → Widget Arena*. En Linux/macOS, `bash ~/.local/share/WidgetArena/uninstall.sh`
 (macOS: `~/Library/Application Support/WidgetArena/uninstall.sh`). Te pregunta si quieres borrar también tus datos.
 
 ### Por qué el sistema avisa
 Los instaladores no están firmados con un certificado de pago, así que Windows y macOS avisan ante cualquier archivo descargado que no conocen.
-Todo el código está en este repositorio (`installers/`) para que puedas leerlo antes de ejecutarlo.
+Los instaladores los genera [py-installer](https://github.com/enderHugin/py-installer) a partir de `py-installer.toml`: todo el código está a la vista para que puedas leerlo antes de ejecutarlo.
 
 ## Primer arranque
 
@@ -164,8 +168,9 @@ compila un ejecutable o deja el programa en modo portable.
 - `defaults/`: lo que se copia en el primer arranque (notas de bienvenida, perfil de ejemplo, estilo de nota y el pack de ejemplo en `defaults/packs/`).
 - `docs/FORMATO-WAPACK.md`: especificación del formato de los packs.
 - `docs/FORMATOS-ARCHIVO.md`: especificación de `.waset`, `.wawidget`, `.wapaper` y `.waframe`.
-- `installers/`: `install-windows.cmd` (con PowerShell dentro) e `install-unix.sh` (Linux y macOS). Descargan `uv`, un Python 3.12 propio, y llaman a `herramientas.py install`.
-- `site/` y `tools/build_site.sh`: la página con el botón único y el montaje de lo que se publica.
+- `py-installer.toml`: los instaladores (Windows, Linux y macOS), `update.json` y la página los hace [py-installer](https://github.com/enderHugin/py-installer). Descargan `uv` y un Python 3.12 propio.
+- `tools/pyi_post_install.py`: el paso propio al instalar (dónde están tus notas, restos del instalador anterior, el lanzador con registro y, en Linux, las librerías del sistema para Qt).
+- `site/`: la página con el botón único. `tools/site_extras.py` añade fuentes, packs de ejemplo, la tienda (`tienda/`) y el sitemap. `tools/build_site.sh` lo monta todo en local.
 - `.github/workflows/pages.yml`: publica la página en GitHub Pages en cada cambio; calcula las URLs solo.
 
 ### Activar la página (una sola vez)
@@ -184,7 +189,7 @@ Si el acceso del menú no abre nada o el instalador falla, hay archivos de regis
 | Qué | Windows | Linux | macOS |
 |---|---|---|---|
 | Instalación | `%LOCALAPPDATA%\WidgetArena\logs\instalacion.log` | `~/.local/share/WidgetArena/logs/instalacion.log` | `~/Library/Application Support/WidgetArena/logs/instalacion.log` |
-| Arranque (lo que pasa al pulsar el icono) | `%LOCALAPPDATA%\Programs\WidgetArena\arranque.log` | `~/.local/share/WidgetArena/app/arranque.log` | `~/Applications/WidgetArena/arranque.log` |
+| Arranque (lo que pasa al pulsar el icono) | `%LOCALAPPDATA%\Programs\WidgetArena\arranque.log` | `~/.local/share/WidgetArena/app/arranque.log` | `~/Library/Application Support/WidgetArena/app/arranque.log` |
 | El programa en marcha | `%APPDATA%\WidgetArena\data\logs\` | `~/.local/share/WidgetArena/data/logs/` | `~/Library/Application Support/WidgetArena/data/logs/` |
 
 Si abres una incidencia, adjunta `instalacion.log` y `arranque.log`.

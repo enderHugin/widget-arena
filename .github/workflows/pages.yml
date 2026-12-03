@@ -1,9 +1,13 @@
+# pages.yml
+# Publica la pagina, los instaladores y update.json con py-installer (https://github.com/enderHugin/py-installer),
+# mas lo propio de Widget Arena (tools/site_extras.py). Antes de publicar, instala de verdad en Windows.
 name: Publicar página e instaladores
 
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'installers/**', 'assets/**', 'tools/**', 'defaults/**', 'docs/**', 'widget_arena.py', 'herramientas.py', 'pyi_update.py', 'VERSION', 'NOVEDADES.md', '.github/workflows/pages.yml']
+    paths: ['site/**', 'assets/**', 'tools/**', 'defaults/**', 'tienda/**', 'widget_arena.py', 'herramientas.py',
+            'VERSION', 'NOVEDADES.md', 'py-installer.toml', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -15,27 +19,118 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+env:
+  PYI_REF: 353a3d05037d0f61703010ce18b92aad12a4c723     # la misma version de py-installer que en "uses:" (mas abajo)
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Comprobar que el programa compila y que los instaladores no tienen errores de sintaxis
+      - uses: enderHugin/py-installer@353a3d05037d0f61703010ce18b92aad12a4c723
+        id: pyi
+      - name: Lo propio de Widget Arena (fuentes, packs, tienda, sitemap)
+        run: python3 tools/site_extras.py _site "${{ steps.pyi.outputs.base-url }}"
+      - name: Comprobaciones
         run: |
-          python3 -m py_compile widget_arena.py herramientas.py pyi_update.py
-          bash -n installers/install-unix.sh
-      - name: Montar el sitio (la URL base se calcula sola)
-        run: |
-          OWNER="${GITHUB_REPOSITORY%%/*}"; REPO="${GITHUB_REPOSITORY#*/}"
-          if [ "$REPO" = "$OWNER.github.io" ]; then BASE="https://$OWNER.github.io"; else BASE="https://$OWNER.github.io/$REPO"; fi
-          bash tools/build_site.sh "$BASE" _site "https://github.com/$GITHUB_REPOSITORY"
+          for f in index.html sitemap.xml dl/install-windows.cmd dl/install-linux.sh dl/install-macos.zip dl/instalar-tim.cmd \
+                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip; do
+            test -f "_site/$f" || { echo "falta $f"; exit 1; }
+          done
+          python3 - <<'EOF'
+          import json
+          u = json.load(open('_site/dl/update.json'))
+          assert {'widget_arena.py', 'herramientas.py', 'pyi_update.py'} <= set(u['files']) and u['pack'] > 0, u
+          t = json.load(open('_site/dl/tienda.json'))
+          assert t['productos']['tim']['instalador'].endswith('/dl/instalar-tim.cmd'), t
+          EOF
+          ! grep -q '__BASE_URL__\|__VERSION__\|__PACK__' _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
+  instalar-windows:
+    # instala de verdad Widget Arena en Windows desde el sitio recien montado (servido en local): primero sobre
+    # una instalacion "anterior" simulada (restos del instalador viejo), luego "Instalar Tim" con un codigo
+    runs-on: windows-latest
+    env:
+      WA_NO_LAUNCH: '1'
+      PYI_NO_PAUSE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: enderHugin/py-installer
+          ref: ${{ env.PYI_REF }}
+          path: _pyi
+      - name: Montar y servir el sitio en local
+        shell: bash
+        run: |
+          python -m pip install -q pillow
+          python _pyi/pyi.py build --app . --base http://127.0.0.1:8765 --out _site
+          python tools/site_extras.py _site http://127.0.0.1:8765
+          (cd _site && nohup python -m http.server 8765 --bind 127.0.0.1 > ../http.log 2>&1 &)
+          for i in $(seq 1 20); do curl -fsS --max-time 2 http://127.0.0.1:8765/dl/update.json > /dev/null && exit 0; sleep 1; done; exit 1
+      - name: Simular la instalacion anterior (herramientas.py)
+        shell: pwsh
+        run: |
+          $prog = Join-Path $env:LOCALAPPDATA 'Programs\WidgetArena'
+          New-Item -ItemType Directory -Force -Path $prog | Out-Null
+          $notas = Join-Path $env:RUNNER_TEMP 'mis-notas'
+          New-Item -ItemType Directory -Force -Path $notas | Out-Null
+          Set-Content (Join-Path $notas 'nota.txt') 'no me borres'
+          @{ installed = $true; app = 'WidgetArena'; data_dir = $notas; cache_dir = (Join-Path $env:RUNNER_TEMP 'cache') } | ConvertTo-Json | Set-Content (Join-Path $prog 'widget_arena_location.json')
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'WidgetArena.lnk'
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = 'C:\Windows\notepad.exe'; $s.Save()
+          @{ installed = $true; app = 'WidgetArena'; shortcuts = @($lnk) } | ConvertTo-Json | Set-Content (Join-Path $prog 'install_manifest.json')
+          New-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WidgetArena' -Force | Out-Null
+          'instalacion anterior simulada'
+      - name: Instalar
+        shell: cmd
+        run: call _site\dl\install-windows.cmd
+      - name: Comprobar
+        shell: pwsh
+        run: |
+          $prog = Join-Path $env:LOCALAPPDATA 'Programs\WidgetArena'
+          foreach ($f in 'widget_arena.py', 'widget_arena_lanzador.pyw', 'herramientas.py', 'pyi_update.py', 'install_info.json', 'icon.ico', 'defaults\config.json', 'defaults\fonts\Kalam-Bold.ttf', 'tools\pyi_post_install.py', '.venv\Scripts\pythonw.exe') {
+            if (-not (Test-Path (Join-Path $prog $f))) { throw "falta $f" }
+          }
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          & "$prog\.venv\Scripts\python.exe" -c "import numpy, certifi; from PySide6 import QtWidgets, QtWebEngineWidgets; print('ok')"
+          if ($LASTEXITCODE -ne 0) { throw 'no cargan las librerias' }
+          $loc = Get-Content (Join-Path $prog 'widget_arena_location.json') -Raw | ConvertFrom-Json
+          if ($loc.data_dir -ne (Join-Path $env:RUNNER_TEMP 'mis-notas')) { throw ('cambio donde estan las notas: ' + $loc.data_dir) }
+          if (-not (Test-Path (Join-Path $loc.data_dir 'nota.txt'))) { throw 'se perdio una nota' }
+          $menu = [Environment]::GetFolderPath('Programs')
+          if (Test-Path (Join-Path $menu 'WidgetArena.lnk')) { throw 'quedo el acceso directo anterior' }
+          if (-not (Test-Path (Join-Path $menu 'Widget Arena.lnk'))) { throw 'falta el acceso directo' }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WidgetArena') { throw 'quedo la entrada anterior en Aplicaciones instaladas' }
+          if (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\widget-arena')) { throw 'falta la entrada en Aplicaciones instaladas' }
+          'OK'
+      - name: Instalar Tim (con codigo, con la ventana)
+        shell: pwsh
+        run: |
+          $log = "$env:LOCALAPPDATA\WidgetArena\logs\instalacion.log"
+          $n0 = (Get-Content $log).Count
+          $env:PYI_AUTO = '1'
+          $env:WA_CODIGO = 'tim-prwe-bade-c1er-rten'
+          cmd /c "_site\dl\instalar-tim.cmd"
+          $rc = $LASTEXITCODE
+          $new = (Get-Content $log | Select-Object -Skip $n0) -join "`n"
+          if ($rc -ne 0) { $new | Out-Host; throw ('fallo: ' + $rc) }
+          if ($new -notmatch 'al abrir: "widget_arena_lanzador.pyw" --canjear TIM-') { $new | Out-Host; throw 'no pasa el codigo al programa' }
+          'OK'
+      - name: Registro (si algo falla)
+        if: failure()
+        shell: bash
+        run: tail -n 120 "$LOCALAPPDATA/WidgetArena/logs/instalacion.log" || true
+
   deploy:
-    needs: build
+    needs: [build, instalar-windows]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

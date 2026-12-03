@@ -559,7 +559,8 @@ def status(p, program_dir=None):
 
 
 LAUNCHER_SRC = r'''# Lanzador de __APP__ (lo crea herramientas.py; no hace falta tocarlo).
-# Arranca el programa SIN ventana de consola y deja todo lo que escriba en "arranque.log" (junto a este archivo).
+# Arranca el programa SIN ventana de consola (con los argumentos que reciba) y deja todo lo que escriba en
+# "arranque.log" (junto a este archivo).
 # Si el programa no llega a abrirse, avisa con una ventana que dice por que y donde esta el registro.
 import os
 import subprocess
@@ -670,7 +671,7 @@ def main():
         kw["start_new_session"] = True
     t0 = time.time()
     with open(LOG, "ab") as out:
-        p = subprocess.Popen([py, "-u", SCRIPT], cwd=HERE, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env, **kw)
+        p = subprocess.Popen([py, "-u", SCRIPT] + sys.argv[1:], cwd=HERE, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env, **kw)
     log("lanzado con %s (pid %d)" % (py, p.pid))
     rc = None
     while time.time() - t0 < WAIT:
@@ -683,7 +684,7 @@ def main():
         return
     dur = time.time() - t0
     log("TERMINO a los %.1f s con codigo %s" % (dur, rc))
-    if rc != 0 or dur < 3:
+    if rc != 0:                          # codigo 0 enseguida: otra copia que le pasa lo suyo a la que ya estaba abierta
         fail("El programa se cerro a los %.0f segundos (codigo %s)." % (dur, rc))
 
 

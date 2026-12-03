@@ -47,9 +47,9 @@ Cada cambio que llega a los usuarios es un **pack** con número (`APP_PACK` en `
 - t210b necesita dos pantallas falsas: `regresion.sh` ya le pasa `pantallas_2.json`.
 
 ## La web
-- `site/index.html` + `tools/build_site.sh` → `.github/workflows/pages.yml` → https://enderhugin.github.io/widget-arena/
+- `site/index.html` + `py-installer.toml` (instaladores, con [py-installer](https://github.com/enderHugin/py-installer)) + `tools/site_extras.py` → `.github/workflows/pages.yml` → https://enderhugin.github.io/widget-arena/ (antes de publicar instala de verdad en Windows)
 - Visitas y descargas: GoatCounter (`enderhugin.goatcounter.com`, código `SITE.goatcounter` en `site/index.html`). El contador público para enseñar las descargas en la web está desactivado en GoatCounter.
-- Google Search Console: verificado con `site/google90bee15042533fc7.html`. **No borrar ese archivo.** `build_site.sh` genera `sitemap.xml`.
+- Google Search Console: verificado con `site/google90bee15042533fc7.html`. **No borrar ese archivo.** `tools/site_extras.py` genera `sitemap.xml`.
 
 ## La tienda (pack 225)
 - Formato y herramienta: [FORMATOS-ARCHIVO.md](FORMATOS-ARCHIVO.md#widgets-de-la-tienda-desde-el-pack-225) y `tools/tienda.py`.

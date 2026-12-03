@@ -1,0 +1,56 @@
+# py-installer.toml
+# Instaladores de Widget Arena (Windows, Linux y macOS), su update.json y la pagina, con py-installer:
+# https://github.com/enderHugin/py-installer. Lo propio de Widget Arena que no hace py-installer
+# (fuentes, packs de ejemplo, la tienda, sitemap) lo anade tools/site_extras.py despues.
+
+[app]
+id = "widget-arena"
+name = "Widget Arena"
+entry = "widget_arena.py"
+description = "Notas, relojes y widgets en tu escritorio"
+files = ["herramientas.py"]
+folder = "WidgetArena"        # las mismas carpetas del instalador anterior: una actualizacion encuentra todo donde estaba
+env_prefix = "WA"             # WA_NO_LAUNCH, WA_CODIGO... como antes
+min_free_mb = 1600            # Qt con su navegador web ocupa mucho: sin este espacio se quedaria a medias
+close_any = true              # cierra tambien Widget Arena abierto desde otra carpeta (una copia portable)
+launcher = "widget_arena_lanzador.pyw"   # lo deja tools/pyi_post_install.py: registro del arranque y aviso si no se abre
+
+[icon]
+png = "assets/icon.png"
+ico = "assets/icon.ico"
+icns = "assets/icon.icns"
+
+[deps]
+required = ["PySide6", "numpy", "certifi"]
+
+[check]
+code = "import numpy, certifi; from PySide6 import QtWidgets, QtWebEngineWidgets"
+env = { QT_QPA_PLATFORM = "offscreen" }
+
+[data]
+# notas de bienvenida, plantillas, fuentes y el pack de ejemplo: son del programa (el programa copia a tus
+# datos lo que necesite), asi que al reinstalar se ponen los nuevos
+zip = "defaults"
+dest = "defaults"
+replace = true
+
+[site]
+dir = "site"
+# los nombres de siempre: la pagina y los enlaces que ya circulan llevan a estos
+windows_name = "install-windows.cmd"
+linux_name = "install-linux.sh"
+macos_name = "install-macos.zip"
+
+[hooks]
+# donde estan tus notas, restos del instalador anterior y (Linux) librerias del sistema para Qt
+post_install = "tools/pyi_post_install.py"
+
+# "Instalar Tim": pide el codigo de compra, instala Widget Arena si falta y al abrirlo Tim aparece en el escritorio
+[[variant]]
+id = "tim"
+name = "Tim"
+file = "instalar-tim.cmd"
+image = "tienda/tim.png"
+code_prefix = "TIM"
+code_check = "crockford16"
+args = ["--canjear", "{code}"]

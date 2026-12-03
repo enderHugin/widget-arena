@@ -1,3 +1,9 @@
+## Instalador nuevo · 2026-12-03
+- **Windows:** el instalador es una ventana sencilla, sin consola. Antes de empezar comprueba que el ordenador puede (Windows 10 u 11 de 64 bits, espacio libre, conexión) y, si falta algo, lo dice con palabras normales y deja reintentar.
+- Cierra Widget Arena si está abierto y, si una instalación anterior se quedó a medias (por ejemplo, con el disco lleno), la repara.
+- **Instalar Tim:** pide el código de compra y, si está mal escrito, lo dice al momento. Al terminar, Tim aparece en el escritorio.
+- Tus notas siguen donde estaban. Los instaladores los hace ahora [py-installer](https://github.com/enderHugin/py-installer), el mismo que usan cam-ui y md-reader.
+
 ## Pack 226 · 2026-12-03
 - **Canjear código:** en el menú de la bandeja, *Canjear código...* Escribes el código de compra de un widget de la tienda (por ejemplo `TIM-XXXX-XXXX-XXXX-XXXX`) y el programa lo descarga, lo comprueba y lo pone en tu escritorio. Ya no hace falta bajar ningún archivo.
   - Si ya lo tenías en el escritorio, no pone otro.
