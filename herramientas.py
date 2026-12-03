@@ -380,7 +380,9 @@ def install_missing(p, py_exe, log=None):
     mods = [m for m in needed_modules(p) if not m[2].startswith("no aplica")]
     st = check_modules(py_exe, mods)
     pkgs = sorted({pip for n, pip, _x in mods if not st.get(n)})
+    pip_failed = False
     if pkgs and not pip_install(py_exe, pkgs, log):
+        pip_failed = True              # puede haber dejado paquetes a medias que se importan pero no funcionan
         say(log, "    AVISO: pip no pudo instalar todo")
     st = check_modules(py_exe, mods)
     subs = qt_submodules(p)
@@ -397,6 +399,8 @@ def install_missing(p, py_exe, log=None):
             if bad:
                 say(log, "    AVISO: siguen sin estar: %s" % ", ".join(bad))
     left = [pip for n, pip, _x in mods if not check_modules(py_exe, [(n, pip, "")]).get(n)]
+    if pip_failed and not left:
+        left = ["(pip no termino: pueden quedar librerias a medias)"]
     return (not left), sorted(set(left))
 
 
