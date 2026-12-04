@@ -1,3 +1,8 @@
+## Tim, versión 4 · 2026-12-04
+- La cabeza va detrás del jersey, con un cuello nuevo; las rayas siguen la forma del jersey (curvadas e inclinadas como él) y la manga ya no tiene línea en el hombro.
+- En «mirar», el cuello del jersey cambia en los fotogramas en que baja la cabeza, para no taparle la cara; y mirando abajo, el hocico va hacia el lado bueno.
+- Con Widget Arena 230: con el ratón de la cintura para abajo te mira; más arriba, se pone contento. Los códigos de siempre sirven.
+
 ## Pack 230 · 2026-12-04
 - **Personajes con cintura:** si un personaje animado dice dónde tiene la cintura, con el ratón encima de ella para abajo te mira hacia abajo (siguiendo el ratón de un lado a otro), y de la cintura para arriba hace lo de siempre con el ratón encima (Tim se pone contento). En el `anim.json` de una carpeta de fotogramas: `"cintura": 0.85` (la fracción del alto).
 
