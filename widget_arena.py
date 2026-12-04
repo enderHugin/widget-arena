@@ -2929,8 +2929,13 @@ def anim_meta_parse(txt):
             lk = [float(lk[0]), float(lk[1])] if isinstance(lk, (list, tuple)) and len(lk) == 2 and all(0 <= float(v) <= 1 for v in lk) else None
         except (TypeError, ValueError):
             lk = None
+        wst = d.get('waist')                           # [PACK230] la cintura (fraccion del alto): con el raton de ahi para abajo, mira abajo
+        try:
+            wst = float(wst) if wst is not None and 0.0 < float(wst) < 1.0 else None
+        except (TypeError, ValueError):
+            wst = None
         return {'v': int(d.get('v', 1) or 1), 'fw': fw, 'fh': fh, 'cols': cols, 'n': n, 'rows': (n + cols - 1) // cols,
-                'fps': gfps, 'att': atts, 'default': dflt, 'pixel': bool(d.get('pixel', False)), 'scale': sc, 'look': lk}
+                'fps': gfps, 'att': atts, 'default': dflt, 'pixel': bool(d.get('pixel', False)), 'scale': sc, 'look': lk, 'waist': wst}
     except (TypeError, ValueError, KeyError):
         return None
 
@@ -3165,8 +3170,8 @@ def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS, pi
     raw = {'v': 1, 'fw': cw, 'fh': ch, 'cols': cols, 'n': n, 'fps': gfps, 'att': matts, 'default': default}
     if pixel:
         raw['pixel'] = True
-    for k_, v_ in (extra or {}).items():               # [PACK223] scale, look
-        if k_ in ('scale', 'look') and v_ is not None:
+    for k_, v_ in (extra or {}).items():               # [PACK223] scale, look ([PACK230] waist)
+        if k_ in ('scale', 'look', 'waist') and v_ is not None:
             raw[k_] = v_
     if out_path:
         from PySide6.QtGui import QImageWriter
@@ -3382,8 +3387,15 @@ class AnimCreateDialog(QDialog):
         """[PACK223] Lo que va en la descripcion ademas de las actitudes: tamano en pantalla y desde donde mira."""
         lk = self._folder_cfg.get('mirar_centro') or self._folder_cfg.get('look_center') or self._folder_cfg.get('look')
         v = self.sp_scale.value()
-        return {'scale': (v / 100.0) if v != 100 else None,
-                'look': [float(lk[0]), float(lk[1])] if isinstance(lk, (list, tuple)) and len(lk) == 2 else None}
+        out = {'scale': (v / 100.0) if v != 100 else None,
+               'look': [float(lk[0]), float(lk[1])] if isinstance(lk, (list, tuple)) and len(lk) == 2 else None}
+        wst = self._folder_cfg.get('cintura', self._folder_cfg.get('waist'))     # [PACK230]
+        try:
+            if wst is not None and 0.0 < float(wst) < 1.0:
+                out['waist'] = float(wst)
+        except (TypeError, ValueError):
+            pass
+        return out
 
     def load_folder(self, folder):
         specs, dflt, self._folder_cfg = anim_scan_folder(folder, with_cfg=True)
@@ -3737,6 +3749,8 @@ class _AnimPet(QObject):
     - mirar: si el raton se mueve, el widget lo mira con la actitud de papel 'mirar' (fotograma 1 de frente; los demas, direcciones
       repartidas empezando a la derecha y en contra del reloj); cuando el raton se queda quieto, vuelve a su actitud.
     - encima / clic: con el raton encima, la actitud 'encima'; al hacer clic, la actitud 'clic' (y luego, la suya).
+      [PACK230] Si la animacion dice donde tiene la cintura ('waist'), con el raton encima de la cintura para abajo mira abajo, al raton
+      (con su actitud 'mirar'); de la cintura para arriba, la de 'encima'.
     - pasear: de vez en cuando anda un trecho a la derecha o a la izquierda (actitud 'andar'; hacia la izquierda, 'andar_izq' o 'andar'
       en espejo), sin salirse de su pantalla, y se queda donde acaba (sin entrar en deshacer).
     No cambia lo guardado del widget salvo su posicion al terminar un paseo."""
@@ -3850,6 +3864,10 @@ class _AnimPet(QObject):
             if now < self.react_until:
                 return
             self.to_idle()
+        if c['react'] and over and not busy and 'mirar' in r and self._below_waist(cur):      # [PACK230] mira abajo, al raton
+            self.state = 'look'
+            w.anim_runtime(att=r['mirar'], idx=self._look_index(r['mirar'], cur), hold=True, rflip=False)
+            return
         if c['react'] and 'encima' in r and over and not busy:
             if self.state != 'hover':
                 self.state = 'hover'
@@ -3866,6 +3884,14 @@ class _AnimPet(QObject):
         if c['walk'] and 'andar' in r and not busy and not over and now >= self.next_walk:
             self.next_walk = now + self._interval()
             self._walk_start(r)
+
+    def _below_waist(self, cur):
+        """[PACK230] El raton esta de la cintura para abajo (si la animacion dice donde tiene la cintura)."""
+        wst = (self.w._l2_anim or {}).get('waist')
+        if not wst:
+            return False
+        lab = self.w.layer2_label
+        return lab.height() > 0 and lab.mapFromGlobal(cur).y() >= lab.height() * float(wst)
 
     def _look_index(self, att_name, cur):
         """Fotograma de 'mirar' segun donde esta el raton: 0 si esta encima de la cara; si no, la direccion mas cercana."""
@@ -17058,7 +17084,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 229                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 230                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")

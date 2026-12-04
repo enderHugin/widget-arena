@@ -43,6 +43,7 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
 - Cada actitud es un tramo de fotogramas (`start`, `count`), con sus fotogramas por segundo (`fps`). Si no se repite (`loop: false`), al terminar se queda en el último fotograma o pasa a la actitud `next`. Con `flip`, los fotogramas se ven en espejo (así se reutilizan, por ejemplo, para andar hacia el otro lado).
 - `default` es la actitud con la que empieza.
 - `scale` y `look` (desde el pack 223): `scale` es el tamaño en pantalla de un widget nuevo respecto al dibujo. `look` es desde dónde mira, en fracciones del fotograma (la cabeza). En el `anim.json` se escriben `"escala": 0.5` y `"mirar_centro": [0.59, 0.33]`.
+- `waist` (desde el pack 230): la cintura, en fracción del alto del fotograma. Con el ratón encima del personaje de la cintura para abajo, mira abajo, al ratón (con su actitud de papel `mirar`); de la cintura para arriba, la de papel `encima`. Sin `waist`, todo el personaje cuenta como `encima`. En el `anim.json` se escribe `"cintura": 0.85`.
 - `pixel` (desde el pack 222): pixel art. Se escala sin suavizar, y un widget nuevo sale a un múltiplo exacto del dibujo. En el `anim.json` de una carpeta, también `"pixel": true`.
 - `role` (desde el pack 220) es el **papel** de la actitud en el comportamiento del widget:
 
@@ -51,7 +52,7 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
   | `andar` | Andar hacia la derecha cuando pasea. |
   | `andar_izq` | Andar hacia la izquierda. Si no hay, se usa `andar` en espejo. |
   | `mirar` | Mirar al ratón. El fotograma 1 mira de frente (ratón encima de la cara). Los demás son direcciones repartidas por igual, empezando a la derecha y en contra del reloj: con 9 fotogramas, derecha, arriba-derecha, arriba, arriba-izquierda, izquierda, abajo-izquierda, abajo y abajo-derecha. |
-  | `encima` | Con el ratón encima. |
+  | `encima` | Con el ratón encima (si hay `waist`, de la cintura para arriba). |
   | `clic` | Al hacer clic. Si no se repite, al terminar vuelve a la suya. |
   | `doble` | Al hacer doble clic (desde el pack 227). Si no hay, el doble clic repite la de `clic`. En un widget animado el doble clic **no lo oculta** (eso, en su menú o con Ctrl + doble clic, que oculta todos). |
 

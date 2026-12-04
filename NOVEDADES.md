@@ -1,3 +1,6 @@
+## Pack 230 · 2026-12-04
+- **Personajes con cintura:** si un personaje animado dice dónde tiene la cintura, con el ratón encima de ella para abajo te mira hacia abajo (siguiendo el ratón de un lado a otro), y de la cintura para arriba hace lo de siempre con el ratón encima (Tim se pone contento). En el `anim.json` de una carpeta de fotogramas: `"cintura": 0.85` (la fracción del alto).
+
 ## Tim, versión 3 · 2026-12-04
 - Mirando arriba del todo, los brazos salen por detrás del jersey (antes se veía su borde encima, como una V en los hombros). Con Widget Arena 229 o posterior se ofrece solo; los códigos de siempre sirven.
 
