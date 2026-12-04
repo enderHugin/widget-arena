@@ -1,3 +1,6 @@
+## Tim, versión 3 · 2026-12-04
+- Mirando arriba del todo, los brazos salen por detrás del jersey (antes se veía su borde encima, como una V en los hombros). Con Widget Arena 229 o posterior se ofrece solo; los códigos de siempre sirven.
+
 ## Pack 229 · 2026-12-04
 - **Los widgets de la tienda se actualizan.** Cuando Widget Arena mira si hay versión nueva (al rato de abrirlo y luego cada cierto tiempo, o con *Buscar actualizaciones*), mira también tus widgets de la tienda. Si uno tiene versión nueva, la baja, la comprueba y te pregunta, con lo que trae de nuevo.
   - *Actualizar* lo cambia en todos tus sets, en su sitio, con su tamaño y sus ajustes (velocidad, espejo...). Si el dibujo nuevo tiene otras proporciones, no se deforma: mantiene el ancho y ajusta el alto. Tu código sirve igual.
