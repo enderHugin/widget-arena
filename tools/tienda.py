@@ -146,7 +146,8 @@ def cmd_empaquetar(a, N):
     if not cods:
         sys.exit("No hay codigos de '%s': crea alguno con 'codigos'." % a.producto)
     nombre = a.nombre or a.producto.capitalize()
-    info = {'producto': a.producto, 'nombre': nombre, 'autor': a.autor, 'url': a.url, 'licencia': a.licencia, 'version': a.version}
+    info = {'producto': a.producto, 'nombre': nombre, 'autor': a.autor, 'url': a.url, 'licencia': a.licencia, 'version': a.version,
+            'unico': bool(getattr(a, 'unico', False))}          # [PACK228] un personaje: uno por set
     with open(a.widget, 'rb') as f:
         out = N['tienda_empaquetar'](f.read(), info, cods, seed, kid, _aviso(nombre))
     with open(a.salida, 'wb') as f:
@@ -190,6 +191,7 @@ def main(argv=None):
     s.add_argument('--licencia', default='')
     s.add_argument('--version', default='1')
     s.add_argument('--clave', default='')
+    s.add_argument('--unico', action='store_true', help='un personaje: solo puede haber uno en cada set')
     s = sub.add_parser('comprobar')
     s.add_argument('archivo')
     s.add_argument('codigo', nargs='?')

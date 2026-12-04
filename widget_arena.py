@@ -16997,7 +16997,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 227                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 228                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -18950,6 +18950,7 @@ def tienda_empaquetar(widget_bytes, info, codigos, seed, id_clave, aviso=None):
     man = {'formato': TIENDA_FORMATO, 'v': 1, 'clave': str(id_clave), 'producto': p,
            'nombre': str(info.get('nombre') or p), 'autor': str(info.get('autor') or ''), 'url': str(info.get('url') or ''),
            'licencia': str(info.get('licencia') or ''), 'version': str(info.get('version') or '1'),
+           'unico': bool(info.get('unico')),                      # [PACK228] un personaje: uno por set
            'creado': _tdt.datetime.now().isoformat(timespec='seconds'),
            'contenido': {'archivo': 'contenido.bin', 'sha256': _th.sha256(enc).hexdigest(), 'nonce': nonce.hex(), 'bytes': len(widget_bytes)},
            'codigos': lst}
@@ -19305,13 +19306,19 @@ def _tienda_tmpdir():
 def tienda_marca(man):
     """Lo que queda en el widget importado para saber que es de la tienda."""
     return {'producto': man.get('producto'), 'nombre': man.get('nombre'), 'autor': man.get('autor'), 'url': man.get('url') or TIENDA_URL,
-            'licencia': man.get('licencia'), 'version': man.get('version')}
+            'licencia': man.get('licencia'), 'version': man.get('version'), 'unico': bool(man.get('unico'))}
 
 
 def tienda_de(td):
     """La marca de la tienda de un widget (dict) o None si es uno normal."""
     t = td.get('tienda') if isinstance(td, dict) else None
     return t if isinstance(t, dict) and t.get('producto') else None
+
+
+def widget_unico(td):
+    """[PACK228] La clave de un widget que solo puede estar una vez en cada set (un personaje de la tienda), o None."""
+    t = tienda_de(td)
+    return ('tienda:' + str(t['producto'])) if t and t.get('unico') else None
 
 
 def tienda_quitar(notes):
@@ -32118,6 +32125,8 @@ class WidgetManager(QObject):
         if data is None:
             self._osd("El portapapeles no contiene un widget copiado (JSON)" if with_content else "El portapapeles no contiene una forma de papel (JSON)", 2800)
             return False
+        if with_content and self.unico_ya(data, salvo=widget_id):          # [PACK228] pegarlo en otro seria tener dos
+            return False
         old = copy.deepcopy(st['template_data'])
         new = copy.deepcopy(data)
         _zp = new.pop('__imagenes_zip__', None)                  # [PACK126] imagenes que viajaban con lo copiado
@@ -34718,7 +34727,33 @@ class WidgetManager(QObject):
         self._focus_pending = id_map.get(source_widget_id) or getattr(self, '_focus_pending', None)
         return id_map.get(source_widget_id)
 
+    def unico_ya(self, td, salvo=None):
+        """[PACK228] Si td es un personaje que solo puede estar una vez en el set y ya hay uno: lo ensena, lo dice y devuelve su id."""
+        k = widget_unico(td)
+        if not k:
+            return None
+        for w, st in self.global_state.items():
+            if w != salvo and isinstance(st, dict) and widget_unico(st.get('template_data')) == k:
+                try:
+                    if not st.get('enabled', True):
+                        self.toggle_widget_enabled(w, force_state=True)
+                    win = self.widgets.get(w)
+                    if win is not None:
+                        win.show()
+                        win.raise_()
+                    QTimer.singleShot(100, lambda w_=w: self._flash_widget(w_))
+                except Exception:
+                    pass
+                nombre = (tienda_de(td) or {}).get('nombre') or "Este personaje"
+                self._osd("\u00ab%s\u00bb ya est\u00e1 en este set: solo puede haber uno" % nombre, 3500)
+                log_info("Manager", "No se anade otro %s: solo uno por set (ya esta %s)" % (k, w))
+                return w
+        return None
+
     def add_new_widget(self, state=None, template_name=None):
+        if state and self.unico_ya((state or {}).get('template_data')):          # [PACK228] un personaje: uno por set
+            self._last_added_id = None
+            return None
         widget_id_base = f"widget_{int(datetime.datetime.now().timestamp())}"
         _suffix = 0
         _stem = widget_id_base

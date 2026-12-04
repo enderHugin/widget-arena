@@ -1,3 +1,7 @@
+## Pack 228 · 2026-12-04
+- **Personajes de la tienda: uno por set.** Si Tim ya está en el set, no se puede poner otro (ni añadiéndolo, ni clonándolo, ni pegándolo): el programa enseña el que hay, aunque estuviera oculto. En otro set puede estar el suyo.
+- **Tim, versión 2:** cabeza más levantada, brazos colocados de nuevo y los pies al andar ya van hacia delante. Los códigos de siempre sirven.
+
 ## Pack 227 · 2026-12-04
 - **Widgets animados:** el doble clic ya no los oculta: reaccionan (Tim salta). Una animación puede tener su propia actitud para el doble clic (papel *Al hacer doble clic*). Para ocultarlos, su menú; Ctrl + doble clic sigue ocultando todos.
 - **Bandeja:** *Canjear un código de compra...* está ahora dentro de *Tienda de widgets*. Escribes el código y se descarga el widget de ese código. El menú sencillo queda ordenado: lo tuyo, deshacer, la tienda y la ayuda.
