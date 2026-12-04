@@ -7,7 +7,7 @@ instaladores, update.json y app.json):
 - dl/fonts/: fuentes libres (OFL). El programa las baja de aqui si no las encuentra (huella fijada en el codigo).
 - dl/*.wapack y dl/packs.json: packs de ejemplo para descargar (la pagina los lista).
 - dl/tienda/<producto>.wawidget y dl/tienda.json: widgets de la tienda (cifrados y firmados) y su catalogo,
-  que lee "Canjear codigo". Si hay un instalador con codigo para el producto ([[variant]] en
+  que lee "Canjear codigo" (y el aviso de versiones nuevas: version, y de tienda/<producto>.json, novedades y pack_minimo). Si hay un instalador con codigo para el producto ([[variant]] en
   py-installer.toml), el catalogo lo enlaza.
 - sitemap.xml para Search Console."""
 import datetime
@@ -63,7 +63,14 @@ def main(out, base):
         shutil.copyfile(os.path.join(src, f), dst)
         data = open(dst, 'rb').read()
         item = {'nombre': man.get('nombre') or p, 'autor': man.get('autor', ''), 'tienda': man.get('url', ''),
-                'url': base + '/dl/tienda/' + p + '.wawidget', 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)}
+                'url': base + '/dl/tienda/' + p + '.wawidget', 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data),
+                'version': str(man.get('version') or '1')}
+        side = os.path.join(src, p + '.json')          # [PACK229] novedades de esta version y el Widget Arena que necesita (pack_minimo)
+        if os.path.isfile(side):
+            extra = json.load(open(side, encoding='utf-8'))
+            for k in ('novedades', 'pack_minimo'):
+                if extra.get(k) not in (None, ''):
+                    item[k] = extra[k]
         if variants.get(p):
             item['instalador'] = variants[p]
         cat['productos'][p] = item

@@ -2979,6 +2979,16 @@ def anim_meta_for(path, layer_num=2):
         return None
 
 
+def anim_meta_scaled(meta, s):
+    """[PACK229] La misma animacion con los fotogramas a escala s (para guardar la hoja al tamano en que se ve, no al original)."""
+    m = dict(meta)
+    rows = max(1, int(meta['sh']) // max(1, int(meta['fh'])))
+    m['fw'], m['fh'] = max(1, int(round(meta['fw'] * s))), max(1, int(round(meta['fh'] * s)))
+    m['sw'], m['sh'] = m['cols'] * m['fw'], rows * m['fh']
+    m['_esc'], m['_sw0'], m['_sh0'] = s, meta['sw'], meta['sh']
+    return m
+
+
 def anim_att(meta, name=None):
     """La actitud con ese nombre; si no existe, la inicial."""
     for a in meta['att']:
@@ -4492,7 +4502,7 @@ class StickerWindow(QMainWindow):
         
         return f"{hash_name}.png"
 
-    def _load_image(self, path, rotation=0, layer_name="Unknown", layer_num=0):
+    def _load_image(self, path, rotation=0, layer_name="Unknown", layer_num=0, size=None):
         log_debug(layer_name, f"_load_image: Path recibido del JSON: '{path}'")
         
         if not path:
@@ -4565,10 +4575,17 @@ class StickerWindow(QMainWindow):
         _dprint(f"DEBUG [{layer_name}]: Archivo encontrado. Intentando cargar con QPixmap...")
         _memo_key = None
         try:
-            _memo_key = (final_path, os.path.getmtime(final_path))
+            _memo_key = (final_path, os.path.getmtime(final_path)) + ((tuple(size),) if size else ())
         except OSError:
             pass
         pixmap = _PIXMAP_MEMO.get(_memo_key) if _memo_key else None
+        if pixmap is None and size:                # [PACK229] leida ya al tamano pedido (la entera solo existe mientras se lee)
+            from PySide6.QtGui import QImageReader
+            _rd = QImageReader(final_path)
+            _rd.setScaledSize(QSize(int(size[0]), int(size[1])))
+            _img = _rd.read()
+            pixmap = QPixmap.fromImage(_img) if not _img.isNull() else None
+            del _img
         if pixmap is None:
             pixmap = QPixmap(final_path)
             if _memo_key and not pixmap.isNull():
@@ -4984,7 +5001,12 @@ class StickerWindow(QMainWindow):
         l2_geom_dict = l2_data.get('geometry', {'x': 0, 'y': 0, 'w': 400, 'h': 225})
         l2_geom = QRect(l2_geom_dict['x'], l2_geom_dict['y'], l2_geom_dict['w'], l2_geom_dict['h'])
         l2_scaled = l2_data.get('scaled_contents', True)
-        self._anim_init(anim_meta_for(str(l2_data.get('content') or '')) if l2_content_type == 'png' else None, l2_data.get('anim'))      # [PACK219]
+        _am = anim_meta_for(str(l2_data.get('content') or '')) if l2_content_type == 'png' else None
+        if _am is not None:                                # [PACK229] la hoja, al tamano en que se ve: mucha menos memoria
+            _s = self._anim_mem_scale(_am, l2_geom_dict)
+            if _s < 1.0:
+                _am = anim_meta_scaled(_am, _s)
+        self._anim_init(_am, l2_data.get('anim'))      # [PACK219]
 
         l2_rotation = l2_data.get('rotation', 0)
         self.layer2_anim_original_rot = l2_rotation
@@ -5007,6 +5029,10 @@ class StickerWindow(QMainWindow):
                     l2_effects = {"hue": l2_hue, "saturation": 0, "brightness": 0, "contrast": 0, "colorize": False}
             
             l2_cache_filename = self._get_cache_key(l2_path, 0, l2_effects)
+            _am = self._l2_anim if l2_content_type == 'png' else None
+            if _am is not None and _am.get('_esc'):         # [PACK229] la hoja reducida tiene su propia cache
+                _r, _x = os.path.splitext(l2_cache_filename)
+                l2_cache_filename = "%s_a%dx%d%s" % (_r, _am['sw'], _am['sh'], _x)
             os.makedirs(LAYERS_CACHE_DIR, exist_ok=True)
             l2_cache_path = f"{LAYERS_CACHE_DIR}/{l2_cache_filename}"
             
@@ -5021,7 +5047,11 @@ class StickerWindow(QMainWindow):
                     except: pass
                     l2_pixmap_effected_0_rot = None
             
-            base_pixmap_for_preview = self._load_image(l2_path, 0, "Layer 2 (Base)", layer_num=2)
+            base_pixmap_for_preview = self._load_image(l2_path, 0, "Layer 2 (Base)", layer_num=2,
+                                                      size=(_am['sw'], _am['sh']) if _am is not None and _am.get('_esc') else None)
+            if _am is not None and _am.get('_esc') and base_pixmap_for_preview and not base_pixmap_for_preview.isNull() \
+                    and base_pixmap_for_preview.width() == _am['_sw0'] and base_pixmap_for_preview.height() == _am['_sh0']:
+                base_pixmap_for_preview = base_pixmap_for_preview.scaled(_am['sw'], _am['sh'], Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             if base_pixmap_for_preview and not base_pixmap_for_preview.isNull():
                 self.layer2_original_image = base_pixmap_for_preview.toImage()
 
@@ -8257,8 +8287,21 @@ class StickerWindow(QMainWindow):
     def _anim_flip_of(self, att):
         return (bool(att.get('flip')) != bool(self._l2_anim_flip)) != bool(self._l2_anim_rflip)
 
-    def _anim_crop(self, name, idx):
-        """Fotograma idx de la actitud (con su espejo), recortado de la hoja con sus efectos; cacheado."""
+    def _anim_mem_scale(self, meta, geom):
+        """[PACK229] A que escala guardar la hoja: la que pide el tamano de la capa en pantalla (con margen), sin pasar de 1 y en pasos de
+        0,1 (asi agrandar un poco no obliga a leerla otra vez). 1.0 si apenas se ahorra."""
+        try:
+            w, h = float((geom or {}).get('w', 0)), float((geom or {}).get('h', 0))
+            need = max(w / float(meta['fw']), h / float(meta['fh'])) * 1.15      # lo que se ve se pinta en pixeles logicos (tambien con la pantalla al 150 %)
+        except (TypeError, ValueError, ZeroDivisionError, KeyError):
+            return 1.0
+        if need <= 0:
+            return 1.0
+        s = min(1.0, math.ceil(need * 10.0) / 10.0)
+        return s if s <= 0.8 else 1.0
+
+    def _anim_crop(self, name, idx, store=True):
+        """Fotograma idx de la actitud (con su espejo), recortado de la hoja con sus efectos; cacheado (si store)."""
         if not self._anim_ok():
             return None
         a = self._l2_anim
@@ -8274,7 +8317,8 @@ class StickerWindow(QMainWindow):
             pm = self._l2_sheet.copy(anim_frame_rect(a, att['start'] + i))
             if flip:
                 pm = pm.transformed(QTransform().scale(-1, 1))
-            lst[i] = pm
+            if store:
+                lst[i] = pm
         return pm
 
     def _anim_paper_src(self):
@@ -8311,6 +8355,19 @@ class StickerWindow(QMainWindow):
         if w < 1 or h < 1:
             return None
         keep = not l2.get('scaled_contents', True)
+        a0 = self._l2_anim
+        if a0.get('_esc') and not getattr(self, '_anim_reload_pending', False):     # [PACK229] mas grande que la hoja reducida: se vuelve a leer
+            try:
+                need = max(w / float(a0['fw']), h / float(a0['fh']))
+            except (TypeError, ValueError, ZeroDivisionError):
+                need = 1.0
+            if need > 1.05:
+                self._anim_reload_pending = True
+
+                def _rl():
+                    self._anim_reload_pending = False
+                    self.load_template_data(self.current_template_data)
+                QTimer.singleShot(0, _rl)
         att = anim_att(self._l2_anim, self._l2_anim_att)
         try:
             r = round(float(rot or 0) % 360, 3)
@@ -8322,7 +8379,7 @@ class StickerWindow(QMainWindow):
         d = self._anim_disp
         pm = d.get(key)
         if pm is None:
-            src = self._anim_crop(att['name'], idx)
+            src = self._anim_crop(att['name'], idx, store=False)
             if src is None:
                 return None
             tm = Qt.FastTransformation if px else Qt.SmoothTransformation
@@ -8512,6 +8569,10 @@ class StickerWindow(QMainWindow):
     def _on_layer2_rotation_changed(self, rotation_angle):
         if self.layer2_base_pixmap.isNull():
             return
+        try:
+            rotation_angle = float(rotation_angle or 0)
+        except (TypeError, ValueError):
+            rotation_angle = 0.0
         
         try:
             l2_data = self.current_template_data.get('layer2', {})
@@ -16997,7 +17058,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 228                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 229                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -19086,6 +19147,73 @@ def tienda_canjear_bajo(producto, c):
         if tienda_abrir(man, enc, c) is None:
             raise TiendaError("ese c\u00f3digo no es v\u00e1lido para \u00ab%s\u00bb: rev\u00edsalo" % (man.get('nombre') or producto))
     return path, man
+
+
+def tienda_version_mayor(a, b):
+    """[PACK229] La version a es mas nueva que b (numeros por partes: 2 > 1, 1.10 > 1.9; si no son numeros, basta con que sea otra)."""
+    def parts(v):
+        try:
+            return [int(x) for x in str(v).strip().split('.')]
+        except ValueError:
+            return None
+    pa, pb = parts(a), parts(b)
+    if pa is None or pb is None:
+        return str(a).strip() != str(b).strip()
+    return pa > pb
+
+
+def tienda_actualizables(cat, manual=False):
+    """[PACK229] De los widgets canjeados (Mis compras), los que tienen version nueva en el catalogo: [(producto, entrada)].
+    Sin 'manual', no los que se dejaron para mas tarde. Los que necesitan un Widget Arena mas nuevo ('pack_minimo'), aparte: [(p, it)]."""
+    comp = tienda_compras()
+    ok, mas_nuevo = [], []
+    for p in sorted(comp):
+        info = comp[p]
+        it = cat.get(p)
+        if not isinstance(info, dict) or not info.get('codigo') or not isinstance(it, dict) or not it.get('version'):
+            continue
+        if not tienda_version_mayor(it['version'], info.get('version') or '1'):
+            continue
+        try:
+            pm = int(it.get('pack_minimo') or 0)
+        except (TypeError, ValueError):
+            pm = 0
+        if pm > APP_PACK:
+            mas_nuevo.append((p, it))
+        elif manual or str(info.get('saltar') or '') != str(it['version']):
+            ok.append((p, it))
+    return ok, mas_nuevo
+
+
+def tienda_fusionar(old, new):
+    """[PACK229] El widget nuevo de la tienda con lo tuyo del de antes: su sitio, su tamano, su giro y como se mueve (actitud, velocidad,
+    espejo, mirar, pasear...). De lo nuevo: el contenido de la capa 2 (la animacion) y la marca de la tienda (con su version)."""
+    td = copy.deepcopy(old)
+    l2o, l2n = td.setdefault('layer2', {}), (new.get('layer2') or {})
+    for k, v in l2n.items():
+        if k in ('type', 'content') or k not in l2o:
+            l2o[k] = copy.deepcopy(v)
+    an, ao = l2n.get('anim') if isinstance(l2n.get('anim'), dict) else {}, l2o.get('anim') if isinstance(l2o.get('anim'), dict) else {}
+    l2o['anim'] = dict(an, **ao)
+    try:                                   # otras proporciones (otro dibujo, otro formato): lo del autor, a la escala que tu le diste
+        go, gn = (old.get('layer2') or {}).get('geometry') or {}, l2n.get('geometry') or {}
+        if abs((float(go['w']) / float(go['h'])) / (float(gn['w']) / float(gn['h'])) - 1.0) > 0.02:
+            f = float(go['w']) / float(gn['w'])
+            esc = lambda g: {k: (int(round(v * f)) if k in ('x', 'y', 'w', 'h') and isinstance(v, (int, float)) else v) for k, v in g.items()}
+            for lay in ('layer1', 'layer2'):
+                g = (new.get(lay) or {}).get('geometry')
+                if isinstance(g, dict) and isinstance(td.get(lay), dict):
+                    td[lay]['geometry'] = esc(g)
+            gt = new.get('geometry')
+            if isinstance(gt, dict):
+                tg = td.setdefault('geometry', {})
+                for k in ('w', 'h'):
+                    if isinstance(gt.get(k), (int, float)):
+                        tg[k] = int(round(gt[k] * f))
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        pass
+    td['tienda'] = copy.deepcopy(new.get('tienda'))
+    return td
 
 
 TIENDA_PRIMER_ARRANQUE = False          # [PACK227] instalado para un widget de la tienda: este arranque crea la carpeta de datos y trae un codigo
@@ -30371,6 +30499,122 @@ class WidgetManager(QObject):
             self._osd("\u00ab%s\u00bb ya est\u00e1 en tu escritorio" % nombre, 3500)
         return r
 
+    # ---- [PACK229] actualizar los widgets de la tienda
+    def tienda_revisar(self, manual=False):
+        """Mira en la tienda (en otro hilo: no se para nada) si algun widget canjeado tiene version nueva. Si la hay, la deja bajada y
+        comprobada (firma y tu codigo) y la ofrece."""
+        if os.environ.get('WA_OFFLINE') or getattr(self, '_tienda_rev', None) is not None:
+            return
+        if not any(isinstance(v, dict) and v.get('codigo') for v in tienda_compras().values()):
+            return
+        res = {}
+        self._tienda_rev = res
+        import threading
+
+        def work():
+            try:
+                cat = tienda_catalogo()
+                ups, newer = tienda_actualizables(cat, manual)
+                listos = []
+                for p, it in ups:
+                    try:
+                        path, man = tienda_canjear_bajo(p, tienda_compras()[p]['codigo'])
+                        if tienda_version_mayor(man.get('version') or '1', tienda_compras()[p].get('version') or '1'):
+                            listos.append((p, it, path, man))
+                    except Exception as e:
+                        log_warn("Tienda", "No se pudo preparar la version nueva de %s: %s" % (p, e))
+                res['ok'], res['newer'] = listos, newer
+            except Exception as e:
+                res['err'] = str(e)
+            res['done'] = True
+        threading.Thread(target=work, daemon=True).start()
+
+        def poll():
+            if not res.get('done'):
+                QTimer.singleShot(300, poll)
+                return
+            self._tienda_rev = None
+            if res.get('err'):
+                log_warn("Tienda", "No se pudo mirar si hay versiones nuevas: %s" % res['err'])
+                return
+            for p, it in res.get('newer', []):
+                log_info("Tienda", "%s %s necesita un Widget Arena mas nuevo (pack %s)" % (p, it.get('version'), it.get('pack_minimo')))
+            for p, it, path, man in res.get('ok', []):
+                self.tienda_ofrecer(p, it, path, man, manual)
+        QTimer.singleShot(300, poll)
+
+    def tienda_ofrecer(self, p, it, path, man, manual=False):
+        nombre = man.get('nombre') or it.get('nombre') or p
+        v = str(man.get('version') or it.get('version'))
+        box = QMessageBox(self.dialog_parent)
+        box.setWindowTitle("Versi\u00f3n nueva de un widget")
+        box.setIcon(QMessageBox.Information)
+        box.setText("Hay una versi\u00f3n nueva de \u00ab%s\u00bb (%s)." % (nombre, v))
+        nov = str(it.get('novedades') or '').strip()
+        box.setInformativeText(((nov + "\n\n") if nov else "") + "Se cambia en todos tus sets y se queda donde est\u00e1, con su tama\u00f1o y sus ajustes.")
+        b_ok = box.addButton("Actualizar", QMessageBox.AcceptRole)
+        box.addButton("Ahora no", QMessageBox.RejectRole)
+        self._tienda_box = box
+        box.exec()
+        self._tienda_box = None
+        if box.clickedButton() is b_ok:
+            self.tienda_actualizar(p, path, man)
+        else:
+            comp = tienda_compras()
+            if isinstance(comp.get(p), dict):
+                comp[p]['saltar'] = v                  # no se vuelve a ofrecer sola esta version (si al buscar actualizaciones)
+                tienda_compras_guardar(comp)
+
+    def tienda_actualizar(self, p, path, man):
+        """Cambia el widget p por la version de 'path' (ya comprobada) en el set activo, en los apartados en memoria y en los guardados."""
+        try:
+            kind, data = wa_file_read(path)
+            zp = data.pop('__imagenes_zip__', None)
+            if zp:
+                clip_take_images(zp, [data])
+        except Exception as e:
+            log_error("Tienda", "No se pudo abrir la version nueva de %s: %s" % (p, e))
+            self._osd("No se pudo actualizar: %s" % e, 4000)
+            return 0
+        es = lambda st: isinstance(st, dict) and (tienda_de(st.get('template_data')) or {}).get('producto') == p
+        n_w, sets = 0, set()
+        for wid, st in list(self.global_state.items()):
+            if es(st):
+                st['template_data'] = tienda_fusionar(st['template_data'], data)
+                win = self.widgets.get(wid)
+                if win is not None:
+                    win.load_template_data(st['template_data'])
+                n_w += 1
+                sets.add(self.current_profile_name or '')
+        self.save_global_state()
+        for name in self._other_set_names():
+            try:
+                raw = self._read_set_for_edit(name)
+                hit = False
+                for k, st in raw.items():
+                    if es(st):
+                        st['template_data'] = tienda_fusionar(st['template_data'], data)
+                        hit = True
+                        n_w += 1
+                if hit:
+                    path_s = self._profile_path(name)
+                    with open(path_s + '.tmp', 'w', encoding='utf-8') as f:
+                        json.dump(raw, f, indent=4)
+                    os.replace(path_s + '.tmp', path_s)
+                    self._drop_resident(name)          # si estaba apartado en memoria, se vuelve a leer del archivo con lo nuevo
+                    sets.add(name)
+            except Exception as e:
+                log_warn("Tienda", "No se pudo actualizar %s en el set %s: %s" % (p, name, e))
+        comp = tienda_compras()
+        if isinstance(comp.get(p), dict):
+            comp[p].update(tienda_marca(man))
+            comp[p].pop('saltar', None)
+            tienda_compras_guardar(comp)
+        nombre = man.get('nombre') or p
+        log_info("Tienda", "Actualizado %s a la version %s: %d widgets en %d sets" % (p, man.get('version'), n_w, len(sets)))
+        self._osd("\u00ab%s\u00bb actualizado a la versi\u00f3n %s" % (nombre, man.get('version')), 4000)
+        return n_w
+
     def show_tienda_compras(self):
         """[PACK225] Lo que has abierto con su codigo (los codigos sirven para abrirlos en otro equipo)."""
         comp = {k: v for k, v in tienda_compras().items() if isinstance(v, dict) and v.get('codigo')}
@@ -35739,6 +35983,8 @@ class WidgetManager(QObject):
         return ctl
 
     def show_updates(self, check=True):
+        if check:
+            QTimer.singleShot(1500, lambda: self.tienda_revisar(manual=True))          # [PACK229] y los widgets de la tienda
         try:
             return self._updates_ctl().show(check=check)
         except Exception as e:
@@ -38455,6 +38701,10 @@ if __name__ == '__main__':
             QTimer.singleShot(2500 + 500 * _i, lambda c=_c: manager.tienda_canjear(c, auto=True))
         if TIENDA_PRIMER_ARRANQUE:                         # [PACK227] el estudio del equipo, solo y cuando ya esta el widget
             QTimer.singleShot(15000, manager.perf_auto)
+        QTimer.singleShot(40000, manager.tienda_revisar)          # [PACK229] versiones nuevas de los widgets de la tienda; y cada rato
+        manager._tienda_timer = QTimer(manager)
+        manager._tienda_timer.timeout.connect(lambda: manager.tienda_revisar())
+        manager._tienda_timer.start(UPDATE_WATCH_MS)
         QTimer.singleShot(6000, assoc_startup_check)
     except Exception as e_inst:
         print(f"No se pudo preparar la apertura de archivos: {e_inst}")

@@ -1,3 +1,11 @@
+## Pack 229 · 2026-12-04
+- **Los widgets de la tienda se actualizan.** Cuando Widget Arena mira si hay versión nueva (al rato de abrirlo y luego cada cierto tiempo, o con *Buscar actualizaciones*), mira también tus widgets de la tienda. Si uno tiene versión nueva, la baja, la comprueba y te pregunta, con lo que trae de nuevo.
+  - *Actualizar* lo cambia en todos tus sets, en su sitio, con su tamaño y sus ajustes (velocidad, espejo...). Si el dibujo nuevo tiene otras proporciones, no se deforma: mantiene el ancho y ajusta el alto. Tu código sirve igual.
+  - *Ahora no*: no vuelve a preguntar solo por esa versión; con *Buscar actualizaciones* se ofrece otra vez.
+  - Una versión que necesita un Widget Arena más nuevo no se ofrece hasta que Widget Arena se actualiza.
+- **Menos memoria en los personajes:** la hoja de dibujos de una animación se guarda al tamaño en que se ve, y cada dibujo se guarda una sola vez (ya escalado), no dos. Tim, a su tamaño de siempre, pasa de unos 45 MB de imagen a unos 13. Si lo agrandas, vuelve a leer la hoja con más detalle.
+- Arreglado: un error que salía en el registro («Fallo al rotar L2») cuando la capa de abajo aún no tenía giro. No se veía nada raro.
+
 ## Pack 228 · 2026-12-04
 - **Personajes de la tienda: uno por set.** Si Tim ya está en el set, no se puede poner otro (ni añadiéndolo, ni clonándolo, ni pegándolo): el programa enseña el que hay, aunque estuviera oculto. En otro set puede estar el suyo.
 - **Tim, versión 2:** cabeza más levantada, brazos colocados de nuevo y los pies al andar ya van hacia delante. Los códigos de siempre sirven.
