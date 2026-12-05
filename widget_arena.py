@@ -17084,12 +17084,14 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 230                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 231                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
 APP_FILE = os.path.abspath(_a0)
 UPDATE_WATCH_MS = 10 * 60 * 1000          # [PACK182] cada cuanto mira si hay version nueva el vigilante
+TIENDA_REINTENTO_MS = 30 * 1000            # [PACK231] si no es buen momento para preguntar (otra ventana, un menu...), lo vuelve a intentar
+TIENDA_REINTENTOS = 20                     # [PACK231] ... tantas veces (luego, en la proxima vuelta del vigilante)
 WA_DROP_EXTS = ('.wawidget', '.wapaper', '.waframe', '.json')          # [PACK181] lo que un widget acepta que le suelten encima
 _UPDATE_ST = {}
 
@@ -30531,6 +30533,10 @@ class WidgetManager(QObject):
         comprobada (firma y tu codigo) y la ofrece."""
         if os.environ.get('WA_OFFLINE') or getattr(self, '_tienda_rev', None) is not None:
             return
+        if getattr(self, '_tienda_box', None) is not None:          # [PACK231] ya hay una ventanita de la tienda abierta: no se pone otra
+            if manual:
+                self._tienda_box_delante()
+            return
         if not any(isinstance(v, dict) and v.get('codigo') for v in tienda_compras().values()):
             return
         res = {}
@@ -30565,11 +30571,84 @@ class WidgetManager(QObject):
                 return
             for p, it in res.get('newer', []):
                 log_info("Tienda", "%s %s necesita un Widget Arena mas nuevo (pack %s)" % (p, it.get('version'), it.get('pack_minimo')))
-            for p, it, path, man in res.get('ok', []):
-                self.tienda_ofrecer(p, it, path, man, manual)
+            self._tienda_ofrecer_lista(res.get('ok', []), manual)
         QTimer.singleShot(300, poll)
 
+    def _tienda_ofrecer_lista(self, listos, manual=False, intento=0):
+        """[PACK231] Las versiones nuevas, de una en una y cuando se puede: si hay otra ventana o un menu abierto, o estas arrastrando algo,
+        espera y lo vuelve a intentar (buscando actualizaciones a mano, no espera: lo has pedido tu)."""
+        if not listos:
+            return
+        if not manual and self._tienda_ocupado():
+            if intento < TIENDA_REINTENTOS:
+                QTimer.singleShot(TIENDA_REINTENTO_MS, lambda: self._tienda_ofrecer_lista(listos, manual, intento + 1))
+            else:
+                log_info("Tienda", "No se pregunto por las versiones nuevas: el programa estaba ocupado (se preguntara en la proxima vuelta)")
+            return
+        for p, it, path, man in listos:
+            self.tienda_ofrecer(p, it, path, man, manual)
+
+    def _tienda_ocupado(self):
+        """[PACK231] No es buen momento para una ventanita: hay otra de la tienda, otra ventana o un menu abierto, o estas arrastrando algo."""
+        if getattr(self, '_tienda_box', None) is not None:
+            return True
+        try:
+            return (QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None
+                    or QApplication.mouseButtons() != Qt.NoButton)
+        except Exception:
+            return False
+
+    def _tienda_box_delante(self):
+        box = getattr(self, '_tienda_box', None)
+        if box is not None:
+            try:
+                box.raise_()
+                box.activateWindow()
+            except RuntimeError:
+                pass
+
+    def _tienda_en_sets(self, p):
+        """[PACK231] Hay algun widget del producto p en el set activo o en otro set."""
+        es = lambda st: isinstance(st, dict) and (tienda_de(st.get('template_data')) or {}).get('producto') == p
+        if any(es(st) for st in self.global_state.values()):
+            return True
+        for name in self._other_set_names():
+            try:
+                if any(es(st) for st in self._read_set_for_edit(name).values()):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _tienda_hay_que_ofrecer(self, p, man, manual=False):
+        """[PACK231] Lo que se mira justo antes de sacar la ventanita (desde que se miro en la tienda pudo cambiar todo): que no haya otra
+        abierta, que no la hayas contestado ya, que no este ya actualizado y que el widget este en algun set. False: no se pregunta."""
+        if getattr(self, '_tienda_box', None) is not None:          # ya hay una ventanita de la tienda: nunca dos a la vez
+            if manual:
+                self._tienda_box_delante()
+            return False
+        if getattr(getattr(self, '_upd_ctl', None), '_restarting', False):
+            return False                               # Widget Arena se esta actualizando: al volver a abrirse ya mirara
+        comp = tienda_compras()
+        info = comp.get(p)
+        if not isinstance(info, dict) or not info.get('codigo'):
+            return False                               # ya no esta en Mis compras
+        v = str(man.get('version') or '')
+        if not tienda_version_mayor(v or '1', info.get('version') or '1'):
+            return False                               # ya esta en esa version (se actualizo en otra ventanita o desde otro sitio)
+        if not manual and str(info.get('saltar') or '') == v:
+            return False                               # ya dijiste "Ahora no" a esta version
+        if not self._tienda_en_sets(p):                # no esta en ningun set: no hay nada que cambiar; se apunta y no se pregunta
+            info.update(tienda_marca(man))
+            info.pop('saltar', None)
+            tienda_compras_guardar(comp)
+            log_info("Tienda", "%s %s: no esta en ningun set; apuntada la version nueva sin preguntar" % (p, v))
+            return False
+        return True
+
     def tienda_ofrecer(self, p, it, path, man, manual=False):
+        if not self._tienda_hay_que_ofrecer(p, man, manual):          # [PACK231]
+            return
         nombre = man.get('nombre') or it.get('nombre') or p
         v = str(man.get('version') or it.get('version'))
         box = QMessageBox(self.dialog_parent)
@@ -30587,7 +30666,7 @@ class WidgetManager(QObject):
             self.tienda_actualizar(p, path, man)
         else:
             comp = tienda_compras()
-            if isinstance(comp.get(p), dict):
+            if isinstance(comp.get(p), dict) and tienda_version_mayor(v, comp[p].get('version') or '1'):
                 comp[p]['saltar'] = v                  # no se vuelve a ofrecer sola esta version (si al buscar actualizaciones)
                 tienda_compras_guardar(comp)
 

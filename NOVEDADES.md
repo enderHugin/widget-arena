@@ -1,3 +1,10 @@
+## Pack 231 · 2026-12-05
+- **La ventanita «Versión nueva de un widget» ya no se amontona.** Si la dejabas abierta, cada vez que Widget Arena volvía a mirar (cada 10 minutos) ponía otra encima, y luego había que cerrar una detrás de otra. Ahora, antes de sacarla, mira todo:
+  - Si ya hay una abierta, no pone otra; *Buscar actualizaciones* trae delante la que hay.
+  - Si ya contestaste *Ahora no* a esa versión, no vuelve a salir sola; si ya está actualizado, no sale.
+  - Si tienes otra ventana o un menú abierto, o estás arrastrando algo, espera a que termines.
+  - Si ese widget no está en ninguno de tus sets, no pregunta: apunta la versión nueva y listo.
+
 ## Tim, versión 4 · 2026-12-04
 - La cabeza va detrás del jersey, con un cuello nuevo; las rayas siguen la forma del jersey (curvadas e inclinadas como él) y la manga ya no tiene línea en el hombro.
 - En «mirar», el cuello del jersey cambia en los fotogramas en que baja la cabeza, para no taparle la cara; y mirando abajo, el hocico va hacia el lado bueno.
