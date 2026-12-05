@@ -51,6 +51,7 @@ id = "tim"
 name = "Tim"
 file = "instalar-tim.cmd"
 image = "tienda/tim.png"
+logo = "tienda/valivan.png"           # la tienda que lo vende, bajo el dibujo de Tim
 code_prefix = "TIM"
 code_check = "crockford16"
 args = ["--canjear", "{code}"]
