@@ -90,6 +90,7 @@ mi-personaje/
 - Si los fotogramas no son todos del mismo tamaño, cada uno va centrado y apoyado abajo en una celda del tamaño del mayor, para que los pies queden en el suelo.
 - La imagen no se reescala, salvo que la hoja pase de 24 millones de píxeles: entonces se reducen todos los fotogramas por igual, y el diálogo lo avisa.
 - Una carpeta sin subcarpetas es una sola actitud. También se pueden elegir imágenes sueltas o un GIF / WebP animado.
+- **Comprimida** (desde el pack 232): la carpeta también vale metida en un `.zip`, con la carpeta dentro o con su contenido en la raíz, y da igual la extensión (aunque sea `.wawidget`). *Cargar un archivo*, el doble clic o arrastrarla abren la ventana con ella ya cargada. Se descomprime aparte (solo las imágenes y el `anim.json`; hasta 400 MB y 4000 archivos) y se borra al terminar. Un `.zip` con `wa.json`, `pack.json` o `data/` no se toma por una animación.
 
 # Widgets de la tienda (desde el pack 225)
 

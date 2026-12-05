@@ -3101,6 +3101,125 @@ def anim_scan_folder(folder, with_cfg=False):
     return atts, (cfg.get('inicial') or cfg.get('default'))
 
 
+ANIM_ZIP_MAX = 400 << 20                   # [PACK232] lo mas que se descomprime de una animacion en .zip (bytes)
+ANIM_ZIP_FILES = 4000                      # [PACK232] ... y cuantos archivos
+ANIM_CFG_NAMES = ('anim.json', 'animacion.json', 'animaci\u00f3n.json')
+
+
+def _anim_zip_items(z):
+    """[PACK232] (nombre con /, info) de los archivos de un zip, sin carpetas ni la basura de otros sistemas (__MACOSX, .DS_Store, Thumbs.db)."""
+    import posixpath
+    out = []
+    for i in z.infolist():
+        n = i.filename.replace('\\', '/')
+        if n.endswith('/'):
+            continue
+        low = n.lower()
+        b = posixpath.basename(low)
+        if low.startswith('__macosx/') or '/__macosx/' in low or b in ('.ds_store', 'thumbs.db', 'desktop.ini') or b.startswith('._'):
+            continue
+        out.append((n, i))
+    return out
+
+
+def anim_zip_root(path):
+    """[PACK232] Si el archivo es un .zip (se llame como se llame: .zip, .wawidget...) con una animacion dentro -una carpeta de fotogramas, con
+    una subcarpeta por actitud y su anim.json, o solo imagenes-, la carpeta de dentro donde esta ('' si en la raiz). None si no lo es (o si es un
+    archivo propio, una copia de seguridad o un pack)."""
+    import zipfile
+    import posixpath
+    try:
+        if not zipfile.is_zipfile(path):
+            return None
+        with zipfile.ZipFile(path) as z:
+            names = [n for n, _i in _anim_zip_items(z)]
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return None
+    if not names:
+        return None
+    for n in names:
+        parts = n.split('/')
+        if n.startswith('/') or '..' in parts or ':' in parts[0]:
+            return None
+    if any(posixpath.basename(n).lower() in ('wa.json', 'pack.json') for n in names):
+        return None
+    if any(n.startswith(('data/', 'profiles/', 'templates/', 'sets_en_memoria/')) for n in names):
+        return None
+    imgs = [n for n in names if n.lower().endswith(ANIM_IMG_EXT)]
+    if not imgs:
+        return None
+    cfgs = [n for n in names if posixpath.basename(n).lower() in ANIM_CFG_NAMES]
+    if cfgs:
+        root = min((posixpath.dirname(n) for n in cfgs), key=len)
+    else:
+        if len(imgs) != len(names):                    # sin anim.json, solo imagenes (si hay algo mas, no se sabe lo que es)
+            return None
+        dirs = [posixpath.dirname(n).split('/') if posixpath.dirname(n) else [] for n in imgs]
+        com = []
+        for parts in zip(*dirs):
+            if len(set(parts)) != 1:
+                break
+            com.append(parts[0])
+        root = '/'.join(com)
+        # una sola actitud dentro de una carpeta (raiz/quieto/*.png): la carpeta de arriba, para que la actitud tenga su nombre
+        if com and all(len(d) == len(com) for d in dirs) and len(com) >= 2:
+            root = '/'.join(com[:-1])
+    pre = root + '/' if root else ''
+    if not any(n.startswith(pre) and n[len(pre):].count('/') <= 1 for n in imgs):
+        return None
+    return root
+
+
+def anim_zip_extract(path, root, dest):
+    """[PACK232] Saca de un .zip la carpeta de una animacion (solo sus imagenes, en ella o en sus subcarpetas, y su anim.json) a dest."""
+    import zipfile
+    pre = root + '/' if root else ''
+    total = count = 0
+    os.makedirs(dest, exist_ok=True)
+    with zipfile.ZipFile(path) as z:
+        for n, info in _anim_zip_items(z):
+            if not n.startswith(pre):
+                continue
+            parts = n[len(pre):].split('/')
+            if len(parts) > 2 or '..' in parts or not all(p.strip(' .') for p in parts):
+                continue
+            low = parts[-1].lower()
+            if not (low.endswith(ANIM_IMG_EXT) or (len(parts) == 1 and low in ANIM_CFG_NAMES)):
+                continue
+            total += info.file_size
+            count += 1
+            if total > ANIM_ZIP_MAX or count > ANIM_ZIP_FILES:
+                raise ValueError("la animaci\u00f3n es demasiado grande (m\u00e1s de %d MB o de %d archivos)" % (ANIM_ZIP_MAX >> 20, ANIM_ZIP_FILES))
+            out = os.path.join(dest, *parts)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with z.open(info) as src, open(out, 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+    return dest
+
+
+def wa_no_reconocido(path, err=None):
+    """[PACK232] Lo que se dice de un archivo que no se reconoce (en vez del error de Python)."""
+    import zipfile
+    name = os.path.basename(str(path))
+    ext = os.path.splitext(name)[1].lower()
+    propio = ext in tuple(WA_FILE_EXT.values())
+    try:
+        es_zip = zipfile.is_zipfile(path)
+    except OSError:
+        es_zip = False
+    if es_zip:
+        t = ("\u00ab%s\u00bb es un archivo comprimido, pero dentro no hay un widget de Widget Arena, una copia de seguridad, un pack ni una "
+             "animaci\u00f3n." % name)
+        if propio:
+            t += "\n\nAunque se llame %s, no lo ha guardado Widget Arena." % ext
+        return t + ("\n\nUna animaci\u00f3n comprimida es la carpeta de los fotogramas: una subcarpeta por actitud (quieto, mirar...) con sus "
+                    "im\u00e1genes PNG, y su anim.json si lo tiene.")
+    if isinstance(err, UnicodeDecodeError) or propio:
+        return ("No reconozco \u00ab%s\u00bb: no es un archivo de Widget Arena (un set, un widget, una forma de papel, un marco, una "
+                "configuraci\u00f3n, una copia de seguridad, un pack ni una animaci\u00f3n comprimida)." % name)
+    return "No se pudo leer \u00ab%s\u00bb: no es un JSON v\u00e1lido.\n\n(%s)" % (name, err)
+
+
 def anim_is_pixel_art(frames, max_colors=64):
     """[PACK222] True si los fotogramas parecen pixel art: transparencia de todo o nada y pocos colores."""
     if not frames:
@@ -17084,7 +17203,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 231                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 232                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -36702,6 +36821,34 @@ class WidgetManager(QObject):
             return 'config'
         return None
 
+    def load_anim_zip(self, path, root=''):
+        """[PACK232] Una animacion comprimida (un .zip con la carpeta de los fotogramas, se llame como se llame): se descomprime aparte y se abre
+        la ventana de widget animado con ella ya cargada. Al aceptar, el widget sale en el escritorio; la carpeta descomprimida se borra."""
+        import tempfile
+        parent = self.dialog_parent
+        stem = root.rstrip('/').split('/')[-1] if root else wa_stem(path)
+        if stem.lower().endswith('.zip'):
+            stem = stem[:-4]
+        stem = re.sub(r'[<>:"/\\|?*]+', '_', stem).strip('. ') or 'animacion'
+        tmp = tempfile.mkdtemp(prefix='wa_anim_')
+        try:
+            try:
+                folder = anim_zip_extract(path, root, os.path.join(tmp, stem))
+            except Exception as e:
+                log_warn("Manager", "Animacion comprimida %s: %s" % (path, e))
+                QMessageBox.warning(parent, "Cargar archivo", "No se pudo descomprimir la animaci\u00f3n de \u00ab%s\u00bb:\n%s"
+                                    % (os.path.basename(path), e))
+                return None
+            dlg = AnimCreateDialog(self, None, parent)
+            if not dlg.load_folder(folder):
+                return None
+            log_info("Manager", "Animacion comprimida %s: %d actitudes" % (path, len(dlg.atts)))
+            ok = dlg.exec()
+            wid = self.anim_dialog_done(None, dlg if ok else None)
+            return 'anim' if wid else None
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def load_anything_dialog(self):
         path, _ = QFileDialog.getOpenFileName(self.dialog_parent, "Cargar un archivo", DATA_DIR,
                                               "Todo lo que se puede cargar (*.waset *.wawidget *.wapaper *.waframe *.wapack *.json *.zip);;Todos (*)")
@@ -36790,6 +36937,7 @@ class WidgetManager(QObject):
 
     def load_anything(self, path, place=False):
         """Carga un archivo sea lo que sea: set / perfil, template (o nota base), configuracion o copia de seguridad .zip.
+        [PACK232] Tambien una animacion comprimida (la carpeta de fotogramas en un .zip): abre la ventana de widget animado.
         [PACK221] place=True (abierto desde el sistema): un widget o una forma de papel se pone ya en el escritorio."""
         import zipfile
         parent = self.dialog_parent
@@ -36813,6 +36961,9 @@ class WidgetManager(QObject):
             _saved = _had or frame_lib_save(_fn or name, _fp)
             self._osd(("Ese marco ya estaba en Mis marcos: " if _had else "Marco guardado en Mis marcos: ") + _saved, 2200)
             return 'frame'
+        _ar = anim_zip_root(path)               # [PACK232] una animacion (la carpeta de fotogramas) comprimida, se llame .zip o .wawidget
+        if _ar is not None:
+            return self.load_anim_zip(path, _ar)
         raw = None
         if wa_file_kind(path):                  # [PACK130] .waset / .wawidget / .wapaper
             try:
@@ -36835,7 +36986,8 @@ class WidgetManager(QObject):
                 with open(path, 'r', encoding='utf-8') as f:
                     raw = json.load(f)
             except Exception as e:
-                QMessageBox.warning(parent, "Cargar archivo", f"No se pudo leer el archivo:\n{e}")
+                log_warn("Manager", "Cargar archivo %s: %s" % (path, e))
+                QMessageBox.warning(parent, "Cargar archivo", wa_no_reconocido(path, e))          # [PACK232]
                 return None
 
         kind = self._sniff_file(raw)

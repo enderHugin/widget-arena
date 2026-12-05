@@ -1,3 +1,7 @@
+## Pack 232 · 2026-12-05
+- **Personajes comprimidos:** *Cargar un archivo* (y abrir con doble clic, o arrastrar el archivo) entiende la carpeta de fotogramas de un personaje comprimida en un `.zip`, con una subcarpeta por actitud y su `anim.json`, aunque se llame `.wawidget`. Abre la ventana *Nuevo widget animado* con todo cargado; con *Aceptar*, el personaje sale en el escritorio.
+- Un archivo que no reconoce lo dice con palabras normales. Antes salía un error de programador («'utf-8' codec can't decode…»). Si es un comprimido con otra cosa dentro, lo dice, y si se llama `.wawidget` sin haberlo guardado Widget Arena, también.
+
 ## Pack 231 · 2026-12-05
 - **La ventanita «Versión nueva de un widget» ya no se amontona.** Si la dejabas abierta, cada vez que Widget Arena volvía a mirar (cada 10 minutos) ponía otra encima, y luego había que cerrar una detrás de otra. Ahora, antes de sacarla, mira todo:
   - Si ya hay una abierta, no pone otra; *Buscar actualizaciones* trae delante la que hay.
