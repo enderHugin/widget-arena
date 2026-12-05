@@ -122,12 +122,21 @@ jobs:
           $t = $t.Replace("@echo off`r`n", "@echo off`r`nset `"WA_CODIGO=TIM-PRWE-BADE-C1ER-RTEN`"`r`n")
           [IO.File]::WriteAllText("$env:RUNNER_TEMP\Instalar Tim.cmd", $t, (New-Object Text.UTF8Encoding $false))
           $env:PYI_AUTO = '1'
+          $env:PYI_SHOT = "$env:RUNNER_TEMP\ventana-instalar-tim.png"     # como se ve la ventana (con el logo de la tienda)
           cmd /c "$env:RUNNER_TEMP\Instalar Tim.cmd"      # con un espacio en el nombre, como lo guarda el navegador
           $rc = $LASTEXITCODE
           $new = (Get-Content $log | Select-Object -Skip $n0) -join "`n"
           if ($rc -ne 0) { $new | Out-Host; throw ('fallo: ' + $rc) }
+          if ($new -match 'sin logo|sin dibujo') { $new | Out-Host; throw 'la ventana no ensena el dibujo de Tim o el logo' }
           if ($new -notmatch 'al abrir: "widget_arena_lanzador.pyw" --canjear TIM-') { $new | Out-Host; throw 'no pasa el codigo al programa' }
           'OK'
+      - name: Captura de la ventana de Instalar Tim
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ventana-instalar-tim
+          path: ${{ runner.temp }}/ventana-instalar-tim.png
+          if-no-files-found: ignore
       - name: Registro (si algo falla)
         if: failure()
         shell: bash
