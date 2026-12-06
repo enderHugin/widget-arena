@@ -2934,8 +2934,13 @@ def anim_meta_parse(txt):
             wst = float(wst) if wst is not None and 0.0 < float(wst) < 1.0 else None
         except (TypeError, ValueError):
             wst = None
+        ex = d.get('exit')                             # [PACK233] la actitud de cuando el raton se va (despues de 'encima')
+        ex = str(ex) if isinstance(ex, str) and ex in names else None
+        nc = d.get('nocut')                            # [PACK233] actitudes que no se cortan: lo que venga espera a que terminen
+        nc = [str(x) for x in nc if isinstance(x, str) and x in names] if isinstance(nc, (list, tuple)) else []
         return {'v': int(d.get('v', 1) or 1), 'fw': fw, 'fh': fh, 'cols': cols, 'n': n, 'rows': (n + cols - 1) // cols,
-                'fps': gfps, 'att': atts, 'default': dflt, 'pixel': bool(d.get('pixel', False)), 'scale': sc, 'look': lk, 'waist': wst}
+                'fps': gfps, 'att': atts, 'default': dflt, 'pixel': bool(d.get('pixel', False)), 'scale': sc, 'look': lk, 'waist': wst,
+                'exit': ex, 'nocut': nc}
     except (TypeError, ValueError, KeyError):
         return None
 
@@ -3289,8 +3294,8 @@ def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS, pi
     raw = {'v': 1, 'fw': cw, 'fh': ch, 'cols': cols, 'n': n, 'fps': gfps, 'att': matts, 'default': default}
     if pixel:
         raw['pixel'] = True
-    for k_, v_ in (extra or {}).items():               # [PACK223] scale, look ([PACK230] waist)
-        if k_ in ('scale', 'look', 'waist') and v_ is not None:
+    for k_, v_ in (extra or {}).items():               # [PACK223] scale, look ([PACK230] waist, [PACK233] exit, nocut)
+        if k_ in ('scale', 'look', 'waist', 'exit', 'nocut') and v_ is not None:
             raw[k_] = v_
     if out_path:
         from PySide6.QtGui import QImageWriter
@@ -3514,6 +3519,16 @@ class AnimCreateDialog(QDialog):
                 out['waist'] = float(wst)
         except (TypeError, ValueError):
             pass
+        ex = self._folder_cfg.get('al_salir', self._folder_cfg.get('exit'))       # [PACK233]
+        if isinstance(ex, str) and ex.strip():
+            out['exit'] = ex.strip()
+        nc = self._folder_cfg.get('no_cortar', self._folder_cfg.get('nocut'))     # [PACK233]
+        if isinstance(nc, str):
+            nc = [nc]
+        if isinstance(nc, (list, tuple)):
+            nc = [str(x).strip() for x in nc if isinstance(x, str) and str(x).strip()]
+            if nc:
+                out['nocut'] = nc
         return out
 
     def load_folder(self, folder):
@@ -3868,6 +3883,8 @@ class _AnimPet(QObject):
     - mirar: si el raton se mueve, el widget lo mira con la actitud de papel 'mirar' (fotograma 1 de frente; los demas, direcciones
       repartidas empezando a la derecha y en contra del reloj); cuando el raton se queda quieto, vuelve a su actitud.
     - encima / clic: con el raton encima, la actitud 'encima'; al hacer clic, la actitud 'clic' (y luego, la suya).
+      [PACK233] Al irse el raton, la actitud 'exit' si la tiene (se despide) y luego la suya. Las actitudes de 'nocut' no se cortan: un
+      clic (o mirar, encima, pasear) espera a que terminen (las que se repiten, a que acaben la vuelta); el ultimo clic queda apuntado.
       [PACK230] Si la animacion dice donde tiene la cintura ('waist'), con el raton encima de la cintura para abajo mira abajo, al raton
       (con su actitud 'mirar'); de la cintura para arriba, la de 'encima'.
     - pasear: de vez en cuando anda un trecho a la derecha o a la izquierda (actitud 'andar'; hacia la izquierda, 'andar_izq' o 'andar'
@@ -3883,6 +3900,8 @@ class _AnimPet(QObject):
         self.last_cur = None
         self.moved_at = 0.0
         self.react_until = 0.0
+        self.pending = None                            # [PACK233] el clic que espera a que termine lo que no se corta
+        self._click_role, self._click_at = None, 0.0
         self.next_walk = time.monotonic() + random.uniform(8.0, 20.0)
         self.walk = None
         self.t = QTimer(self)
@@ -3948,6 +3967,42 @@ class _AnimPet(QObject):
             if save:
                 self._save_pos()
 
+    def _holding(self):
+        """[PACK233] Lo que esta haciendo no se corta (esta en 'nocut') y aun no ha terminado: las que no se repiten, hasta su ultimo
+        fotograma; las que se repiten, hasta acabar la vuelta."""
+        w = self.w
+        meta = w._l2_anim or {}
+        nc = meta.get('nocut') or []
+        name = w._l2_anim_att
+        if not nc or name not in nc or w._l2_anim_paused:
+            return False
+        att = anim_att(meta, name)
+        n, i = int(att['count']), int(w._l2_anim_idx or 0)
+        if n <= 1:
+            return False
+        if att.get('loop', True):
+            return 0 < i < n - 1
+        return i < n - 1
+
+    def _react(self, name):
+        """Una reaccion: la actitud desde el principio; hasta que termine (o un rato, si se repite) no se vuelve a la suya."""
+        att = anim_att(self.w._l2_anim, name)
+        self.wt.stop()
+        self.walk = None
+        self.state = 'click'
+        spd = max(0.05, float(self.w._l2_anim_speed or 1.0))
+        self.react_until = time.monotonic() + (att['count'] / max(0.1, att['fps'] * spd) + 0.15 if not att.get('loop', True) else 1.5)
+        self.w.anim_runtime(att=name, hold=False, rflip=False, restart=True)
+
+    def _leave_hover(self):
+        """[PACK233] El raton se ha ido: la actitud de despedirse (exit), si la tiene; si no, la suya."""
+        meta = self.w._l2_anim or {}
+        ex = meta.get('exit')
+        if ex and ex in [a['name'] for a in meta.get('att') or []]:
+            self._react(ex)
+        else:
+            self.to_idle()
+
     def _interval(self):
         e = self.cfg()['every']
         return random.uniform(e * 0.6, e * 1.4)
@@ -3979,6 +4034,12 @@ class _AnimPet(QObject):
             if busy or over:
                 self.to_idle(save=True)
             return
+        if self._holding():                            # [PACK233] lo que no se corta termina antes
+            return
+        if self.pending:                               # [PACK233] ... y luego, el clic que esperaba
+            role, self.pending = self.pending, None
+            if self.clicked(role):
+                return
         if self.state == 'click':
             if now < self.react_until:
                 return
@@ -3993,7 +4054,8 @@ class _AnimPet(QObject):
                 w.anim_runtime(att=r['encima'], hold=False, rflip=False, restart=True)
             return
         if self.state == 'hover':
-            self.to_idle()
+            self._leave_hover()                        # [PACK233] se despide (si sabe)
+            return
         if c['eyes'] and 'mirar' in r and now - self.moved_at < self.LOOK_HOLD and self.moved_at > 0:
             self.state = 'look'
             w.anim_runtime(att=r['mirar'], idx=self._look_index(r['mirar'], cur), hold=True, rflip=False)
@@ -4053,13 +4115,14 @@ class _AnimPet(QObject):
         r, c = self.roles(), self.cfg()
         if not (c['react'] and role in r):
             return False
-        att = anim_att(self.w._l2_anim, r[role])
-        self.wt.stop()
-        self.walk = None
-        self.state = 'click'
-        spd = max(0.05, float(self.w._l2_anim_speed or 1.0))
-        self.react_until = time.monotonic() + (att['count'] / max(0.1, att['fps'] * spd) + 0.15 if not att.get('loop', True) else 1.5)
-        self.w.anim_runtime(att=r[role], hold=False, rflip=False, restart=True)
+        now = time.monotonic()
+        # [PACK233] si esta haciendo algo que no se corta, el clic espera (el ultimo); el doble clic que sigue a un clic si lo cambia
+        if self._holding() and not (role == 'doble' and self._click_role == 'clic' and now - self._click_at < 0.6):
+            self.pending = role
+            return True
+        self.pending = None
+        self._click_role, self._click_at = role, now
+        self._react(r[role])
         return True
 
     def double_clicked(self):
@@ -17203,7 +17266,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 232                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 233                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")

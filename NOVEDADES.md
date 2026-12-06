@@ -1,3 +1,8 @@
+## Pack 233 · 2026-12-06
+- **Los personajes animados terminan lo que están haciendo.** Un personaje puede decir qué actitudes no se cortan (por ejemplo, saltar o sentarse). Mientras hace una de ellas, un clic no la corta: espera a que termine y entonces hace lo suyo. Si haces varios clics, se queda con el último. Tampoco la cortan el ratón al pasar, mirar ni pasear. En el `anim.json` de una carpeta de fotogramas: `"no_cortar": ["saltar", "sentado"]`.
+- **Se despiden cuando el ratón se va.** Un personaje puede tener una actitud para cuando el ratón se va de encima (por ejemplo, bajar la mano y cerrar la boca), en vez de volver de golpe a la de siempre: `"al_salir": "despedir"`.
+- Los personajes que no dicen nada de esto se portan igual que antes.
+
 ## Pack 232 · 2026-12-05
 - **Personajes comprimidos:** *Cargar un archivo* (y abrir con doble clic, o arrastrar el archivo) entiende la carpeta de fotogramas de un personaje comprimida en un `.zip`, con una subcarpeta por actitud y su `anim.json`, aunque se llame `.wawidget`. Abre la ventana *Nuevo widget animado* con todo cargado; con *Aceptar*, el personaje sale en el escritorio.
 - Un archivo que no reconoce lo dice con palabras normales. Antes salía un error de programador («'utf-8' codec can't decode…»). Si es un comprimido con otra cosa dentro, lo dice, y si se llama `.wawidget` sin haberlo guardado Widget Arena, también.
