@@ -1,3 +1,7 @@
+## Pack 234 · 2026-12-07
+- **En Windows ya se pueden crear personajes animados.** Al aceptar *Nuevo widget animado*, o al cargar un `.zip` con fotogramas, salía «No se pudo guardar la animación: [WinError 32] El proceso no tiene acceso al archivo porque está siendo utilizado por otro proceso». Widget Arena intentaba renombrar el dibujo antes de terminar de cerrarlo. Ahora lo cierra antes de renombrarlo y, si un antivirus lo tiene un momento ocupado, lo vuelve a intentar.
+- Si aun así no se puede guardar, avisa como antes, pero ya no deja un archivo `.tmp` a medias en la carpeta de imágenes.
+
 ## Pack 233 · 2026-12-06
 - **Los personajes animados terminan lo que están haciendo.** Un personaje puede decir qué actitudes no se cortan (por ejemplo, saltar o sentarse). Mientras hace una de ellas, un clic no la corta: espera a que termine y entonces hace lo suyo. Si haces varios clics, se queda con el último. Tampoco la cortan el ratón al pasar, mirar ni pasear. En el `anim.json` de una carpeta de fotogramas: `"no_cortar": ["saltar", "sentado"]`.
 - **Se despiden cuando el ratón se va.** Un personaje puede tener una actitud para cuando el ratón se va de encima (por ejemplo, bajar la mano y cerrar la boca), en vez de volver de golpe a la de siempre: `"al_salir": "despedir"`.

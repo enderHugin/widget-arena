@@ -3249,6 +3249,19 @@ def anim_is_pixel_art(frames, max_colors=64):
     return True
 
 
+def _replace_retry(src, dst, tries=12, wait=0.15):
+    """[PACK234] os.replace, reintentando un poco si el archivo esta ocupado un momento (en Windows, un antivirus o el indexador que
+    lo estan mirando justo despues de escribirlo)."""
+    for i in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
+
+
 def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS, pixel=False, extra=None):
     """Monta la hoja. atts: [{name, frames: [QImage]} o {name, mirror_of: nombre}, con fps, loop y next opcionales].
     Los fotogramas van en rejilla casi cuadrada, cada uno centrado y apoyado abajo en una celda del tamano del mayor (los pies en
@@ -3318,9 +3331,22 @@ def anim_build_sheet(atts, out_path=None, default=None, fps=ANIM_DEFAULT_FPS, pi
         tmp = out_path + '.tmp'
         w = QImageWriter(tmp, b'png')
         w.setText(ANIM_KEY, json.dumps(raw, ensure_ascii=True))
-        if not w.write(sheet.convertToFormat(QImage.Format_ARGB32)):
-            raise OSError(w.errorString())
-        os.replace(tmp, out_path)
+        ok_w = w.write(sheet.convertToFormat(QImage.Format_ARGB32))
+        err_w = w.errorString()
+        dev = w.device()                               # [PACK234] el escritor deja el archivo abierto: en Windows no se podria renombrar
+        if dev is not None:
+            dev.close()
+        del w, dev
+        try:
+            if not ok_w:
+                raise OSError(err_w)
+            _replace_retry(tmp, out_path)
+        except Exception:
+            try:
+                os.remove(tmp)                         # [PACK234] sin dejar el .tmp en la carpeta de imagenes
+            except OSError:
+                pass
+            raise
     meta = anim_meta_parse(raw)
     meta['sw'], meta['sh'] = cols * cw, rows * ch
     return meta, scale
@@ -17266,7 +17292,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 233                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 234                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
