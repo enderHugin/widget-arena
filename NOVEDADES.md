@@ -1,3 +1,7 @@
+## Pack 236 · 2026-12-08
+- **Un widget «siempre encima» se lleva a sus hijos al frente.** Al tocar o mover un widget «siempre encima», sus cables subían, pero los hijos que no son «siempre encima» se quedaban detrás de las demás ventanas. Ahora suben también, en el mismo orden entre ellos. Quedan delante de las ventanas normales y por debajo de las «siempre encima», que es su sitio.
+- Pasa también al empezar a arrastrarlo, aunque ya lo hubieras tocado antes. Con «Cada widget por su cuenta» (Un widget y sus descendientes en la pila), todo sigue como antes.
+
 ## Pack 235 · 2026-12-08
 - **Lo que abres desde fuera sale delante.** Antes, en Windows, al abrir un `.wawidget` con doble clic (o con «Abrirlo en Widget Arena»), el widget nuevo o la ventana que pregunta algo se quedaban detrás de las demás ventanas y no se veían. Windows no deja que un programa que está detrás se ponga delante él solo. Ahora, el doble clic le da permiso a Widget Arena para ponerse delante, y lo que sale en ese momento se pone delante de todo.
 - Las ventanas que preguntan algo salen delante y listas para escribir. El widget nuevo sale delante, pero sin quitarle el teclado a lo que estés haciendo. Los widgets que tienes pegados al escritorio (siempre abajo) se quedan abajo.

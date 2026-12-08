@@ -6599,6 +6599,11 @@ class StickerWindow(QMainWindow):
                 if cid in self.manager.widgets   # tambien las ocultas: conservan su distancia al padre
             ]
             self._dragging_children_start = [w.pos() for w in self._dragging_children_windows]
+            try:                                             # [PACK236] siempre encima: sus hijos normales, a la vista con el
+                if int(self.manager.get_cable_param('_tree_z')) == 0:
+                    self.manager._tree_raise_normals(self)
+            except Exception as e_tn:
+                log_warn(self.widget_id, "Hijos normales al frente: %s" % e_tn)
             self.manager._split_diag = None                  # [PACK211] arrastre nuevo
             self._dragging_self_start = self.pos()
             self._drag_hidden_due = False
@@ -17292,7 +17297,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 235                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 236                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -36528,16 +36533,42 @@ class WidgetManager(QObject):
         Dos hermanos son dos grupos: pasar uno al frente sube el suyo entero sobre el del otro."""
         return [i for i in [widget_id] + self.get_descendants(widget_id) if i in self.widgets]
 
+    def _tree_raise_normals(self, win, order=None):
+        """[PACK236] Un widget "siempre encima" pasa al frente: sus descendientes que no lo son suben tambien, arriba de las ventanas
+        normales (por debajo de las "siempre encima", su sitio), en el mismo orden entre ellos. Si no, se quedaban detras de las demas
+        ventanas mientras el padre y sus cables quedaban a la vista."""
+        if not bool(win.always_on_top):
+            return 0
+        low = [self.widgets[i] for i in self._tree_members(win.widget_id)
+               if self.widgets[i] is not win and self.widgets[i].isVisible() and not getattr(self.widgets[i], '_is_closing', False)
+               and not bool(self.widgets[i].always_on_top)]
+        if not low:
+            return 0
+        if order is None:
+            order = self._veil_order()
+        pos = {id(w): k for k, w in enumerate(order)}
+        low.sort(key=lambda w: pos.get(id(w), -1))
+        was = getattr(self, '_tree_raising', False)
+        self._tree_raising = True
+        try:
+            for m in low:
+                m.raise_()
+        finally:
+            self._tree_raising = was
+        return len(low)
+
     def _tree_raise(self, win):
-        """Un widget y sus descendientes se apilan como un bloque: al pasar uno al frente, pasan con el sus hijos, nietos... de su banda, en el mismo orden relativo."""
+        """Un widget y sus descendientes se apilan como un bloque: al pasar uno al frente, pasan con el sus hijos, nietos... de su banda, en el mismo orden relativo.
+        [PACK236] Si es "siempre encima", sus descendientes normales suben tambien (arriba de las ventanas normales)."""
         ids = self._tree_members(win.widget_id)
         if len(ids) < 2:
             return
         band = bool(win.always_on_top)
+        order = self._veil_order()
+        self._tree_raise_normals(win, order)
         mem = [self.widgets[i] for i in ids if self.widgets[i] is not win and self.widgets[i].isVisible() and bool(self.widgets[i].always_on_top) == band]
         if not mem:
             return
-        order = self._veil_order()
         pos = {id(w): k for k, w in enumerate(order)}
         mem.sort(key=lambda w: pos.get(id(w), -1))
         idx = sorted(pos.get(id(w), -1) for w in mem + [win])

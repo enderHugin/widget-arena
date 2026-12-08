@@ -97,7 +97,9 @@ try:
        'Windows: una "siempre encima" sigue siempre encima; sin teclado, no se lo quita a nadie')
     fake.log.clear()
     d3.setWindowFlag(Qt.WindowStaysOnTopHint, False); d3.setWindowFlag(Qt.WindowStaysOnBottomHint, True); d3.show(); settle(3)
-    ok(not _real_btf(d3, True) and not fake.log, 'Windows: las que viven abajo (pegadas al escritorio) se quedan abajo')
+    fake.log.clear()
+    r = _real_btf(d3, True)
+    ok(not r and not fake.log, 'Windows: las que viven abajo (pegadas al escritorio) se quedan abajo %s' % fake.log)
     d3.close()
 finally:
     sys.platform = _plat
