@@ -1,3 +1,7 @@
+## Pack 235 · 2026-12-08
+- **Lo que abres desde fuera sale delante.** Antes, en Windows, al abrir un `.wawidget` con doble clic (o con «Abrirlo en Widget Arena»), el widget nuevo o la ventana que pregunta algo se quedaban detrás de las demás ventanas y no se veían. Windows no deja que un programa que está detrás se ponga delante él solo. Ahora, el doble clic le da permiso a Widget Arena para ponerse delante, y lo que sale en ese momento se pone delante de todo.
+- Las ventanas que preguntan algo salen delante y listas para escribir. El widget nuevo sale delante, pero sin quitarle el teclado a lo que estés haciendo. Los widgets que tienes pegados al escritorio (siempre abajo) se quedan abajo.
+
 ## Pack 234 · 2026-12-07
 - **En Windows ya se pueden crear personajes animados.** Al aceptar *Nuevo widget animado*, o al cargar un `.zip` con fotogramas, salía «No se pudo guardar la animación: [WinError 32] El proceso no tiene acceso al archivo porque está siendo utilizado por otro proceso». Widget Arena intentaba renombrar el dibujo antes de terminar de cerrarlo. Ahora lo cierra antes de renombrarlo y, si un antivirus lo tiene un momento ocupado, lo vuelve a intentar.
 - Si aun así no se puede guardar, avisa como antes, pero ya no deja un archivo `.tmp` a medias en la carpeta de imágenes.

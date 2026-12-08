@@ -17292,7 +17292,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 234                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 235                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -17648,10 +17648,80 @@ def _instance_name():
     return "WidgetArena-" + hashlib.sha1(os.path.normcase(os.path.abspath(DATA_DIR)).encode('utf-8')).hexdigest()[:12]
 
 
+def _win_allow_foreground():
+    """[PACK235] Windows: este arranque (lo ha abierto el usuario: es el de delante) deja al programa ya abierto ponerse delante. Si no,
+    lo que abra con el archivo se queda detras de las demas ventanas."""
+    if sys.platform != 'win32':
+        return False
+    try:
+        from ctypes import wintypes
+        u = _user32_cached()
+        u.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
+        u.AllowSetForegroundWindow.restype = wintypes.BOOL
+        return bool(u.AllowSetForegroundWindow(0xFFFFFFFF))            # ASFW_ANY
+    except Exception as e:
+        log_warn("Instancia", "No se pudo dejar al otro ponerse delante: %s" % e)
+        return False
+
+
+def bring_to_front(w, focus=True):
+    """[PACK235] Una ventana, delante de las demas. En Windows, aunque Widget Arena no sea el programa de delante (raise_ no basta: el
+    sistema no deja). focus=False: delante, pero sin quitarle el teclado a nadie (un widget). Las que viven abajo (pegadas al
+    escritorio) se quedan abajo."""
+    try:
+        if w is None or not w.isVisible():
+            return False
+        fl = w.windowFlags()
+        if fl & Qt.WindowStaysOnBottomHint:
+            return False
+        w.raise_()
+        if focus:
+            w.activateWindow()
+        if sys.platform == 'win32':
+            from ctypes import wintypes
+            u = _user32_cached()
+            u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+            u.SetWindowPos.restype = wintypes.BOOL
+            h = wintypes.HWND(int(w.winId()))
+            swp = 0x0001 | 0x0002 | 0x0010                              # sin cambiar tamano ni sitio, y sin activarla
+            u.SetWindowPos(h, wintypes.HWND(-1), 0, 0, 0, 0, swp)        # arriba del todo...
+            if not (fl & Qt.WindowStaysOnTopHint):
+                u.SetWindowPos(h, wintypes.HWND(-2), 0, 0, 0, 0, swp)    # ...y otra vez normal: se queda delante de las normales
+            if focus:
+                u.SetForegroundWindow.argtypes = [wintypes.HWND]
+                u.SetForegroundWindow(h)
+        return True
+    except Exception as e:
+        log_warn("Ventanas", "No se pudo poner delante: %s" % e)
+        return False
+
+
+class _FrontOnShow(QObject):
+    """[PACK235] Mientras se abre un archivo que viene de fuera, lo que aparezca (una ventana que pregunta, el widget nuevo) se pone
+    delante. Las ventanas de dialogo, tambien con el teclado; los widgets, sin quitarselo a nadie."""
+    def __init__(self, mgr):
+        super().__init__(mgr)
+        self.mgr = mgr
+
+    def eventFilter(self, obj, ev):
+        try:
+            if (ev.type() == QEvent.Show and isinstance(obj, QWidget) and obj.isWindow()
+                    and time.monotonic() < getattr(self.mgr, '_shell_front_until', 0.0)
+                    and obj.windowType() in (Qt.Window, Qt.Dialog, Qt.Tool, Qt.Sheet)):
+                widget = any(obj is w for w in self.mgr.widgets.values())          # (un widget del escritorio: sin el teclado)
+                foco = (isinstance(obj, (QDialog, QMainWindow)) and not widget
+                        and not obj.testAttribute(Qt.WA_ShowWithoutActivating))
+                QTimer.singleShot(0, lambda o=obj, f=foco: bring_to_front(o, f))
+        except Exception:
+            pass
+        return False
+
+
 def instance_send(paths, timeout_ms=2500, codes=None):
     """Si el programa ya esta abierto (con estos mismos datos), le pasa los archivos para que los abra el. True si lo ha hecho."""
     try:
         from PySide6.QtNetwork import QLocalSocket
+        _win_allow_foreground()                           # [PACK235] para que lo que abra salga delante
         s = QLocalSocket()
         s.connectToServer(_instance_name())
         if not s.waitForConnected(timeout_ms):
@@ -36950,6 +37020,10 @@ class WidgetManager(QObject):
         aparece ya en el escritorio (y queda en Mis widgets); un set, un marco, un pack... como 'Cargar un archivo'."""
         path = str(path)
         log_info("Manager", "Abrir desde el sistema: %s" % path)
+        self._shell_front_until = time.monotonic() + 6.0  # [PACK235] lo que salga ahora (el widget, una pregunta), delante
+        if getattr(self, '_front_filter', None) is None:
+            self._front_filter = _FrontOnShow(self)
+            QApplication.instance().installEventFilter(self._front_filter)
         if not os.path.isfile(path):
             self._osd("No encuentro el archivo: %s" % os.path.basename(path), 3000)
             return None
@@ -37106,7 +37180,7 @@ class WidgetManager(QObject):
                 wid = self.add_new_widget(template_name=dest)
                 w_ = self.widgets.get(wid)
                 if w_ is not None:
-                    w_.raise_()
+                    bring_to_front(w_, focus=False)                  # [PACK235]
                 self._osd(("Widget a\u00f1adido: %s" % dest[:-5]) + ("" if same else " (tambi\u00e9n queda en Mis widgets)"), 2400)
                 return 'template'
             self.show_template_chooser(select=dest)
