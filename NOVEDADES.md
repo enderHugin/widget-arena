@@ -1,3 +1,22 @@
+## Pack 238 · 2026-12-20
+- **La lupa del mapa es ahora un navegador que se lleva con el ratón.** El sitio del ratón en tu pantalla es el mismo % del mapa.
+  - Con el ratón a la derecha del todo estás en el borde derecho del mapa. Con un portátil de 1920×1080 recorres así, de un vistazo, un mapa de 7 pantallas.
+  - Los bordes del mapa quedan siempre en los bordes de tu pantalla, así que todo está a la vista.
+  - Lo que tiene el ratón debajo se ve al **zoom del centro** (como mucho al 100 %, el tamaño real). Lo demás se encoge hacia los bordes hasta el **zoom de la periferia** (desde 0 %).
+  - La rueda cambia el zoom del centro, y con Mayúsculas el de la periferia.
+- **Ajustar la lupa...**, en vivo y con *Cancelar*:
+  - los dos zooms, con una gráfica de cómo cae el zoom del centro al borde;
+  - la forma de esa caída, con la misma curva que la «Lupa Espacial» del mapa de producción (alturas C1, C2 y C3 y tensión);
+  - qué mapa se recorre: **solo donde hay widgets** (el rectángulo que los contiene, lo que viene de entrada) o **todas las pantallas**;
+  - la suavidad, para que la lupa se deslice y no tiemble.
+- **Entrar en un widget:** un clic en él (o Tab, que va al siguiente).
+  - La lupa se queda quieta y el widget se ve entero al 100 %, aunque el zoom del centro sea menor. Así se puede apuntar con precisión.
+  - Lo demás se oscurece un poco.
+  - Para seguir recorriendo, saca el ratón del widget o pulsa Esc.
+- **Pantalla completa** (botón o F11), para que toda la pantalla sea el mapa. Esc o F11 para volver; las opciones, con el clic derecho.
+- Las ventanas del mapa (la lupa y Mis dispositivos) son ahora oscuras como el mapa, y se leen mejor.
+- La lupa del pack 237 (en cruz o redonda, fija o siguiendo al ratón) se sustituye por este navegador.
+
 ## Pack 237 · 2026-12-20
 - **Mapa de widgets.** En la bandeja, *Mapa de widgets y mis dispositivos...* abre un mapa con tus pantallas en su sitio real y cada widget tal como se ve, aunque todo junto ocupe mucho más que tu monitor.
   - **Moverse:** arrastra y suelta con impulso para que siga deslizándose y frene sola. Las flechas aceleran mientras las mantienes (más deprisa con Mayúsculas).

@@ -2,7 +2,7 @@
 # [PACK237] Mis dispositivos y el mapa de widgets.
 # Un servidor MQTT minimo (aqui mismo, en vez del publico) y un "otro equipo" simulado con el mismo nucleo: codigos, cifrado,
 # lo que publica este equipo (info, mesa, imagenes), lo que llega del otro, la copia de un widget en los dos sentidos (en trozos),
-# la regla de colocacion, salir del grupo, y el mapa: encuadre, ir a un widget, inercia, rueda, teclas, lupa en cruz y redonda.
+# la regla de colocacion, salir del grupo, y el mapa: encuadre, ir a un widget, inercia, rueda y teclas (la lupa: t238).
 import sys, os, json, socket, threading, time, tempfile
 D = sys.argv[1]
 cfg = os.path.join(D, 'pantallas_3.json')
@@ -443,61 +443,7 @@ ok(esperar(lambda: lz.vuelo is None, 3), 'tecla 2: a la segunda pantalla')
 r2 = lz._proy().rect(lz.pantallas[1]['r'])
 ok(abs(r2.center().x() - lz.width() / 2) < 3, 'encuadrada')
 
-# ---- 6) la lupa
-lz.ver_todo(animado=False)
-lz.set_lupa_params({'forma': 'cruz', 'todo': True, 'aumento': 3.0, 'lejano': 0.3, 'tam': 260, 'raton': False})
-lz.set_lupa(True)
-ok(win.b_lupa.isChecked(), 'el boton de la lupa sigue al mapa')
-ok(esperar(lambda: lz.lv == 1.0 and not lz._timer.isActive(), 4), 'la lupa entra suave')
-P = lz._proy()
-mu = lz.mundo
-vis = QRectF(0, 0, lz.width(), lz.height())
-ok(vis.adjusted(-1, -1, 1, 1).contains(P.rect(mu)), 'con la lupa, todo el mapa sigue a la vista')
-ok(abs(P.mag() / P.s - 3.0) < 0.01, 'en el centro, el aumento pedido (x%.2f)' % (P.mag() / P.s))
-rs = [P.rect(it['r']) for it in lz.items]
-solapes = [(a, b) for i, a in enumerate(lz.items) for j, b in enumerate(lz.items) if i < j and not a['r'].intersects(b['r']) and rs[i].intersects(rs[j])]
-ok(not solapes, 'en cruz nada se solapa que no se solapara ya')
-lz.c = QPointF(lz.item('w_notas')['r'].center())
-lz._arrancar()
-esperar(lambda: not lz._timer.isActive(), 3)
-P = lz._proy()
-rn = P.rect(lz.item('w_notas')['r'])
-rr_ = P.rect(lz.item('w_reloj')['r'])
-ratio = (rn.width() / 420) / (rr_.width() / 260)
-ok(ratio > 1.8, 'lo del centro se ve mas grande que lo lejano (x%.1f)' % ratio)
-shot(win, 'm4_lupa_cruz.png')
-# arrastrar con la lupa: el mapa pasa por debajo
-c0 = QPointF(lz.c)
-QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, QPoint(550, 350))
-QTest.mouseMove(lz, QPoint(450, 350), 30)
-QTest.mouseMove(lz, QPoint(350, 350), 30)
-QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, QPoint(350, 350), 300)
-ok(lz.c.x() > c0.x(), 'con la lupa, arrastrar mueve el mapa por debajo')
-esperar(lambda: not lz._timer.isActive(), 4)
-# la rueda con "todo a la vista" cambia el aumento
-a0 = lz.lp['aumento']
-app.sendEvent(lz, QWheelEvent(QPointF(300, 300), lz.mapToGlobal(QPointF(300, 300)), QPoint(0, 0), QPoint(0, 120), Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
-ok(lz.lp['aumento'] > a0, 'con la lupa, la rueda sube el aumento (%.2f -> %.2f)' % (a0, lz.lp['aumento']))
-esperar(lambda: not lz._timer.isActive(), 4)
-# redonda y siguiendo al raton
-lz.set_lupa_params({'forma': 'redonda', 'raton': True})
-lz.raton = QPointF(300, 260)
-lz._arrancar()
-ok(esperar(lambda: not lz._timer.isActive(), 4), 'la lupa redonda va al raton y se queda quieta')
-P = lz._proy()
-ok(P.radial and abs(P.Fx - 300) < 1 and abs(P.Fy - 260) < 1, 'su foco esta en el raton')
-shot(win, 'm5_lupa_redonda.png')
-# ajustes en vivo y Cancelar
-lz.set_lupa_params({'forma': 'cruz', 'raton': False})
-antes = dict(lz.lp)
-dlg = wa.MapaLupaDialog(lz, win)
-dlg.s_aum.setValue(70)
-dlg.c_forma.setCurrentIndex(1)
-ok(lz.lp['aumento'] == 7.0 and lz.lp['forma'] == 'redonda', 'el dialogo de la lupa cambia el mapa en vivo')
-dlg.reject()
-ok(lz.lp == antes and lz.lupa, 'Cancelar lo deja como estaba')
-lz.set_lupa(False)
-ok(esperar(lambda: lz.lv == 0.0 and not lz._timer.isActive(), 4), 'la lupa sale suave')
+# ---- 6) la lupa (el navegador): tests/t238.py
 
 # ---- 7) traer una copia del otro equipo (el otro contesta con un .wawidget de verdad, en trozos)
 td_src = json.loads(json.dumps(mgr.global_state[ids[0]]['template_data']))

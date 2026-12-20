@@ -149,7 +149,7 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - **`dispositivos.json`** (en los datos, aparte del set: no viaja en copias ni en sets):
   - `id`: este equipo, al azar. Si los datos se copian a otro ordenador (cambia `host`), se crea otro.
   - `host`, `nombre` (el que ven los demás), `codigo` (el del grupo) y `compartir`.
-  - `mapa`: los ajustes de la lupa y el zoom automático.
+  - `mapa`: `nav` (los ajustes del navegador: `centro` y `periferia` de 0 a 1, `c1`, `c2` y `c3` de 0 a 100, `tension` de -3 a 3, `zona` `widgets` o `pantallas`, y `suave` en segundos), `lupa` (si estaba puesto) y `auto` (el zoom automático).
   - `servidor` (opcional): otro servidor, como `host:puerto` o `tls://host:puerto`.
 - **Servidor:** MQTT 3.1.1, por omisión `broker.hivemq.com`, primero por TLS en el 8883 y si no en el 1883. El cliente es propio y solo usa la biblioteca estándar: `DispMqtt`, con QoS 0, mensajes retenidos y último deseo, y se reconecta solo.
 - **Código del grupo:** `WA-` y 20 caracteres en base 32 de Crockford (95 bits al azar más uno de control). De él salen, con BLAKE2b, el nombre de los temas (`grupo`) y dos claves: la de cifrar y la de la etiqueta.
@@ -177,3 +177,6 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - **Colocación de una copia** (`disp_lugar`):
   - Pantalla: la del mismo número si aquí hay tantas como allí; si no, la del mapa.
   - Dentro de ella, la misma fracción del hueco libre del área útil, en cada eje. Así se conserva el sitio y cabe entera.
+- **El navegador** (desde el pack 238): en cada eje, el foco es el punto del mapa en la misma fracción que el ratón en la pantalla, y los bordes del mapa van a los bordes de la pantalla.
+  - A cada lado del foco, el zoom empieza en el del centro y baja hasta el de la periferia según la curva `1, C1, C2, C3, 0` (un Bézier de grado 4 con tensión), estirada para que ese lado llene justo su parte de pantalla.
+  - Al entrar en un widget, el foco pasa a ser todo el widget, al 100 %.
