@@ -1,3 +1,14 @@
+## Pack 241 · 2026-12-20
+- **Ver los widgets de tu otro ordenador, mucho más sencillo.**
+  - **Enlazar, una sola vez:** en la bandeja, *Enlazar con otro ordenador...* enseña un código corto (como `K7M2 9QXA`). En el otro ordenador, en la misma ventana, lo escribes y pulsas *Enlazar*. Ya quedan enlazados para siempre.
+  - **Ver el otro:** en la bandeja, *Ver mi otro ordenador*. Se abre a pantalla completa con sus widgets.
+  - **Dentro, solo tres cosas:** mueves el ratón para recorrer, haces clic en un widget para usarlo, y Esc para salir.
+  - Todo lo demás está en el clic derecho › *Más opciones*.
+  - La sincronización y las copias de seguridad van solas.
+- El código corto vale 10 minutos; si caduca con la ventana abierta, sale otro solo. En cuanto el otro ordenador se enlaza, se borra del servidor.
+- Mientras un ordenador no tiene a nadie enlazado, no manda sus widgets a ninguna parte.
+- *Mapa de widgets y mis dispositivos...* sigue en la bandeja completa, con todos sus botones, para quien los quiera.
+
 ## Pack 240 · 2026-12-20
 - **Sincronización de verdad entre tus equipos, en los dos sentidos.** Con los equipos enlazados en *Mis dispositivos*, cada uno tiene una copia de los widgets de los demás, con su contenido y sus imágenes, y la mantiene al día.
   - **Lo que cambies, en cualquier equipo, llega a todos:** el texto, el aspecto, el nombre. Si un equipo está apagado, le llega al encenderse. No es instantáneo: un cambio sale cuando lleva un par de segundos quieto.

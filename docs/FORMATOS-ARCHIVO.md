@@ -203,3 +203,11 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
   - `assets/<sha>`, las imágenes de todas ellas.
 - **Cuándo se publica:** se mira cada 3 s, y un cambio sale cuando lleva 2,5 s sin moverse. Para las pruebas se puede cambiar con `WA_SINCRO_ESCANEO`, `WA_SINCRO_QUIETO` y `WA_SINCRO_SUBIDA`.
 - **Pendiente:** borrar del servidor los trozos de imágenes que ya no usa ninguna versión.
+
+## Enlazar con un código corto (desde el pack 241)
+- **El código:** 8 caracteres en base 32 de Crockford (40 bits) que valen 10 minutos (`WA_CITA_SEGUNDOS` para las pruebas).
+- **Las claves:** con scrypt (n = 2^14, r = 8, p = 1, sal `wa-cita-v1`) salen del código el tema `wa/v1/cita/<huella>` y dos claves, como las del grupo.
+- **Quien ofrece el código** deja allí, retenido y cifrado, `{codigo, de, id, hasta}`, donde `codigo` es el código largo del grupo. Si aún no tenía grupo, lo crea en ese momento.
+- **Quien escribe el código** se conecta aparte, lee ese mensaje y se une al grupo; si estaba en otro, sale de él. Si no lo encuentra en 15 s (`WA_CITA_ESPERA`), lo dice.
+- **Al terminar:** en cuanto aparece en el grupo un equipo nuevo, o cuando el código caduca, el mensaje se borra del servidor.
+- **Sin otro equipo en el grupo,** la sincronización guarda las versiones en local, pero no manda nada, tampoco imágenes. Al aparecer el primero, se manda todo.

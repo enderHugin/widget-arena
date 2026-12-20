@@ -12508,6 +12508,7 @@ HOTKEY_PROFILES_DIR = os.path.join(DATA_DIR, "hotkey_profiles")
 HOTKEY_COMMANDS = [
     ("open_browser", "Abrir el navegador de widgets", "Ctrl+Alt+B", True, False),
     ("open_map", "Abrir el mapa de widgets (y mis dispositivos)", "", True, False),          # [PACK237]
+    ("ver_otro", "Ver mi otro ordenador", "", True, False),          # [PACK241]
     ("toggle_all", "Mostrar / ocultar todos los widgets", "", False, False),
     ("add_widget", "Agregar nuevo widget (elegir uno de Mis widgets)", "", False, False),
     ("new_default", "Nuevo widget con el predeterminado", "", False, False),
@@ -12620,7 +12621,7 @@ MENU_PATH_TO_CMD = {
     "tray/Recargar todos los widgets": "reload_all", "tray/Nuevo widget...": "add_widget",
     "tray/Nuevo widget predeterminado": "new_default", "tray/Desplegar todos los hijos": "toggle_collapse_all",
     "tray/Plegar todos los hijos": "toggle_collapse_all", "tray/Ajustes/Atajos de teclado...": "open_hotkeys",
-    "tray/Navegador de widgets...": "open_browser", "tray/Mapa de widgets y mis dispositivos...": "open_map", "tray/Gu\u00eda de gestos y atajos...": "open_gestures",
+    "tray/Navegador de widgets...": "open_browser", "tray/Mapa de widgets y mis dispositivos...": "open_map", "tray/Ver mi otro ordenador": "ver_otro", "tray/Gu\u00eda de gestos y atajos...": "open_gestures",
     "tray/Mostrar u ocultar la consola": "toggle_console", "tray/Sets de widgets/Set siguiente": "profile_next",
     "tray/Sets de widgets/Set anterior": "profile_prev", "tray/Sets de widgets/Elegir los sets de la rotaci\u00f3n...": "set_rotation", "tray/Sets de widgets/Duplicar el set activo como set nuevo...": "clone_set",
     "tray/Edici\u00f3n/Deshacer \u00faltimo cambio": "undo_global", "tray/Edici\u00f3n/Rehacer": "redo_global",
@@ -13465,7 +13466,7 @@ class HotkeyManager(QObject):
                 m._osd("No hay ning\u00fan widget bajo el cursor ni usado antes")
                 return False
         table = {
-            "open_browser": m.show_browser, "toggle_all": m.toggle_all_visibility, "open_map": m.show_mapa,
+            "open_browser": m.show_browser, "toggle_all": m.toggle_all_visibility, "open_map": m.show_mapa, "ver_otro": m.ver_otro_ordenador,
             "add_widget": m.show_template_chooser, "new_default": m.add_new_widget,
             "toggle_collapse_all": m.toggle_collapse_all, "reload_all": m.reload_all_widgets,
             "open_hotkeys": m.show_hotkeys, "cycle_sort": m.cycle_sort_mode,
@@ -17298,7 +17299,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 240                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 241                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -21057,7 +21058,7 @@ class DataHubWindow(QDialog):
         QTimer.singleShot(0, lambda: ([self.m.load_anything(p) for p in paths], self.refresh()))
 
 HOTKEY_GROUPS = {
-    "open_browser": "Aplicaci\u00f3n", "open_map": "Aplicaci\u00f3n", "open_hotkeys": "Aplicaci\u00f3n", "toggle_console": "Aplicaci\u00f3n",
+    "open_browser": "Aplicaci\u00f3n", "open_map": "Aplicaci\u00f3n", "ver_otro": "Aplicaci\u00f3n", "open_hotkeys": "Aplicaci\u00f3n", "toggle_console": "Aplicaci\u00f3n",
     "toggle_all": "Visibilidad y plegado", "show_all": "Visibilidad y plegado", "hide_all": "Visibilidad y plegado",
     "toggle_collapse_all": "Visibilidad y plegado", "collapse_all": "Visibilidad y plegado",
     "expand_all": "Visibilidad y plegado", "add_widget": "Crear y ordenar", "new_default": "Crear y ordenar",
@@ -28735,6 +28736,153 @@ def disp_codificar(img, limite=DISP_IMG_MAX):
     return datos, fmt, im.width(), im.height()
 
 
+# [PACK241] Enlazar con un codigo corto: 8 letras o numeros (base 32 de Crockford, 40 bits) que valen 10 minutos.
+# El equipo que ofrece el codigo deja en el servidor, retenido en wa/v1/cita/<huella>, el codigo largo de su grupo cifrado con una
+# clave que sale del corto por scrypt (lenta a proposito: probar codigos a ciegas no sale a cuenta en 10 minutos). El otro equipo,
+# con el corto, encuentra el tema, lo descifra y se une. Al aparecer el nuevo equipo (o a los 10 minutos), el mensaje se borra.
+DISP_CITA_LARGO = 8
+
+
+def disp_cita_segundos():
+    return float(os.environ.get('WA_CITA_SEGUNDOS') or 600)
+
+
+def disp_cita_nueva():
+    return ''.join(_dsecrets.choice(TIENDA_ALFABETO) for _ in range(DISP_CITA_LARGO))
+
+
+def disp_cita_bonita(c):
+    c = str(c or '')
+    return c[:4] + ' ' + c[4:]
+
+
+def disp_cita_forma(texto):
+    """El codigo corto bien escrito, o None. Dan igual las minusculas y los espacios; la O vale como 0 y la I o la L como 1."""
+    s = ''.join(ch for ch in str(texto or '').upper() if ch.isalnum()).translate(str.maketrans('OIL', '011'))
+    if len(s) != DISP_CITA_LARGO or any(ch not in TIENDA_ALFABETO for ch in s):
+        return None
+    return s
+
+
+class DispCitaClaves:
+    """Las claves (y el tema) que salen de un codigo corto."""
+    def __init__(self, c):
+        try:
+            base = hashlib.scrypt(c.encode('ascii'), salt=b'wa-cita-v1', n=2 ** 14, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=64)
+        except (AttributeError, ValueError):
+            base = hashlib.pbkdf2_hmac('sha256', c.encode('ascii'), b'wa-cita-v1', 400000, dklen=64)
+        self.tema = DISP_PREFIJO + 'cita/' + hashlib.blake2b(base, digest_size=10, person=b'wa-cita-tema').hexdigest()
+        self.cif = hashlib.blake2b(base, digest_size=32, person=b'wa-cita-cif').digest()
+        self.mac = hashlib.blake2b(base, digest_size=32, person=b'wa-cita-mac').digest()
+
+
+class EnlazarDialog(QDialog):
+    """[PACK241] Enlazar con otro ordenador: este ofrece su codigo corto, y se puede escribir el del otro. Nada mas."""
+    def __init__(self, mgr, parent=None):
+        super().__init__(parent)
+        self.setStyleSheet(DIALOGO_CSS)
+        self.mgr = mgr
+        self.link = mgr.disp_link()
+        self.setWindowTitle("Enlazar con otro ordenador")
+        self.setMinimumWidth(460)
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+        self._hecho = False
+        t1 = QLabel("En el otro ordenador, abre <b>Enlazar con otro ordenador</b> y escribe este c\u00f3digo:")
+        t1.setWordWrap(True)
+        lay.addWidget(t1)
+        self.l_cod = QLabel("\u2026")
+        f = self.l_cod.font()
+        f.setFamily("Consolas")
+        f.setStyleHint(QFont.Monospace)
+        f.setPointSizeF(f.pointSizeF() * 2.6)
+        f.setBold(True)
+        self.l_cod.setFont(f)
+        self.l_cod.setAlignment(Qt.AlignCenter)
+        self.l_cod.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.l_cod.setStyleSheet("color: #ffffff; background: #14161a; border-radius: 10px; padding: 14px;")
+        lay.addWidget(self.l_cod)
+        self.l_vale = QLabel("Vale 10 minutos.")
+        self.l_vale.setStyleSheet("color: #8a93a3;")
+        self.l_vale.setAlignment(Qt.AlignCenter)
+        lay.addWidget(self.l_vale)
+        o = QLabel("o bien")
+        o.setAlignment(Qt.AlignCenter)
+        o.setStyleSheet("color: #8a93a3;")
+        lay.addWidget(o)
+        t2 = QLabel("Si el c\u00f3digo te lo da el otro ordenador, escr\u00edbelo aqu\u00ed:")
+        t2.setWordWrap(True)
+        lay.addWidget(t2)
+        h = QHBoxLayout()
+        self.e_cod = QLineEdit()
+        self.e_cod.setPlaceholderText("XXXX XXXX")
+        self.e_cod.setMaxLength(16)
+        fe = self.e_cod.font()
+        fe.setPointSizeF(fe.pointSizeF() * 1.5)
+        self.e_cod.setFont(fe)
+        self.e_cod.returnPressed.connect(self._usar)
+        h.addWidget(self.e_cod, 1)
+        self.b_usar = QPushButton("Enlazar")
+        self.b_usar.clicked.connect(self._usar)
+        h.addWidget(self.b_usar)
+        self._partes_codigo = [t1, self.l_cod, self.l_vale, o, t2, self.e_cod, self.b_usar]
+        lay.addLayout(h)
+        self.l_msg = QLabel("")
+        self.l_msg.setWordWrap(True)
+        lay.addWidget(self.l_msg)
+        hb = QHBoxLayout()
+        self.b_ver = QPushButton("Ver mi otro ordenador")
+        self.b_ver.setVisible(False)
+        self.b_ver.clicked.connect(lambda: (self.accept(), self.mgr.ver_otro_ordenador()))
+        hb.addWidget(self.b_ver)
+        hb.addStretch(1)
+        b_cerrar = QPushButton("Cerrar")
+        b_cerrar.clicked.connect(self.reject)
+        hb.addWidget(b_cerrar)
+        lay.addLayout(hb)
+        self.link.cita_lista.connect(self._cita)
+        self.link.cita_hecha.connect(self._hecha)
+        c = self.link.ofrecer_cita()
+        self._cita(c)
+
+    def _cita(self, c):
+        if self._hecho:
+            return
+        if c:
+            self.l_cod.setText(disp_cita_bonita(c))
+            self.l_vale.setText("Vale 10 minutos.")
+        else:                                           # caducado: otro nuevo, sin hacer nada
+            QTimer.singleShot(0, self.link.ofrecer_cita)
+
+    def _usar(self):
+        self.l_msg.setStyleSheet("")
+        if self.link.usar_cita(self.e_cod.text()):
+            self.l_msg.setText("Buscando el c\u00f3digo\u2026")
+            self.b_usar.setEnabled(False)
+
+    def _hecha(self, bien, texto):
+        self.b_usar.setEnabled(True)
+        self.l_msg.setStyleSheet("color: %s;" % ("#7ee787" if bien else "#ff7b72"))
+        self.l_msg.setText(texto + (" Ya puedes cerrar esta ventana." if bien else ""))
+        self.b_ver.setVisible(bool(bien))
+        if bien:                                        # ya esta: solo queda el mensaje
+            self._hecho = True
+            for w in self._partes_codigo:
+                w.setVisible(False)
+            f = self.l_msg.font()
+            f.setPointSizeF(f.pointSizeF() * 1.3)
+            self.l_msg.setFont(f)
+            self.adjustSize()
+
+    def done(self, r):
+        try:
+            self.link.cita_lista.disconnect(self._cita)
+            self.link.cita_hecha.disconnect(self._hecha)
+        except (RuntimeError, TypeError):
+            pass
+        super().done(r)
+
+
 class DispEnlace(QObject):
     """El enlace de este equipo con los demas del grupo: lo que llega (sus mesas e imagenes), lo que se publica de aqui y las copias."""
     cambiado = Signal()                  # la lista de equipos o el estado de la conexion
@@ -28744,6 +28892,10 @@ class DispEnlace(QObject):
     _rx = Signal(str, bytes, bool)
     _st = Signal(int, bool)
     en_linea = Signal()                  # [PACK240] cada vez que se conecta (la sincronizacion se suscribe y manda lo pendiente)
+    otro_nuevo = Signal(str)             # [PACK241] aparece un equipo que no se conocia (al enlazar con un codigo corto, por ejemplo)
+    cita_lista = Signal(str)             # [PACK241] el codigo corto que este equipo ofrece (o '' si ya no vale)
+    cita_hecha = Signal(bool, str)       # [PACK241] resultado de usar un codigo corto: (bien, texto para la persona)
+    _cita_rx = Signal(bytes)
 
     MIRA_CADA = 20.0                     # quien mira lo dice cada tanto; mientras alguien mira, las imagenes van al dia
     IMG_MIRADO = 6.0                     # cada cuanto se vuelve a mirar un widget si alguien lo esta viendo
@@ -28770,6 +28922,11 @@ class DispEnlace(QObject):
         self._desde = time.time()
         self.avisos = []                 # lo ultimo que ha pasado (para el estado de la ventana)
         self.ganchos = []                # [PACK240] f(tema, datos, retenido) -> True si es suyo (la sincronizacion)
+        self._cita = None                # [PACK241] el codigo corto que se ofrece: {'c', 'k', 'tema', 'hasta', 'pub'}
+        self._busca = None               # [PACK241] la busqueda de un codigo corto: {'mq', 'k', 'tema', 'c'}
+        self._cita_rx.connect(self._cita_llega)
+        self._tc = QTimer(self)
+        self._tc.timeout.connect(self._cita_tic)
         self.al_salir = []               # [PACK240] f() antes de salir del grupo (borrar del servidor lo de cada parte)
         self._rx.connect(self._llega)
         self._st.connect(self._estado)
@@ -28969,6 +29126,8 @@ class DispEnlace(QObject):
                 self._pub(self.tema(eq, 'mira'), {'de': self.yo})
             log_info("Dispositivos", "conectado a %s:%s%s" % (self.mq.servidor[0], self.mq.servidor[1], " (TLS)" if self.mq.servidor[2] else ""))
             self.en_linea.emit()
+            if self._cita is not None and not self._cita.get('pub'):
+                self._cita_publicar()
         else:
             log_info("Dispositivos", "sin conexi\u00f3n: %s" % (self.mq.error if self.mq else ''))
         self.cambiado.emit()
@@ -29041,8 +29200,13 @@ class DispEnlace(QObject):
                     for v in self._img_pub.values():   # alguien empieza a mirar: todo se revisa pronto
                         v[1] = min(v[1], time.monotonic() - self.IMG_MIRADO)
             return
+        nuevo = eq not in self.equipos
         e = self.equipos.setdefault(eq, {'info': {}, 'mesa': None, 'imgs': {}, 'rx': 0.0})
         e['rx'] = time.time()
+        if nuevo:                                       # [PACK241]
+            self.otro_nuevo.emit(eq)
+            if self._cita is not None and tipo == 'info' and obj.get('online'):
+                QTimer.singleShot(0, lambda e_=eq: self._cita_cumplida(e_))
         if tipo == 'info':
             e['info'].update(obj)
             self.cambiado.emit()
@@ -29112,8 +29276,8 @@ class DispEnlace(QObject):
         return any(now - t < self.MIRA_CADA * 2.5 for t in self._me_miran.values())
 
     def _tic_imagen(self):
-        if self.mq is None or not self.mq.conectado or not self.compartiendo():
-            return
+        if self.mq is None or not self.mq.conectado or not self.compartiendo() or not (self.equipos or self.alguien_mira()):
+            return                                      # (sin otros equipos en el grupo, nadie las va a mirar)
         now = time.monotonic()
         mirado = self.alguien_mira()
         cada = self.IMG_MIRADO if mirado else self.IMG_SIN_MIRAR
@@ -29249,6 +29413,104 @@ class DispEnlace(QObject):
             self.copia.emit(req, {'ok': False, 'equipo': eq, 'wid': wid, 'error': "No se pudo guardar lo recibido: %s" % e})
             return
         self.copia.emit(req, {'ok': True, 'equipo': eq, 'wid': wid, 'archivo': ruta, 'meta': r['meta']})
+
+
+    # ---- [PACK241] enlazar con un codigo corto (8 letras, 10 minutos)
+    def ofrecer_cita(self):
+        """Ofrece un codigo corto para que otro equipo se una al grupo (si este equipo aun no tiene grupo, lo crea)."""
+        if self._cita is not None and time.time() < self._cita['hasta'] - 30:
+            self.cita_lista.emit(self._cita['c'])
+            return self._cita['c']
+        self._cita_borrar()
+        if not self.enlazado():
+            self.unirse(disp_codigo_nuevo())
+        c = disp_cita_nueva()
+        k = DispCitaClaves(c)
+        self._cita = {'c': c, 'k': k, 'tema': k.tema, 'hasta': time.time() + disp_cita_segundos(), 'pub': False}
+        if self.conectado():
+            self._cita_publicar()
+        self._tc.start(1000)
+        self.cita_lista.emit(c)
+        return c
+
+    def cita_ofrecida(self):
+        return self._cita['c'] if self._cita is not None else None
+
+    def _cita_publicar(self):
+        ct = self._cita
+        if ct is None or self.mq is None or not self.cfg.get('codigo'):
+            return
+        obj = {'codigo': self.cfg['codigo'], 'de': self.nombre, 'id': self.yo, 'hasta': int(ct['hasta'])}
+        self.mq.publish(ct['tema'], disp_cifrar(ct['k'], disp_empaquetar(obj), ct['tema'].encode('utf-8')), True)
+        ct['pub'] = True
+
+    def _cita_borrar(self):
+        ct, self._cita = self._cita, None
+        self._tc.stop()
+        if ct is not None and ct.get('pub') and self.mq is not None:
+            self.mq.publish(ct['tema'], b'', True)
+
+    def _cita_tic(self):
+        if self._cita is not None and time.time() >= self._cita['hasta']:
+            self._cita_borrar()
+            self.cita_lista.emit('')
+
+    def _cita_cumplida(self, eq):
+        if self._cita is None:
+            return
+        self._cita_borrar()
+        self.cita_hecha.emit(True, "Enlazado con \u00ab%s\u00bb." % self.equipo_nombre(eq))
+        self.cita_lista.emit('')
+
+    def usar_cita(self, texto):
+        """Usa el codigo corto que ofrece otro equipo: lo busca en el servidor y, si esta, este equipo se une a su grupo."""
+        c = disp_cita_forma(texto)
+        if c is None:
+            self.cita_hecha.emit(False, "El c\u00f3digo tiene 8 letras o n\u00fameros. M\u00edralo otra vez.")
+            return False
+        self._busca_parar()
+        k = DispCitaClaves(c)
+        mq = DispMqtt(disp_servidores(self.cfg), lambda t, p, r: self._cita_rx.emit(bytes(p)) if p else None, lambda ok: None)
+        mq.subscribe([k.tema])
+        self._busca = {'mq': mq, 'k': k, 'tema': k.tema, 'c': c}
+        mq.start()
+        QTimer.singleShot(int(float(os.environ.get('WA_CITA_ESPERA') or 15) * 1000), lambda b=self._busca: self._busca_caduca(b))
+        return True
+
+    def _busca_parar(self):
+        b, self._busca = self._busca, None
+        if b is not None:
+            b['mq'].stop(espera=0.5)
+
+    def _busca_caduca(self, b):
+        if b is not None and b is self._busca:
+            self._busca_parar()
+            self.cita_hecha.emit(False, "No encuentro ese c\u00f3digo. Mira que est\u00e9 bien escrito y que el otro ordenador siga con "
+                                        "la ventana de enlazar abierta (el c\u00f3digo vale 10 minutos).")
+
+    def _cita_llega(self, datos):
+        b = self._busca
+        if b is None:
+            return
+        plano = disp_descifrar(b['k'], datos, b['tema'].encode('utf-8'))
+        if plano is None:
+            return
+        try:
+            obj, _c = disp_desempaquetar(plano)
+        except Exception:
+            return
+        codigo, _m = disp_codigo_forma(obj.get('codigo'))
+        if codigo is None or float(obj.get('hasta') or 0) < time.time():
+            return
+        self._busca_parar()
+        if self.cfg.get('codigo') == codigo:
+            self.cita_hecha.emit(True, "Ya estabas enlazado con \u00ab%s\u00bb." % str(obj.get('de') or '')[:60])
+            return
+        if self.enlazado():                         # este equipo estaba en otro grupo (o en uno suyo, vacio): se cambia
+            self.salir_del_grupo()
+        self._cita_borrar()
+        self.unirse(codigo)
+        self.cita_hecha.emit(True, "Enlazado con \u00ab%s\u00bb." % str(obj.get('de') or '')[:60])
 
 
 def platform_name():
@@ -30951,6 +31213,7 @@ class MapaWidgetsWindow(QWidget):
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(MAPA_CSS)
         self.setWindowTitle("Mapa de widgets")
+        self.sencillo = False                  # [PACK241] "Ver mi otro ordenador": solo el mapa, a pantalla completa, con la lupa
         self.equipo = None                   # None: este equipo
         self._local_img = {}                 # widget -> (huella, QImage)
         self._local_t = {}                   # widget -> hora de la ultima foto
@@ -31323,6 +31586,8 @@ class MapaWidgetsWindow(QWidget):
 
     # ---- menu de un widget del mapa y copias
     def _menu(self, wid, gpos):
+        if self.sencillo:
+            return self._menu_sencillo(wid, gpos)
         m = QMenu(self)
         it = self.lienzo.item(wid) if wid else None
         if it is not None:
@@ -31364,6 +31629,8 @@ class MapaWidgetsWindow(QWidget):
         a.toggled.connect(self.lienzo.set_lupa)
         a = m.addAction("Salir de pantalla completa" if self.isFullScreen() else "Pantalla completa")
         a.triggered.connect(self.pantalla_completa)
+        a = m.addAction("Modo sencillo (solo el mapa)")
+        a.triggered.connect(lambda: self.modo_sencillo(True))
         m.exec(gpos)
 
     def _mostrar_real(self, wid):
@@ -31441,8 +31708,94 @@ class MapaWidgetsWindow(QWidget):
         self.lienzo.setFocus()
 
     def _escape(self):
-        if self.isFullScreen():
+        if self.sencillo:                      # [PACK241] en el modo sencillo, Esc es salir
+            self.close()
+        elif self.isFullScreen():
             self.pantalla_completa(False)
+
+    # ---- [PACK241] el modo sencillo: mover el raton para recorrer, clic en un widget para usarlo, Esc para salir
+    def modo_sencillo(self, on=True):
+        on = bool(on)
+        self.sencillo = on
+        if on:
+            for w in (self._bar1, self._bar2, self.estado):
+                w.setVisible(False)
+            nombre = self.link.equipo_nombre(self.equipo) if self.equipo else self.link.nombre
+            self.setWindowTitle("Ver \u00ab%s\u00bb" % nombre)
+            if not self.isFullScreen():
+                self._geo_antes = self.geometry()
+                try:
+                    scr = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+                    self.setGeometry(scr.geometry())
+                except Exception:
+                    pass
+                self.showFullScreen()
+            self.lienzo.set_lupa(True)
+            self.lienzo._aviso("Mueve el rat\u00f3n para recorrer \u00b7 clic en un widget para usarlo \u00b7 Esc para salir", 5.0)
+        else:
+            self.setWindowTitle("Mapa de widgets")
+            if self.isFullScreen():
+                self.showNormal()
+                g = getattr(self, '_geo_antes', None)
+                if g is not None:
+                    self.setGeometry(g)
+            for w in (self._bar1, self._bar2, self.estado):
+                w.setVisible(True)
+        self.lienzo.setFocus()
+
+    def _menu_sencillo(self, wid, gpos):
+        m = QMenu(self)
+        it = self.lienzo.item(wid) if wid else None
+        sy = self.mgr.disp_sync()
+        if it is not None:
+            d = self.lienzo.dentro
+            if d is not None and d['id'] == wid and d['obj'] == 1.0:
+                a = m.addAction("Volver al mapa")
+                a.triggered.connect(self.lienzo.salir)
+            else:
+                a = m.addAction("Usar \u00ab%s\u00bb" % it['nombre'][:40])
+                a.triggered.connect(lambda: self.lienzo.entrar(wid))
+            if sy is not None and not it.get('tienda'):
+                casa = self.link.yo if self.equipo is None else self.equipo
+                a = m.addAction("Versiones anteriores\u2026")
+                a.setEnabled(bool(sy.versiones(casa, wid)))
+                a.triggered.connect(lambda: self.versiones(wid))
+            if self.equipo is not None and not it.get('tienda'):
+                a = m.addAction("Poner una copia en este ordenador")
+                a.setEnabled(self._sync_lista(wid) or self.link.equipo_en_linea(self.equipo))
+                a.triggered.connect(lambda: self.traer(wid))
+            m.addSeparator()
+        otros = [e for e in self.link.equipos if e != self.equipo and (self.link.equipos[e].get('mesa') or self.link.equipos[e].get('info'))]
+        for e in sorted(otros, key=lambda e_: self.link.equipo_nombre(e_).lower()):
+            a = m.addAction("Ver \u00ab%s\u00bb" % self.link.equipo_nombre(e))
+            a.triggered.connect(lambda _c=False, e_=e: (self.ver_equipo(e_), self.modo_sencillo(True)))
+        if self.equipo is not None:
+            a = m.addAction("Ver este ordenador")
+            a.triggered.connect(lambda: (self.ver_equipo(None), self.modo_sencillo(True)))
+        mas = m.addMenu("M\u00e1s opciones")
+        a = mas.addAction("Ajustar la lupa\u2026")
+        a.triggered.connect(self.ajustar_lupa)
+        if len(self.lienzo._p_all) > 1:
+            sp = mas.addMenu("Solo una pantalla")
+            a = sp.addAction("Todas")
+            a.setCheckable(True)
+            a.setChecked(self.lienzo.solo is None)
+            a.triggered.connect(lambda: self.lienzo.set_solo(None))
+            for dd in self.lienzo._p_all:
+                a = sp.addAction("Pantalla %d" % (dd['i'] + 1))
+                a.setCheckable(True)
+                a.setChecked(self.lienzo.solo == dd['i'])
+                a.triggered.connect(lambda _c=False, i=dd['i']: self.lienzo.set_solo(i))
+        a = mas.addAction("Ventana completa del mapa (con todos los botones)")
+        a.triggered.connect(lambda: self.modo_sencillo(False))
+        a = mas.addAction("Enlazar con otro ordenador\u2026")
+        a.triggered.connect(self.mgr.show_enlazar)
+        a = mas.addAction("Mis dispositivos (avanzado)\u2026")
+        a.triggered.connect(self.mgr.show_dispositivos)
+        m.addSeparator()
+        a = m.addAction("Salir (Esc)")
+        a.triggered.connect(self.close)
+        m.exec(gpos)
 
     # ---- abrir y cerrar
     def showEvent(self, e):
@@ -31626,6 +31979,7 @@ class SincroMotor(QObject):
         link.ganchos.append(self._gancho)
         link.al_salir.append(self.borrar_lo_mio)
         link.en_linea.connect(self._en_linea)
+        link.otro_nuevo.connect(lambda _eq: self._en_linea())          # [PACK241] el primer otro equipo: ahora si se manda todo
         if link.conectado():
             QTimer.singleShot(0, self._en_linea)
 
@@ -31735,6 +32089,9 @@ class SincroMotor(QObject):
         for sha in list(self._bajando):                 # lo que se estaba bajando, otra vez
             mq.subscribe([self._base() + 'a/' + sha + '/+'])
         yo = self.link.yo
+        if not self.link.equipos:                       # [PACK241] sin otros equipos en el grupo, no hace falta mandar nada todavia
+            self.cambiado.emit()
+            return
         for wid, p in self.idx['propios'].items():      # lo de aqui que no se llego a publicar
             if int(p.get('pub', 0)) < int(p.get('v', 0)):
                 rec = self._version_de(yo, wid, p.get('v'), p.get('por') or yo)
@@ -31989,7 +32346,7 @@ class SincroMotor(QObject):
         self.idx['propios'][wid] = {'v': rec['v'], 'por': rec['por'], 'h': h, 't': rec['t'], 'activo': rec.get('activo', True),
                                     'pub': (self.idx['propios'].get(wid) or {}).get('pub', 0)}
         self.guardar()
-        if self.link.conectado():
+        if self.link.conectado() and self.link.equipos:
             self._enviar(yo, wid, rec)
         self.cambiado.emit()
 
@@ -33824,6 +34181,13 @@ class WidgetManager(QObject):
         browser_action = QAction("Navegador de widgets...", self)
         browser_action.triggered.connect(lambda: self.show_browser())
         menu.addAction(browser_action)
+        otro_action = QAction("Ver mi otro ordenador", self)          # [PACK241]
+        otro_action.setToolTip("Los widgets de tu otro ordenador, a pantalla completa: mueve el rat\u00f3n para recorrer, clic para usar, Esc para salir")
+        otro_action.triggered.connect(lambda: self.ver_otro_ordenador())
+        menu.addAction(otro_action)
+        enl_action = QAction("Enlazar con otro ordenador...", self)
+        enl_action.triggered.connect(lambda: self.show_enlazar())
+        menu.addAction(enl_action)
         map_action = QAction("Mapa de widgets y mis dispositivos...", self)          # [PACK237]
         map_action.setToolTip("Tus pantallas y widgets en un mapa por el que moverte (con lupa), y los de tus otros equipos")
         map_action.triggered.connect(lambda: self.show_mapa())
@@ -34068,7 +34432,7 @@ class WidgetManager(QObject):
             s_ = self._sync = SincroMotor(self, d)
         return s_
 
-    def show_mapa(self, equipo=None):
+    def show_mapa(self, equipo=None, sencillo=False):
         w = getattr(self, '_mapa_win', None)
         if w is None:
             w = self._mapa_win = MapaWidgetsWindow(self)
@@ -34077,7 +34441,39 @@ class WidgetManager(QObject):
         bring_to_front(w)
         if equipo:
             w.ver_equipo(equipo)
+        if sencillo or w.sencillo:
+            w.modo_sencillo(bool(sencillo))
         return w
+
+    def ver_otro_ordenador(self, equipo=None):
+        """[PACK241] Los widgets de tu otro ordenador, a pantalla completa: mover el raton para recorrer, clic para usar, Esc para salir."""
+        link = self.disp_link()
+        if not link.enlazado():
+            return self.show_enlazar()
+        eqs = [e for e in link.equipos if (link.equipos[e].get('mesa') or link.equipos[e].get('info'))]
+        if equipo is None:
+            if not eqs:
+                mb = QMessageBox(QMessageBox.Information, "Ver mi otro ordenador",
+                                 "Todav\u00eda no ha llegado nada de tu otro ordenador.\n\nTiene que estar encendido, con Widget Arena "
+                                 "abierto y enlazado con este.", QMessageBox.Close, self.dialog_parent)
+                b = mb.addButton("Enlazar con otro ordenador\u2026", QMessageBox.ActionRole)
+                mb.exec()
+                if mb.clickedButton() is b:
+                    self.show_enlazar()
+                return None
+            equipo = max(eqs, key=lambda e: (link.equipo_en_linea(e), link.equipo_visto(e)))
+        return self.show_mapa(equipo, sencillo=True)
+
+    def show_enlazar(self):
+        """[PACK241] Enlazar con otro ordenador: un codigo corto para escribir en el otro (o escribir aqui el suyo)."""
+        d = getattr(self, '_enlazar_dlg', None)
+        if d is None:
+            par = getattr(self, '_mapa_win', None)
+            d = self._enlazar_dlg = EnlazarDialog(self, par if (par is not None and par.isVisible()) else None)
+            d.finished.connect(lambda _r: setattr(self, '_enlazar_dlg', None))
+        d.show()
+        bring_to_front(d)
+        return d
 
     def show_dispositivos(self):
         d = getattr(self, '_disp_dlg', None)
@@ -35292,7 +35688,8 @@ class WidgetManager(QObject):
         for wid in _ids:
             wm.addAction(self._build_widget_row_action(wid, self.global_state[wid], wm))
         menu.addMenu(wm)
-        add("Mapa de widgets y mis dispositivos...", self.show_mapa)          # [PACK237]
+        add("Ver mi otro ordenador", self.ver_otro_ordenador)          # [PACK241]
+        add("Enlazar con otro ordenador...", self.show_enlazar)
 
         sm = QMenu("Cambiar de set", menu)
         cur = self.current_profile_name
