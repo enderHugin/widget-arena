@@ -439,9 +439,11 @@ QTest.keyRelease(lz, Qt.Key_Right)
 ok(0 < v1 < v2, 'la flecha acelera (%.0f -> %.0f px/s)' % (v1, v2))
 ok(esperar(lambda: not lz._timer.isActive(), 5) and lz.c.x() > c0.x(), 'y al soltar frena suave')
 QTest.keyClick(lz, Qt.Key_2)
-ok(esperar(lambda: lz.vuelo is None, 3), 'tecla 2: a la segunda pantalla')
-r2 = lz._proy().rect(lz.pantallas[1]['r'])
+ok(esperar(lambda: lz.vuelo is None, 3) and lz.solo == 1 and len(lz.pantallas) == 1, 'tecla 2: solo la segunda pantalla')
+r2 = lz._proy().rect(lz.pantallas[0]['r'])
 ok(abs(r2.center().x() - lz.width() / 2) < 3, 'encuadrada')
+QTest.keyClick(lz, Qt.Key_0)
+ok(lz.solo is None and len(lz.pantallas) == 2, 'tecla 0: todas otra vez')
 
 # ---- 6) la lupa (el navegador): tests/t238.py
 

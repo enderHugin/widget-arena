@@ -1,3 +1,9 @@
+## Pack 239 · 2026-12-20
+- **El mapa se puede ceñir a una sola pantalla.** Junto a *Ver todo* están los botones *Todas · 1 · 2 · 3…*.
+  - Con una pantalla elegida se ven solo esa pantalla y sus widgets, y la lupa (el navegador) recorre solo ese rectángulo: de borde a borde de tu pantalla, o solo donde están sus widgets.
+  - Teclas: de 1 a 9, solo esa pantalla; 0, todas otra vez.
+  - Se recuerda para cada equipo. *Ver todo* vuelve a todas.
+
 ## Pack 238 · 2026-12-20
 - **La lupa del mapa es ahora un navegador que se lleva con el ratón.** El sitio del ratón en tu pantalla es el mismo % del mapa.
   - Con el ratón a la derecha del todo estás en el borde derecho del mapa. Con un portátil de 1920×1080 recorres así, de un vistazo, un mapa de 7 pantallas.

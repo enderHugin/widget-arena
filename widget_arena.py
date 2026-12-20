@@ -17298,7 +17298,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 238                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 239                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -29444,6 +29444,7 @@ class MapaLienzo(QWidget):
     lupa_cambiada = Signal()
     escape = Signal()                   # Esc sin nada que deshacer (la ventana sale de pantalla completa)
     dentro_cambiado = Signal(object)    # el widget en el que se ha entrado, o None
+    solo_cambiado = Signal(object)      # [PACK239] la pantalla a la que se cine el mapa, o None (todas)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -29452,6 +29453,8 @@ class MapaLienzo(QWidget):
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
         self.setMinimumSize(320, 220)
         self.pantallas, self.items, self._orden = [], [], []
+        self._p_all, self._it_all = [], []          # [PACK239] todo; pantallas e items son lo que se ve (una pantalla o todas)
+        self.solo = None
         self.mundo = QRectF(0, 0, 1920, 1080)
         self.nativo = True
         self.fuente = None
@@ -29499,7 +29502,8 @@ class MapaLienzo(QWidget):
                 a = QRectF(*[float(v) for v in (d.get('a') or d['r'])])
             except (KeyError, TypeError, ValueError):
                 continue
-            pant.append({'r': r, 'a': a, 'n': str(d.get('n') or ''), 'dpr': float(d.get('dpr') or 1.0), 'p': bool(d.get('p')), 'i': len(pant)})
+            pant.append({'r': r, 'a': a, 'n': str(d.get('n') or ''), 'dpr': float(d.get('dpr') or 1.0), 'p': bool(d.get('p')), 'i': len(pant), 'o': i})
+        nuevo_i = {d['o']: d['i'] for d in pant}
         items = []
         for d in mesa.get('widgets') or []:
             try:
@@ -29509,17 +29513,12 @@ class MapaLienzo(QWidget):
             if r.width() < 1 or r.height() < 1:
                 continue
             items.append({'id': str(d.get('id')), 'nombre': str(d.get('nombre') or d.get('id')), 'r': r, 'top': bool(d.get('top')),
-                          'z': int(d.get('z') or 0), 'tienda': bool(d.get('tienda')), 'p': int(d.get('p') or 0)})
+                          'z': int(d.get('z') or 0), 'tienda': bool(d.get('tienda')), 'p': nuevo_i.get(int(d.get('p') or 0), 0)})
         items.sort(key=lambda it: it['z'])
-        mu = QRectF()
-        for d in pant:
-            mu = mu.united(d['r']) if not mu.isNull() else QRectF(d['r'])
-        for it in items:
-            mu = mu.united(it['r']) if not mu.isNull() else QRectF(it['r'])
-        if mu.isNull() or mu.width() < 1:
-            mu = QRectF(0, 0, 1920, 1080)
-        self.pantallas, self.items, self.mundo = pant, items, mu
-        self._orden = [it['id'] for it in sorted(items, key=lambda it: (it['p'], round(it['r'].y() / 40.0), it['r'].x()))]
+        self._p_all, self._it_all = pant, items
+        if self.solo is not None and not (0 <= self.solo < len(pant)):
+            self.solo = None
+        self._filtrar()
         ids = {it['id'] for it in items}
         for wid in [w for w in self._cache if w not in ids]:
             self._cache.pop(wid, None)
@@ -29534,6 +29533,48 @@ class MapaLienzo(QWidget):
 
     def item(self, wid):
         return next((it for it in self.items if it['id'] == wid), None)
+
+    def _filtrar(self):
+        """[PACK239] Lo que se ve: todas las pantallas, o solo una y sus widgets."""
+        pant, items = self._p_all, self._it_all
+        if self.solo is not None and 0 <= self.solo < len(pant):
+            d = pant[self.solo]
+            pant = [d]
+            items = [it for it in items if it['p'] == d['i']]
+        mu = QRectF()
+        for d in pant:
+            mu = mu.united(d['r']) if not mu.isNull() else QRectF(d['r'])
+        for it in items:
+            mu = mu.united(it['r']) if not mu.isNull() else QRectF(it['r'])
+        if mu.isNull() or mu.width() < 1:
+            mu = QRectF(0, 0, 1920, 1080)
+        self.pantallas, self.items, self.mundo = pant, items, mu
+        self._orden = [it['id'] for it in sorted(items, key=lambda it: (it['p'], round(it['r'].y() / 40.0), it['r'].x()))]
+        ids = {it['id'] for it in items}
+        if self.sel not in ids:
+            self.sel = None
+        if self.hover not in ids:
+            self.hover = None
+        if self.dentro is not None and self.dentro['id'] not in ids:
+            self.dentro = None
+            self.dentro_cambiado.emit(None)
+
+    def set_solo(self, i, animado=True):
+        """[PACK239] Cenirse a una pantalla (su indice) o volver a todas (None)."""
+        if i is not None and not (0 <= i < len(self._p_all)):
+            return False
+        if i == self.solo:
+            return True
+        self.solo = i
+        self.vuelo = None
+        self.vel = QPointF(0, 0)
+        self._filtrar()
+        if not self.lupa:
+            self.ver_todo(animado=animado and self.isVisible())
+        self.solo_cambiado.emit(i)
+        self._arrancar()
+        self.update()
+        return True
 
 
     # ---- la vista
@@ -29720,9 +29761,10 @@ class MapaLienzo(QWidget):
         return True
 
     def ir_a_pantalla(self, i):
-        if not (0 <= i < len(self.pantallas)):
+        d = next((p_ for p_ in self.pantallas if p_['i'] == i), None)
+        if d is None:
             return False
-        r = self.pantallas[i]['r']
+        r = d['r']
         if self.lupa:
             self.salir()
             self._cursor_a(*self._pantalla_de_mundo(r.center().x(), r.center().y()))
@@ -30452,9 +30494,12 @@ class MapaLienzo(QWidget):
             if not self.salir():
                 self.escape.emit()
         elif k in (Qt.Key_0, Qt.Key_Home):
-            self.ver_todo()
+            if self.solo is not None:
+                self.set_solo(None)
+            else:
+                self.ver_todo()
         elif Qt.Key_1 <= k <= Qt.Key_9:
-            self.ir_a_pantalla(k - Qt.Key_1)
+            self.set_solo(k - Qt.Key_1)
         elif k in (Qt.Key_Return, Qt.Key_Enter):
             if self.sel:
                 self.ir_a(self.sel, zoom=True)
@@ -30931,7 +30976,8 @@ class MapaWidgetsWindow(QWidget):
         if cm.get('lupa'):                   # [PACK238] el navegador, como se dejo
             self.lienzo.set_lupa(True)
             self.b_lupa.setChecked(True)
-        self.b_todo.clicked.connect(lambda: (self.lienzo.ver_todo(quitar_lupa=True), self.lienzo.setFocus()))
+        self.b_todo.clicked.connect(lambda: (self.lienzo.set_solo(None, animado=False), self.lienzo.ver_todo(quitar_lupa=True), self.lienzo.setFocus()))
+        self.lienzo.solo_cambiado.connect(self._solo_cambiado)
         self.b_full.clicked.connect(self.pantalla_completa)
         self.lienzo.escape.connect(self._escape)
         self.lienzo.dentro_cambiado.connect(lambda _w: self._estado_txt())
@@ -31007,6 +31053,8 @@ class MapaWidgetsWindow(QWidget):
             self.link.mirar(self._mirando, False)
             self._mirando = None
         self.equipo = eq
+        so = ((self.link.cfg.get('mapa') or {}).get('solo') or {}).get(self._clave_solo())          # [PACK239]
+        self.lienzo.solo = so if isinstance(so, int) else None
         if eq is None:
             self._refrescar_local(encuadrar=True)
             self.lienzo.vacio = "No hay widgets a la vista en este equipo"
@@ -31031,19 +31079,59 @@ class MapaWidgetsWindow(QWidget):
             self.lienzo.update()
 
     def _botones_pantalla(self):
+        """[PACK239] Todas, 1, 2, 3...: el mapa entero o cenido a una pantalla."""
         while self._pants.count():
             w = self._pants.takeAt(0).widget()
             if w is not None:
                 w.deleteLater()
-        for d in self.lienzo.pantallas:
+        g = QButtonGroup(self)
+        g.setExclusive(True)
+        self._g_pants = g
+        todas = self.lienzo._p_all
+        if len(todas) < 2:
+            return
+        b = QToolButton()
+        b.setObjectName('pant')
+        b.setText("Todas")
+        b.setCheckable(True)
+        b.setChecked(self.lienzo.solo is None)
+        b.setToolTip("Todas las pantallas (tecla 0)")
+        b.clicked.connect(lambda _c=False: (self.lienzo.set_solo(None), self.lienzo.setFocus()))
+        g.addButton(b)
+        self._pants.addWidget(b)
+        for d in todas:
             b = QToolButton()
             b.setObjectName('pant')
             b.setText(str(d['i'] + 1))
+            b.setCheckable(True)
+            b.setChecked(self.lienzo.solo == d['i'])
             pw = d['r'].width() * (1 if self.lienzo.nativo else d['dpr'])
             ph = d['r'].height() * (1 if self.lienzo.nativo else d['dpr'])
-            b.setToolTip("Pantalla %d \u00b7 %d \u00d7 %d%s (tecla %d)" % (d['i'] + 1, round(pw), round(ph), " \u00b7 principal" if d['p'] else "", d['i'] + 1))
-            b.clicked.connect(lambda _c=False, i=d['i']: (self.lienzo.ir_a_pantalla(i), self.lienzo.setFocus()))
+            b.setToolTip("Solo la pantalla %d y sus widgets \u00b7 %d \u00d7 %d%s (tecla %d)" % (
+                d['i'] + 1, round(pw), round(ph), " \u00b7 principal" if d['p'] else "", d['i'] + 1))
+            b.clicked.connect(lambda _c=False, i=d['i']: (self.lienzo.set_solo(i), self.lienzo.setFocus()))
+            g.addButton(b)
             self._pants.addWidget(b)
+
+    def _clave_solo(self):
+        return self.equipo or 'local'
+
+    def _solo_cambiado(self, i):
+        g = getattr(self, '_g_pants', None)
+        if g is not None:
+            bs = g.buttons()
+            for k_, b in enumerate(bs):
+                b.blockSignals(True)
+                b.setChecked((i is None and k_ == 0) or (i is not None and k_ == i + 1))
+                b.blockSignals(False)
+        cm = self.link.cfg.setdefault('mapa', {})
+        so = cm.setdefault('solo', {})
+        if i is None:
+            so.pop(self._clave_solo(), None)
+        else:
+            so[self._clave_solo()] = i
+        self._guardar_ajustes()
+        self._estado_txt()
 
     # ---- este equipo: su mesa y fotos de sus widgets (poco a poco)
     def _refrescar_local(self, encuadrar=False):
@@ -31058,9 +31146,9 @@ class MapaWidgetsWindow(QWidget):
         if firma == self._local_mesa and not encuadrar:
             return
         self._local_mesa = firma
-        n_antes = len(self.lienzo.pantallas)
+        n_antes = len(self.lienzo._p_all)
         self.lienzo.set_datos(mesa, self._local_fuente, encuadrar=encuadrar)
-        if len(self.lienzo.pantallas) != n_antes:
+        if len(self.lienzo._p_all) != n_antes or encuadrar:
             self._botones_pantalla()
         self._estado_txt()
 
@@ -31119,7 +31207,8 @@ class MapaWidgetsWindow(QWidget):
         self._guardar_ajustes()
 
     def _guardar_ajustes(self):
-        self.link.cfg['mapa'] = {'nav': dict(self.lienzo.np), 'auto': bool(self.lienzo.zoom_auto), 'lupa': bool(self.lienzo.lupa)}
+        self.link.cfg['mapa'] = {'nav': dict(self.lienzo.np), 'auto': bool(self.lienzo.zoom_auto), 'lupa': bool(self.lienzo.lupa),
+                                 'solo': dict((self.link.cfg.get('mapa') or {}).get('solo') or {})}
         if not getattr(self, '_guardar_pend', False):
             self._guardar_pend = True
             QTimer.singleShot(1500, self._guardar_ya)
@@ -31149,8 +31238,10 @@ class MapaWidgetsWindow(QWidget):
 
     def _estado_txt(self):
         eq = self.equipo
-        np_, nw = len(self.lienzo.pantallas), len(self.lienzo.items)
+        np_, nw = len(self.lienzo._p_all), len(self.lienzo.items)
         cuenta = "%d pantalla%s \u00b7 %d widget%s" % (np_, "" if np_ == 1 else "s", nw, "" if nw == 1 else "s")
+        if self.lienzo.solo is not None:
+            cuenta = "solo la pantalla %d de %d \u00b7 %d widget%s" % (self.lienzo.solo + 1, np_, nw, "" if nw == 1 else "s")
         if eq is None:
             quien = "%s (este equipo) \u00b7 %s" % (self.link.nombre, cuenta)
         else:
@@ -31158,7 +31249,7 @@ class MapaWidgetsWindow(QWidget):
             visto = self.link.equipo_visto(eq)
             quien = "%s \u00b7 %s \u00b7 %s" % (self.link.equipo_nombre(eq), "en l\u00ednea" if on else (
                 "desconectado: lo que ves es de " + _hace(time.time() - visto) if visto else "desconectado"), cuenta)
-        ayuda = "Arrastra para moverte \u00b7 rueda: acercar \u00b7 doble clic: ir \u00b7 Tab: el siguiente \u00b7 1-9: pantallas \u00b7 L: lupa"
+        ayuda = "Arrastra para moverte \u00b7 rueda: acercar \u00b7 doble clic: ir \u00b7 Tab: el siguiente \u00b7 1-9: solo esa pantalla, 0: todas \u00b7 L: lupa"
         if self.lienzo.lupa:
             d = self.lienzo.dentro
             if d is not None and d['obj'] == 1.0:
