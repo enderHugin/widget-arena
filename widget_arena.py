@@ -12507,6 +12507,7 @@ HOTKEY_PROFILES_DIR = os.path.join(DATA_DIR, "hotkey_profiles")
 # (id, etiqueta, atajo por defecto, global por defecto, necesita un widget enfocado)
 HOTKEY_COMMANDS = [
     ("open_browser", "Abrir el navegador de widgets", "Ctrl+Alt+B", True, False),
+    ("open_map", "Abrir el mapa de widgets (y mis dispositivos)", "", True, False),          # [PACK237]
     ("toggle_all", "Mostrar / ocultar todos los widgets", "", False, False),
     ("add_widget", "Agregar nuevo widget (elegir uno de Mis widgets)", "", False, False),
     ("new_default", "Nuevo widget con el predeterminado", "", False, False),
@@ -12619,7 +12620,7 @@ MENU_PATH_TO_CMD = {
     "tray/Recargar todos los widgets": "reload_all", "tray/Nuevo widget...": "add_widget",
     "tray/Nuevo widget predeterminado": "new_default", "tray/Desplegar todos los hijos": "toggle_collapse_all",
     "tray/Plegar todos los hijos": "toggle_collapse_all", "tray/Ajustes/Atajos de teclado...": "open_hotkeys",
-    "tray/Navegador de widgets...": "open_browser", "tray/Gu\u00eda de gestos y atajos...": "open_gestures",
+    "tray/Navegador de widgets...": "open_browser", "tray/Mapa de widgets y mis dispositivos...": "open_map", "tray/Gu\u00eda de gestos y atajos...": "open_gestures",
     "tray/Mostrar u ocultar la consola": "toggle_console", "tray/Sets de widgets/Set siguiente": "profile_next",
     "tray/Sets de widgets/Set anterior": "profile_prev", "tray/Sets de widgets/Elegir los sets de la rotaci\u00f3n...": "set_rotation", "tray/Sets de widgets/Duplicar el set activo como set nuevo...": "clone_set",
     "tray/Edici\u00f3n/Deshacer \u00faltimo cambio": "undo_global", "tray/Edici\u00f3n/Rehacer": "redo_global",
@@ -13464,7 +13465,7 @@ class HotkeyManager(QObject):
                 m._osd("No hay ning\u00fan widget bajo el cursor ni usado antes")
                 return False
         table = {
-            "open_browser": m.show_browser, "toggle_all": m.toggle_all_visibility,
+            "open_browser": m.show_browser, "toggle_all": m.toggle_all_visibility, "open_map": m.show_mapa,
             "add_widget": m.show_template_chooser, "new_default": m.add_new_widget,
             "toggle_collapse_all": m.toggle_collapse_all, "reload_all": m.reload_all_widgets,
             "open_hotkeys": m.show_hotkeys, "cycle_sort": m.cycle_sort_mode,
@@ -17297,7 +17298,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 236                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 237                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -21056,7 +21057,7 @@ class DataHubWindow(QDialog):
         QTimer.singleShot(0, lambda: ([self.m.load_anything(p) for p in paths], self.refresh()))
 
 HOTKEY_GROUPS = {
-    "open_browser": "Aplicaci\u00f3n", "open_hotkeys": "Aplicaci\u00f3n", "toggle_console": "Aplicaci\u00f3n",
+    "open_browser": "Aplicaci\u00f3n", "open_map": "Aplicaci\u00f3n", "open_hotkeys": "Aplicaci\u00f3n", "toggle_console": "Aplicaci\u00f3n",
     "toggle_all": "Visibilidad y plegado", "show_all": "Visibilidad y plegado", "hide_all": "Visibilidad y plegado",
     "toggle_collapse_all": "Visibilidad y plegado", "collapse_all": "Visibilidad y plegado",
     "expand_all": "Visibilidad y plegado", "add_widget": "Crear y ordenar", "new_default": "Crear y ordenar",
@@ -28205,6 +28206,2740 @@ def autostart_is_on():
         return False
 
 
+# ==== [PACK237] Mis dispositivos y el mapa de widgets =============================================================================
+# Ver desde un equipo los widgets de tus otros equipos, y moverse por un mapa de pantallas y widgets mas grande que el monitor.
+# - Red: un servidor publico de mensajes MQTT (el mismo sistema que MIDI Score), con un cliente minimo de la biblioteca estandar.
+#   Todo va cifrado con el codigo del grupo (el flujo BLAKE2b de la tienda + una etiqueta BLAKE2b con clave que cubre tambien el
+#   tema): el servidor y quien lo use solo ven datos ilegibles, y nadie sin el codigo puede colar ni cambiar un mensaje.
+# - Temas, bajo wa/v1/<grupo>/d/<equipo>/: info (retenido; el ultimo deseo dice "desconectado"), mesa (retenido: pantallas y
+#   widgets), img/<widget> (retenido: como se ve), pide (peticiones de copia), resp (respuestas, en trozos), mira (quien mira).
+# - Posiciones: en este pack solo se mira. "Traer una copia" la pone en la pantalla equivalente (o en la del mapa) en la misma
+#   posicion relativa del hueco libre, para que quepa entera. Nada se mueve solo en ningun equipo.
+import socket as _dsock
+import threading as _dthr
+import zlib as _dzlib
+import hmac as _dhmac
+import queue as _dqueue
+import secrets as _dsecrets
+import math as _dmath
+import select as _dselect
+from PySide6.QtWidgets import QButtonGroup
+
+DISP_FILE = os.path.join(DATA_DIR, "dispositivos.json")
+DISP_PREFIJO = "wa/v1/"
+DISP_SERVIDORES = (("broker.hivemq.com", 8883, True), ("broker.hivemq.com", 1883, False))
+DISP_LARGO = 20                       # 19 al azar (95 bits) + 1 de control
+DISP_MAX_MSG = 8 * 1024 * 1024        # lo mas grande que se acepta de un mensaje
+DISP_TROZO = 128 * 1024               # las respuestas grandes (una copia de un widget) van en trozos
+DISP_IMG_MAX = 256 * 1024             # una imagen de widget, como mucho (se reduce hasta que quepa)
+DISP_COPIA_MAX = 40 * 1024 * 1024
+
+
+def disp_codigo_nuevo():
+    """Un codigo de grupo nuevo (20 caracteres en base 32 de Crockford, el ultimo de control)."""
+    body = ''.join(_dsecrets.choice(TIENDA_ALFABETO) for _ in range(DISP_LARGO - 1))
+    return body + _tienda_control(body)
+
+
+def disp_codigo_bonito(c):
+    c = str(c or '')
+    return 'WA-' + '-'.join(c[i:i + 4] for i in range(0, len(c), 4))
+
+
+def disp_codigo_forma(texto):
+    """(codigo, '') si lo escrito es un codigo de grupo; (None, motivo): 'vacio', 'largo', 'letra:X' o 'control'.
+    Dan igual las minusculas, los espacios, los guiones y el prefijo WA; la O vale como 0 y la I o la L como 1."""
+    s = ''.join(ch for ch in str(texto or '').upper() if ch.isalnum())
+    if s.startswith('WA') and len(s) == DISP_LARGO + 2:
+        s = s[2:]
+    if not s:
+        return None, 'vacio'
+    s = s.translate(str.maketrans('OIL', '011'))
+    if len(s) != DISP_LARGO:
+        return None, 'largo'
+    for ch in s:
+        if ch not in TIENDA_ALFABETO:
+            return None, 'letra:' + ch
+    if _tienda_control(s[:-1]) != s[-1]:
+        return None, 'control'
+    return s, ''
+
+
+class DispClaves:
+    """Lo que sale del codigo del grupo: el nombre de los temas (no dice nada del codigo) y las dos claves."""
+    def __init__(self, codigo):
+        base = hashlib.blake2b(('wa-disp/' + str(codigo)).encode('ascii'), digest_size=64, person=b'wa-disp-grupo').digest()
+        self.grupo = hashlib.blake2b(base, digest_size=10, person=b'wa-disp-id').hexdigest()
+        self.cif = hashlib.blake2b(base, digest_size=32, person=b'wa-disp-cif').digest()
+        self.mac = hashlib.blake2b(base, digest_size=32, person=b'wa-disp-mac').digest()
+
+
+def _disp_tag(k, nonce, aad, ct):
+    h = hashlib.blake2b(key=k.mac, digest_size=16, person=b'wa-disp-tag')
+    h.update(nonce)
+    h.update(len(aad).to_bytes(4, 'little'))
+    h.update(aad)
+    h.update(ct)
+    return h.digest()
+
+
+def disp_cifrar(k, data, aad=b''):
+    """Cifra y firma (aad: el tema, para que un mensaje no valga en otro sitio). 'W1' + nonce + cifrado + etiqueta."""
+    nonce = _dsecrets.token_bytes(16)
+    ct = _tienda_xor(bytes(data), k.cif, nonce)
+    return b'W1' + nonce + ct + _disp_tag(k, nonce, aad, ct)
+
+
+def disp_descifrar(k, blob, aad=b''):
+    """Los datos, o None si no es del grupo o alguien lo ha tocado."""
+    blob = bytes(blob or b'')
+    if len(blob) < 34 or blob[:2] != b'W1':
+        return None
+    nonce, ct, tag = blob[2:18], blob[18:-16], blob[-16:]
+    if not _dhmac.compare_digest(tag, _disp_tag(k, nonce, aad, ct)):
+        return None
+    return _tienda_xor(ct, k.cif, nonce)
+
+
+def disp_empaquetar(obj, cuerpo=b''):
+    j = _dzlib.compress(json.dumps(obj, separators=(',', ':'), ensure_ascii=False).encode('utf-8'), 6)
+    return len(j).to_bytes(4, 'big') + j + bytes(cuerpo or b'')
+
+
+def disp_desempaquetar(data):
+    """(objeto, cuerpo). El JSON se descomprime con limite."""
+    data = bytes(data)
+    n = int.from_bytes(data[:4], 'big')
+    if n <= 0 or n > len(data) - 4:
+        raise ValueError("mensaje mal formado")
+    d = _dzlib.decompressobj()
+    raw = d.decompress(data[4:4 + n], 4 * 1024 * 1024)
+    if d.unconsumed_tail:
+        raise ValueError("mensaje demasiado grande")
+    return json.loads(raw.decode('utf-8')), data[4 + n:]
+
+
+def _disp_ca():
+    p = os.environ.get('WA_DISP_CA')
+    if p:
+        return p
+    try:
+        import certifi
+        return certifi.where()
+    except Exception:
+        return None
+
+
+def disp_servidores(cfg=None):
+    """[(host, puerto, tls)]: WA_DISP_SERVIDOR (pruebas: 'host:puerto' o 'tls://host:puerto', varios con comas), el del ajuste o los de siempre."""
+    txt = os.environ.get('WA_DISP_SERVIDOR') or str((cfg or {}).get('servidor') or '')
+    out = []
+    for parte in [x.strip() for x in txt.split(',') if x.strip()]:
+        tls = parte.startswith('tls://') or parte.startswith('ssl://')
+        parte = parte.split('://', 1)[-1]
+        host, _, puerto = parte.rpartition(':')
+        try:
+            out.append((host or parte, int(puerto), tls))
+        except ValueError:
+            out.append((parte, 8883, True))
+    return out or list(DISP_SERVIDORES)
+
+
+def _mq_len(n):
+    out = bytearray()
+    while True:
+        b = n % 128
+        n //= 128
+        if n:
+            b |= 0x80
+        out.append(b)
+        if not n:
+            return bytes(out)
+
+
+def _mq_str(s):
+    b = s.encode('utf-8') if isinstance(s, str) else bytes(s)
+    return len(b).to_bytes(2, 'big') + b
+
+
+class DispMqtt:
+    """Cliente MQTT 3.1.1 minimo: QoS 0, mensajes retenidos y ultimo deseo. Un hilo propio lee y escribe; publish() y subscribe()
+    se pueden llamar desde cualquier hilo (encolan). on_msg(tema, datos, retenido) y on_estado(conectado) llegan desde ese hilo.
+    Prueba los servidores en orden (TLS primero) y se reconecta solo, esperando cada vez mas (hasta un minuto)."""
+
+    def __init__(self, servidores, on_msg, on_estado, keepalive=45):
+        self.servidores = list(servidores)
+        self.on_msg, self.on_estado = on_msg, on_estado
+        self.keepalive = int(keepalive)
+        self.will = None                         # (tema, datos, retenido)
+        self.client_id = 'wa-' + _dsecrets.token_hex(8)
+        self._subs = set()
+        self._q = _dqueue.Queue()
+        self._sock = None
+        self._lock = _dthr.Lock()
+        self._stop = _dthr.Event()
+        self._th = None
+        self._pid = 0
+        self._rx_t = 0.0
+        self.conectado = False
+        self.servidor = None
+        self.error = ''
+        self.enviados = 0
+        self.recibidos = 0
+
+    # ---- desde fuera
+    def start(self):
+        if self._th is not None and self._th.is_alive():
+            return
+        self._stop.clear()
+        self._th = _dthr.Thread(target=self._run, name='wa-disp-mqtt', daemon=True)
+        self._th.start()
+
+    def stop(self, adios=(), espera=1.5):
+        """Para. adios: [(tema, datos, retenido)] que se mandan antes (si hay conexion); asi no queda el ultimo deseo."""
+        if self.conectado:
+            for t, p, r in adios:
+                self.publish(t, p, r)
+            self._q.put(b'\xe0\x00')
+            self._q.put(None)
+            if self._th is not None:
+                self._th.join(espera)
+        self._stop.set()
+        self._cerrar_sock()
+        if self._th is not None:
+            self._th.join(0.5)
+
+    def publish(self, tema, datos, retenido=False):
+        body = _mq_str(tema) + bytes(datos or b'')
+        self._q.put(bytes([0x30 | (1 if retenido else 0)]) + _mq_len(len(body)) + body)
+
+    def subscribe(self, temas):
+        temas = [t for t in temas if t]
+        with self._lock:
+            nuevos = [t for t in temas if t not in self._subs]
+            self._subs.update(nuevos)
+        if nuevos and self.conectado:
+            self._q.put(self._p_sub(nuevos))
+
+    def unsubscribe(self, temas):
+        with self._lock:
+            fuera = [t for t in temas if t in self._subs]
+            self._subs.difference_update(fuera)
+        if fuera and self.conectado:
+            self._pid = self._pid % 65535 + 1
+            body = self._pid.to_bytes(2, 'big') + b''.join(_mq_str(t) for t in fuera)
+            self._q.put(b'\xa2' + _mq_len(len(body)) + body)
+
+    # ---- paquetes
+    def _p_connect(self):
+        flags = 0x02
+        payload = _mq_str(self.client_id)
+        if self.will:
+            t, p, r = self.will
+            flags |= 0x04 | (0x20 if r else 0)
+            payload += _mq_str(t) + len(p).to_bytes(2, 'big') + bytes(p)
+        body = _mq_str('MQTT') + bytes([4, flags]) + self.keepalive.to_bytes(2, 'big') + payload
+        return b'\x10' + _mq_len(len(body)) + body
+
+    def _p_sub(self, temas):
+        self._pid = self._pid % 65535 + 1
+        body = self._pid.to_bytes(2, 'big') + b''.join(_mq_str(t) + b'\x00' for t in temas)
+        return b'\x82' + _mq_len(len(body)) + body
+
+    # ---- el hilo
+    def _avisar(self, ok):
+        try:
+            self.on_estado(ok)
+        except Exception:
+            pass
+
+    def _cerrar_sock(self):
+        s, self._sock = self._sock, None
+        if s is not None:
+            try:
+                s.close()
+            except Exception:
+                pass
+
+    def _leer(self, n):
+        out = bytearray()
+        while len(out) < n:
+            b = self._sock.recv(min(65536, n - len(out)))
+            if not b:
+                raise OSError('el servidor ha cerrado la conexi\u00f3n')
+            out += b
+        return bytes(out)
+
+    def _leer_paquete(self):
+        b0 = self._leer(1)[0]
+        n, mult = 0, 1
+        for _ in range(4):
+            d = self._leer(1)[0]
+            n += (d & 0x7f) * mult
+            mult *= 128
+            if not d & 0x80:
+                break
+        if n > DISP_MAX_MSG + 1024:
+            raise OSError('mensaje demasiado grande (%d bytes)' % n)
+        return b0, (self._leer(n) if n else b'')
+
+    def _conectar(self):
+        ultimo = None
+        for host, port, tls in self.servidores:
+            try:
+                s = _dsock.create_connection((host, port), timeout=10)
+                if tls:
+                    import ssl
+                    ctx = ssl.create_default_context(cafile=_disp_ca())
+                    s = ctx.wrap_socket(s, server_hostname=host)
+                s.settimeout(25)
+                self._sock = s
+                self._sock.sendall(self._p_connect())
+                b0, body = self._leer_paquete()
+                if b0 >> 4 != 2 or len(body) < 2 or body[1] != 0:
+                    raise OSError('el servidor no ha aceptado la conexi\u00f3n (%r)' % (body[1:2],))
+                self.servidor = (host, port, tls)
+                ultimo = None
+                break
+            except Exception as e:
+                ultimo = e
+                self._cerrar_sock()
+        if ultimo is not None or self._sock is None:
+            raise ultimo or OSError('no hay servidor')
+        with self._lock:
+            subs = sorted(self._subs)
+        if subs:
+            self._sock.sendall(self._p_sub(subs))
+        self._rx_t = time.monotonic()
+        self.conectado = True
+        self.error = ''
+        self._avisar(True)
+
+    def _bucle(self):
+        tx_t = time.monotonic()
+        while not self._stop.is_set():
+            while True:
+                try:
+                    item = self._q.get_nowait()
+                except _dqueue.Empty:
+                    break
+                if item is None:
+                    self._stop.set()
+                    return
+                self._sock.sendall(item)
+                self.enviados += 1
+                tx_t = time.monotonic()
+            now = time.monotonic()
+            if now - tx_t > self.keepalive * 0.6:
+                self._sock.sendall(b'\xc0\x00')
+                tx_t = now
+            s = self._sock
+            pend = 0
+            try:
+                pend = s.pending()
+            except AttributeError:
+                pass
+            if not pend:
+                r, _w, _x = _dselect.select([s], [], [], 0.12)
+                if not r:
+                    if now - self._rx_t > self.keepalive * 1.7:
+                        raise OSError('el servidor no responde')
+                    continue
+            b0, body = self._leer_paquete()
+            self._rx_t = time.monotonic()
+            if b0 >> 4 == 3:
+                tl = int.from_bytes(body[:2], 'big')
+                tema = body[2:2 + tl].decode('utf-8', 'replace')
+                pos = 2 + tl
+                qos = (b0 >> 1) & 3
+                if qos:
+                    pid = body[pos:pos + 2]
+                    pos += 2
+                    if qos == 1:
+                        self._sock.sendall(b'\x40\x02' + pid)
+                self.recibidos += 1
+                try:
+                    self.on_msg(tema, body[pos:], bool(b0 & 1))
+                except Exception as e:
+                    log_warn("Dispositivos", "mensaje de %s: %s" % (tema, e))
+
+    def _run(self):
+        espera = 2.0
+        while not self._stop.is_set():
+            try:
+                self._conectar()
+                espera = 2.0
+                self._bucle()
+            except Exception as e:
+                self.error = str(e) or e.__class__.__name__
+            self._cerrar_sock()
+            if self.conectado:
+                self.conectado = False
+                self._avisar(False)
+            if self._stop.is_set():
+                break
+            self._stop.wait(espera)
+            espera = min(60.0, espera * 2)
+
+
+# ---- pantallas y widgets de este equipo, en el formato de la mesa
+def disp_espacio_nativo():
+    """En Windows la mesa va en pixeles de verdad (como los coloca Windows); en macOS y Linux, en los puntos del sistema."""
+    return os.name == 'nt'
+
+
+def disp_pantallas(screens=None):
+    """Las pantallas, numeradas de izquierda a derecha (y de arriba abajo): r (rectangulo) y a (area util) en el espacio de la mesa;
+    l y la, lo mismo en coordenadas de Qt (para colocar); dpr, n (nombre del sistema), p (principal)."""
+    from PySide6.QtGui import QGuiApplication
+    scr = list(screens if screens is not None else QGuiApplication.screens())
+    prim = QGuiApplication.primaryScreen()
+    nat = disp_espacio_nativo()
+    out = []
+    for s in scr:
+        g, a = s.geometry(), s.availableGeometry()
+        dpr = float(s.devicePixelRatio() or 1.0)
+        f = dpr if nat else 1.0
+
+        def conv(r, g=g, f=f):
+            return [round(g.x() + (r.x() - g.x()) * f, 1), round(g.y() + (r.y() - g.y()) * f, 1), round(r.width() * f, 1), round(r.height() * f, 1)]
+        out.append({'n': str(s.name() or ''), 'r': conv(g), 'a': conv(a), 'l': [g.x(), g.y(), g.width(), g.height()],
+                    'la': [a.x(), a.y(), a.width(), a.height()], 'dpr': round(dpr, 3), 'p': s is prim, '_s': s})
+    out.sort(key=lambda d: (d['l'][0] + d['l'][2] / 2.0, d['l'][1]))
+    return out
+
+
+def disp_pantalla_de(pant, x, y):
+    """Indice de la pantalla (en coordenadas de Qt) que contiene el punto, o la mas cercana."""
+    best, bd = 0, None
+    for i, d in enumerate(pant):
+        gx, gy, gw, gh = d['l']
+        dx = max(gx - x, 0, x - (gx + gw))
+        dy = max(gy - y, 0, y - (gy + gh))
+        dd = dx * dx + dy * dy
+        if bd is None or dd < bd:
+            best, bd = i, dd
+            if dd == 0:
+                break
+    return best
+
+
+def disp_mesa_local(mgr, con_ocultos=False):
+    """La mesa de este equipo: pantallas y widgets visibles (de abajo arriba), en el espacio de la mesa."""
+    pant = disp_pantallas()
+    nat = disp_espacio_nativo()
+    try:
+        order = list(mgr._veil_order())
+    except Exception:
+        order = [w for w in mgr.widgets.values() if w.isVisible()]
+    ws = []
+    for z, w in enumerate(order):
+        wid = getattr(w, 'widget_id', None)
+        st = mgr.global_state.get(wid)
+        if not isinstance(st, dict) or getattr(w, '_is_closing', False):
+            continue
+        g = w.frameGeometry()
+        k = disp_pantalla_de(pant, g.x() + g.width() / 2.0, g.y() + g.height() / 2.0) if pant else 0
+        if pant:
+            sx, sy = pant[k]['l'][0], pant[k]['l'][1]
+            f = pant[k]['dpr'] if nat else 1.0
+            r = [round(sx + (g.x() - sx) * f, 1), round(sy + (g.y() - sy) * f, 1), round(g.width() * f, 1), round(g.height() * f, 1)]
+        else:
+            r = [g.x(), g.y(), g.width(), g.height()]
+        td = st.get('template_data') or {}
+        ws.append({'id': wid, 'nombre': mgr._get_widget_display_name(wid, st)[:80], 'r': r, 'l': [g.x(), g.y(), g.width(), g.height()],
+                   'p': k, 'top': bool(getattr(w, 'always_on_top', False)), 'z': z, 'padre': st.get('parent_id') or None,
+                   'tienda': bool(tienda_de(td))})
+    try:
+        set_name = str(getattr(mgr, 'current_profile_name', '') or '')
+    except Exception:
+        set_name = ''
+    return {'v': 1, 'nativo': nat, 'set': set_name, 'pack': APP_PACK,
+            'pantallas': [{k_: v_ for k_, v_ in d.items() if k_ != '_s'} for d in pant], 'widgets': ws}
+
+
+def disp_lugar(src_pant, src_w, dst_pant, dst_pref=None):
+    """Donde poner aqui (coordenadas de Qt) un widget que en otro equipo esta en src_w ({'l': [x, y, w, h], 'p': pantalla}).
+    La pantalla: la de la misma posicion si aqui hay tantas como alli; si no, dst_pref (donde esta el mapa) o la principal.
+    Dentro de ella se conserva la posicion relativa en el hueco libre del area util (un widget pegado a la derecha sigue pegado
+    a la derecha) y asi cabe entero; si es mas grande que la pantalla, se pone arriba a la izquierda. Devuelve (x, y, indice)."""
+    x, y, w, h = [float(v) for v in src_w.get('l', [0, 0, 100, 100])]
+    k = int(src_w.get('p', 0) or 0)
+    if not dst_pant:
+        return int(x), int(y), 0
+    if len(dst_pant) == len(src_pant) and 0 <= k < len(dst_pant):
+        di = k
+    elif dst_pref is not None and 0 <= dst_pref < len(dst_pant):
+        di = dst_pref
+    else:
+        di = next((i for i, d in enumerate(dst_pant) if d.get('p')), 0)
+    s = src_pant[k].get('la') or src_pant[k].get('l') if 0 <= k < len(src_pant) else [x, y, w, h]
+    da = dst_pant[di].get('la') or dst_pant[di].get('l')
+
+    def eje(pos, size, s0, slen, d0, dlen):
+        libre_d = dlen - size
+        if libre_d <= 0:
+            return d0
+        libre_s = slen - size
+        fr = (pos - s0) / libre_s if libre_s > 0 else 0.5
+        fr = min(1.0, max(0.0, fr))
+        return d0 + fr * libre_d
+    return int(round(eje(x, w, s[0], s[2], da[0], da[2]))), int(round(eje(y, h, s[1], s[3], da[1], da[3]))), di
+
+
+def disp_captura(w, lado_max=1600):
+    """Como se ve un widget (QImage), reducida si es enorme; None si no se puede."""
+    try:
+        pm = w.grab()
+    except Exception:
+        return None
+    if pm is None or pm.isNull():
+        return None
+    img = pm.toImage()
+    if img.isNull():
+        return None
+    if max(img.width(), img.height()) > lado_max:
+        img = img.scaled(lado_max, lado_max, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    return img
+
+
+def disp_huella_img(img):
+    try:
+        return hashlib.blake2b(bytes(img.constBits()), digest_size=12).hexdigest()
+    except Exception:
+        return None
+
+
+def disp_codificar(img, limite=DISP_IMG_MAX):
+    """(datos, formato, ancho, alto): WebP con transparencia (PNG si no hay WebP), reducida hasta que quepa en el limite."""
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+    datos, fmt, im = b'', 'png', img
+    for lado, q in ((0, 86), (0, 72), (1200, 72), (880, 68), (640, 64), (420, 60), (260, 55)):
+        im = img if (not lado or max(img.width(), img.height()) <= lado) else img.scaled(lado, lado, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        ba = QByteArray()
+        buf = QBuffer(ba)
+        buf.open(QIODevice.WriteOnly)
+        fmt = 'webp'
+        if not im.save(buf, 'WEBP', q):
+            buf.close()
+            ba = QByteArray()
+            buf = QBuffer(ba)
+            buf.open(QIODevice.WriteOnly)
+            fmt = 'png'
+            im.save(buf, 'PNG')
+        buf.close()
+        datos = bytes(ba.data())
+        if len(datos) <= limite:
+            break
+    return datos, fmt, im.width(), im.height()
+
+
+class DispEnlace(QObject):
+    """El enlace de este equipo con los demas del grupo: lo que llega (sus mesas e imagenes), lo que se publica de aqui y las copias."""
+    cambiado = Signal()                  # la lista de equipos o el estado de la conexion
+    mesa_nueva = Signal(str)             # equipo
+    imagen_nueva = Signal(str, str)      # equipo, widget
+    copia = Signal(str, object)          # peticion, {'ok', 'archivo' | 'error', 'equipo', 'wid', 'meta'}
+    _rx = Signal(str, bytes, bool)
+    _st = Signal(int, bool)
+
+    MIRA_CADA = 20.0                     # quien mira lo dice cada tanto; mientras alguien mira, las imagenes van al dia
+    IMG_MIRADO = 6.0                     # cada cuanto se vuelve a mirar un widget si alguien lo esta viendo
+    IMG_SIN_MIRAR = 600.0                # y si no
+
+    def __init__(self, mgr):
+        super().__init__(mgr)
+        self.mgr = mgr
+        self.cfg = self._leer()
+        self.k = None
+        self.mq = None
+        self._gen = 0                    # cada conexion nueva: lo que avise una vieja se ignora
+        self.equipos = {}                # id -> {'info': {}, 'mesa': dict | None, 'imgs': {wid: {...}}, 'rx': hora}
+        self._mirando = {}               # equipo -> cuantas ventanas lo miran
+        self._mira_t = 0.0
+        self._me_miran = {}              # quien -> hora (monotonic)
+        self._resps = {}
+        self._pedidas = {}               # peticion -> (equipo, widget, hora)
+        self._mesa_firma = None
+        self._mesa_t = 0.0
+        self._info_t = 0.0
+        self._img_pub = {}               # widget -> [huella publicada, hora de la ultima mirada]
+        self._img_viejas = None          # al conectar: las imagenes que ya habia en el servidor (huella), para no repetirlas
+        self._desde = time.time()
+        self.avisos = []                 # lo ultimo que ha pasado (para el estado de la ventana)
+        self._rx.connect(self._llega)
+        self._st.connect(self._estado)
+        self._t = QTimer(self)
+        self._t.timeout.connect(self._tic)
+        self._ti = QTimer(self)
+        self._ti.timeout.connect(self._tic_imagen)
+        self._ti.setInterval(700)
+
+    # ---- configuracion (dispositivos.json, aparte del set: no viaja en copias ni en sets)
+    def _leer(self):
+        try:
+            with open(DISP_FILE, 'r', encoding='utf-8') as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+        if not isinstance(d, dict):
+            d = {}
+        host = _dsock.gethostname() or 'equipo'
+        if not d.get('id') or d.get('host') != host:          # datos copiados de otro equipo: este es otro dispositivo
+            d['id'] = _dsecrets.token_hex(6)
+            if d.get('host') and d.get('host') != host:
+                d['nombre'] = host
+            d['host'] = host
+        d.setdefault('nombre', host)
+        d.setdefault('compartir', True)
+        d.setdefault('mapa', {})
+        return d
+
+    def guardar(self):
+        try:
+            _write_text_atomic(DISP_FILE, json.dumps(self.cfg, indent=2, ensure_ascii=False))
+        except Exception as e:
+            log_warn("Dispositivos", "no se pudo guardar %s: %s" % (DISP_FILE, e))
+
+    @property
+    def yo(self):
+        return self.cfg['id']
+
+    @property
+    def nombre(self):
+        return str(self.cfg.get('nombre') or self.cfg.get('host') or 'Este equipo')[:60]
+
+    def enlazado(self):
+        return bool(self.cfg.get('codigo'))
+
+    def conectado(self):
+        return bool(self.mq is not None and self.mq.conectado)
+
+    def compartiendo(self):
+        return bool(self.cfg.get('compartir', True))
+
+    def tema(self, eq, *partes):
+        return DISP_PREFIJO + self.k.grupo + '/d/' + eq + '/' + '/'.join(partes)
+
+    # ---- arrancar, parar, unirse, salir
+    def arrancar(self):
+        c = self.cfg.get('codigo')
+        if not c:
+            return False
+        if os.environ.get('WA_OFFLINE') and not os.environ.get('WA_DISP_SERVIDOR'):
+            return False
+        self.parar(adios=False)
+        self.k = DispClaves(c)
+        self.equipos = {}
+        self._mesa_firma = None
+        self._img_pub = {}
+        self._gen += 1
+        self.mq = DispMqtt(disp_servidores(self.cfg), lambda t, p, r: self._rx.emit(t, bytes(p), r),
+                           lambda ok, g=self._gen: self._st.emit(g, ok))
+        t_info = self.tema(self.yo, 'info')
+        self.mq.will = (t_info, self._cifra(t_info, {'online': False, 'nombre': self.nombre}), True)
+        subs = [DISP_PREFIJO + self.k.grupo + '/d/+/info', DISP_PREFIJO + self.k.grupo + '/d/+/mesa',
+                self.tema(self.yo, 'pide'), self.tema(self.yo, 'resp'), self.tema(self.yo, 'mira')]
+        if self.compartiendo():
+            subs.append(self.tema(self.yo, 'img', '+'))          # lo que ya hay de antes: para no repetirlo y borrar lo que sobra
+        self.mq.subscribe(subs)
+        for eq in [e for e, n in self._mirando.items() if n > 0]:
+            self.mq.subscribe([self.tema(eq, 'img', '+')])
+        self.mq.start()
+        self._t.start(2000)
+        self._ti.start()
+        log_info("Dispositivos", "enlace en marcha: grupo %s, este equipo %s (%s)" % (self.k.grupo, self.yo, self.nombre))
+        self.cambiado.emit()
+        return True
+
+    def parar(self, adios=True):
+        self._t.stop()
+        self._ti.stop()
+        mq, self.mq = self.mq, None
+        if mq is not None:
+            bye = []
+            if adios and self.k is not None:
+                t = self.tema(self.yo, 'info')
+                bye.append((t, self._cifra(t, self._info(False)), True))
+            mq.stop(adios=bye)
+        self.cambiado.emit()
+
+    def despedirse(self):
+        """Al salir del programa: los demas ven 'desconectado' en seguida (sin esperar al ultimo deseo)."""
+        try:
+            self.parar(adios=True)
+        except Exception as e:
+            log_warn("Dispositivos", "al despedirse: %s" % e)
+
+    def unirse(self, codigo):
+        self.cfg['codigo'] = codigo
+        self.guardar()
+        self.arrancar()
+
+    def salir_del_grupo(self):
+        """Borra del servidor lo que publico este equipo, deja el grupo y olvida el codigo."""
+        if self.mq is not None and self.k is not None and self.mq.conectado:
+            for wid in list(self._img_pub) + list((self._img_viejas or {}).keys()):
+                self.mq.publish(self.tema(self.yo, 'img', wid), b'', True)
+            self.mq.publish(self.tema(self.yo, 'mesa'), b'', True)
+            self.mq.publish(self.tema(self.yo, 'info'), b'', True)
+            self.mq.will = None
+            mq, self.mq = self.mq, None
+            mq.stop(adios=())
+        else:
+            self.parar(adios=False)
+        self.cfg.pop('codigo', None)
+        self.guardar()
+        self.k = None
+        self.equipos = {}
+        self.cambiado.emit()
+
+    def set_compartir(self, on):
+        self.cfg['compartir'] = bool(on)
+        self.guardar()
+        if self.mq is not None and self.k is not None and self.mq.conectado:
+            if not on:
+                for wid in list(self._img_pub):
+                    self.mq.publish(self.tema(self.yo, 'img', wid), b'', True)
+                self._img_pub = {}
+                self.mq.publish(self.tema(self.yo, 'mesa'), b'', True)
+                self._mesa_firma = None
+            self._pub(self.tema(self.yo, 'info'), self._info(True), retain=True)
+        self.cambiado.emit()
+
+    def set_nombre(self, nombre):
+        nombre = str(nombre or '').strip()[:60]
+        if not nombre or nombre == self.cfg.get('nombre'):
+            return
+        self.cfg['nombre'] = nombre
+        self.guardar()
+        if self.conectado():
+            self._pub(self.tema(self.yo, 'info'), self._info(True), retain=True)
+            self._mesa_firma = None
+        self.cambiado.emit()
+
+    # ---- mandar
+    def _cifra(self, tema, obj, cuerpo=b''):
+        return disp_cifrar(self.k, disp_empaquetar(obj, cuerpo), tema.encode('utf-8'))
+
+    def _pub(self, tema, obj, cuerpo=b'', retain=False):
+        if self.mq is None or self.k is None:
+            return 0
+        blob = self._cifra(tema, obj, cuerpo)
+        self.mq.publish(tema, blob, retain)
+        return len(blob)
+
+    def _info(self, online):
+        return {'online': bool(online), 'nombre': self.nombre, 'so': platform_name(), 'pack': APP_PACK, 'desde': int(self._desde),
+                'visto': int(time.time()), 'compartir': self.compartiendo()}
+
+    # ---- mirar a otro equipo (sus imagenes solo llegan mientras alguien lo mira)
+    def mirar(self, eq, on=True):
+        n = self._mirando.get(eq, 0) + (1 if on else -1)
+        self._mirando[eq] = max(0, n)
+        if self.mq is None or self.k is None:
+            return
+        if on and n == 1:
+            self.mq.subscribe([self.tema(eq, 'img', '+')])
+            self._pub(self.tema(eq, 'mira'), {'de': self.yo})
+        elif not on and n <= 0:
+            self.mq.unsubscribe([self.tema(eq, 'img', '+')])
+
+    # ---- lo que llega (en el hilo de la ventana)
+    def _estado(self, gen, ok):
+        if gen != self._gen or self.mq is None:
+            return
+        if ok:
+            self._pub(self.tema(self.yo, 'info'), self._info(True), retain=True)
+            self._info_t = time.monotonic()
+            self._mesa_firma = None
+            if self.compartiendo():
+                self._img_viejas = {}
+                QTimer.singleShot(6000, self._limpiar_viejas)
+            for eq in [e for e, n in self._mirando.items() if n > 0]:
+                self._pub(self.tema(eq, 'mira'), {'de': self.yo})
+            log_info("Dispositivos", "conectado a %s:%s%s" % (self.mq.servidor[0], self.mq.servidor[1], " (TLS)" if self.mq.servidor[2] else ""))
+        else:
+            log_info("Dispositivos", "sin conexi\u00f3n: %s" % (self.mq.error if self.mq else ''))
+        self.cambiado.emit()
+
+    def _limpiar_viejas(self):
+        """Las imagenes que quedaron en el servidor de widgets que ya no estan, fuera; y deja de escuchar las propias."""
+        viejas, self._img_viejas = (self._img_viejas or {}), None
+        if self.mq is None or self.k is None:
+            return
+        vivos = {w.widget_id for w in self.mgr.widgets.values() if w.isVisible()}
+        for wid, h in viejas.items():
+            if wid not in vivos:
+                self.mq.publish(self.tema(self.yo, 'img', wid), b'', True)
+            elif wid not in self._img_pub:
+                self._img_pub[wid] = [h, 0.0]          # ya esta en el servidor: no se repite hasta que cambie
+        self.mq.unsubscribe([self.tema(self.yo, 'img', '+')])
+
+    def _llega(self, tema, datos, retenido):
+        if self.k is None:
+            return
+        base = DISP_PREFIJO + self.k.grupo + '/d/'
+        if not tema.startswith(base):
+            return
+        partes = tema[len(base):].split('/')
+        if len(partes) < 2:
+            return
+        eq, tipo = partes[0], partes[1]
+        if not datos:                                   # borrado (retenido vacio)
+            e = self.equipos.get(eq)
+            if e is not None:
+                if tipo == 'img' and len(partes) > 2:
+                    e['imgs'].pop(partes[2], None)
+                    self.imagen_nueva.emit(eq, partes[2])
+                elif tipo == 'mesa':
+                    e['mesa'] = None
+                    self.mesa_nueva.emit(eq)
+                elif tipo == 'info':
+                    self.equipos.pop(eq, None)
+                self.cambiado.emit()
+            return
+        plano = disp_descifrar(self.k, datos, tema.encode('utf-8'))
+        if plano is None:
+            log_warn("Dispositivos", "mensaje que no es del grupo o est\u00e1 alterado en %s: se ignora" % tema)
+            return
+        try:
+            obj, cuerpo = disp_desempaquetar(plano)
+        except Exception as e:
+            log_warn("Dispositivos", "mensaje ilegible en %s: %s" % (tema, e))
+            return
+        if not isinstance(obj, dict):
+            return
+        if eq == self.yo:
+            if tipo == 'img' and len(partes) > 2 and self._img_viejas is not None:
+                self._img_viejas[partes[2]] = obj.get('h')
+            elif tipo == 'pide':
+                self._atender(obj)
+            elif tipo == 'resp':
+                self._respuesta(obj, cuerpo)
+            elif tipo == 'mira' and isinstance(obj.get('de'), str):
+                nuevo = obj['de'] not in self._me_miran or time.monotonic() - self._me_miran[obj['de']] > 60
+                self._me_miran[obj['de']] = time.monotonic()
+                if nuevo:
+                    for v in self._img_pub.values():   # alguien empieza a mirar: todo se revisa pronto
+                        v[1] = min(v[1], time.monotonic() - self.IMG_MIRADO)
+            return
+        e = self.equipos.setdefault(eq, {'info': {}, 'mesa': None, 'imgs': {}, 'rx': 0.0})
+        e['rx'] = time.time()
+        if tipo == 'info':
+            e['info'].update(obj)
+            self.cambiado.emit()
+        elif tipo == 'mesa':
+            e['mesa'] = obj
+            self.mesa_nueva.emit(eq)
+            self.cambiado.emit()
+        elif tipo == 'img' and len(partes) > 2:
+            if len(cuerpo) > DISP_IMG_MAX * 3:
+                return
+            e['imgs'][partes[2]] = {'h': obj.get('h'), 'datos': cuerpo, 'meta': obj, 'img': None}
+            self.imagen_nueva.emit(eq, partes[2])
+
+    def equipo_nombre(self, eq):
+        e = self.equipos.get(eq) or {}
+        return str((e.get('info') or {}).get('nombre') or ((e.get('mesa') or {}).get('nombre')) or eq)[:60]
+
+    def equipo_en_linea(self, eq):
+        return bool(((self.equipos.get(eq) or {}).get('info') or {}).get('online'))
+
+    def equipo_visto(self, eq):
+        """La ultima vez que se supo de el (segundos desde 1970), o 0."""
+        e = self.equipos.get(eq) or {}
+        return max(int((e.get('info') or {}).get('visto') or 0), int((e.get('mesa') or {}).get('t') or 0))
+
+    def imagen(self, eq, wid):
+        """(huella, QImage) de un widget de otro equipo, o None."""
+        it = ((self.equipos.get(eq) or {}).get('imgs') or {}).get(wid)
+        if not it:
+            return None
+        if it.get('img') is None:
+            img = QImage.fromData(it.get('datos') or b'')
+            it['img'] = img if not img.isNull() else False
+        return (it.get('h'), it['img']) if it['img'] else None
+
+    # ---- publicar lo de este equipo
+    def _tic(self):
+        if self.mq is None or not self.mq.conectado:
+            self._caducar_pedidas()
+            return
+        now = time.monotonic()
+        if now - self._info_t > 240:
+            self._pub(self.tema(self.yo, 'info'), self._info(True), retain=True)
+            self._info_t = now
+        for eq, n in self._mirando.items():
+            if n > 0 and now - self._mira_t > self.MIRA_CADA:
+                self._pub(self.tema(eq, 'mira'), {'de': self.yo})
+        if any(n > 0 for n in self._mirando.values()) and now - self._mira_t > self.MIRA_CADA:
+            self._mira_t = now
+        self._caducar_pedidas()
+        if not self.compartiendo():
+            return
+        try:
+            mesa = disp_mesa_local(self.mgr)
+        except Exception as e:
+            log_warn("Dispositivos", "no se pudo leer la mesa: %s" % e)
+            return
+        mesa['nombre'] = self.nombre
+        firma = hashlib.blake2b(json.dumps(mesa, sort_keys=True).encode('utf-8'), digest_size=16).digest()
+        if firma != self._mesa_firma and now - self._mesa_t > 1.5:
+            mesa['t'] = int(time.time())
+            self._pub(self.tema(self.yo, 'mesa'), mesa, retain=True)
+            self._mesa_firma, self._mesa_t = firma, now
+
+    def alguien_mira(self):
+        now = time.monotonic()
+        return any(now - t < self.MIRA_CADA * 2.5 for t in self._me_miran.values())
+
+    def _tic_imagen(self):
+        if self.mq is None or not self.mq.conectado or not self.compartiendo():
+            return
+        now = time.monotonic()
+        mirado = self.alguien_mira()
+        cada = self.IMG_MIRADO if mirado else self.IMG_SIN_MIRAR
+        try:
+            vivos = [w for w in self.mgr._veil_order() if not getattr(w, '_is_closing', False)]
+        except Exception:
+            vivos = [w for w in self.mgr.widgets.values() if w.isVisible()]
+        ids = {w.widget_id for w in vivos}
+        for wid in [w for w in self._img_pub if w not in ids]:          # ya no se ve: fuera del servidor
+            self.mq.publish(self.tema(self.yo, 'img', wid), b'', True)
+            self._img_pub.pop(wid, None)
+        cand = []
+        for w in vivos:
+            p = self._img_pub.get(w.widget_id)
+            t = p[1] if p else -1e9
+            if now - t >= cada:
+                cand.append((t, w))
+        cand.sort(key=lambda c: c[0])
+        for _t, w in cand[:2 if mirado else 1]:
+            self.publicar_imagen(w)
+
+    def publicar_imagen(self, w):
+        wid = w.widget_id
+        p = self._img_pub.setdefault(wid, [None, 0.0])
+        p[1] = time.monotonic()
+        img = disp_captura(w)
+        if img is None:
+            return False
+        h = disp_huella_img(img)
+        if h is not None and h == p[0]:
+            return False
+        datos, fmt, iw, ih = disp_codificar(img)
+        if not datos:
+            return False
+        self._pub(self.tema(self.yo, 'img', wid), {'h': h, 'fmt': fmt, 'w': iw, 'h_': ih}, datos, retain=True)
+        p[0] = h
+        return True
+
+    # ---- copias de widgets
+    def pedir_copia(self, eq, wid):
+        if self.mq is None or self.k is None:
+            return None
+        req = _dsecrets.token_hex(6)
+        self._pedidas[req] = (eq, wid, time.monotonic())
+        self._pub(self.tema(eq, 'pide'), {'de': self.yo, 'req': req, 'wid': wid, 'nombre': self.nombre})
+        return req
+
+    def _caducar_pedidas(self):
+        now = time.monotonic()
+        for req, (eq, wid, t) in list(self._pedidas.items()):
+            if now - t > 75:
+                self._pedidas.pop(req, None)
+                self._resps.pop(req, None)
+                self.copia.emit(req, {'ok': False, 'equipo': eq, 'wid': wid,
+                                      'error': "\u00ab%s\u00bb no ha contestado. \u00bfEst\u00e1 encendido y con Widget Arena abierto?" % self.equipo_nombre(eq)})
+
+    def _atender(self, o):
+        de, req, wid = o.get('de'), o.get('req'), o.get('wid')
+        if not (isinstance(de, str) and re.fullmatch(r'[0-9a-f]{6,32}', de) and isinstance(req, str) and re.fullmatch(r'[0-9a-f]{6,32}', req)):
+            return
+        dest = self.tema(de, 'resp')
+
+        def no(texto):
+            self._pub(dest, {'req': req, 'i': 0, 'n': 1, 'ok': False, 'error': texto})
+        if not self.compartiendo():
+            return no("\u00ab%s\u00bb no comparte sus widgets." % self.nombre)
+        st = self.mgr.global_state.get(wid) if isinstance(wid, str) else None
+        if not isinstance(st, dict) or wid not in self.mgr.widgets:
+            return no("Ese widget ya no est\u00e1 en \u00ab%s\u00bb." % self.nombre)
+        td = st.get('template_data') or {}
+        if tienda_de(td):
+            return no("Es un widget de la tienda: en cada equipo se pone con su c\u00f3digo de compra (Tienda de widgets \u203a Canjear un c\u00f3digo).")
+        carpeta = os.path.join(CACHE_DIR, 'dispositivos')
+        os.makedirs(carpeta, exist_ok=True)
+        tmp = os.path.join(carpeta, 'enviar_%s.wawidget' % req)
+        try:
+            wa_export_template(tmp, td)
+            with open(tmp, 'rb') as f:
+                datos = f.read()
+        except Exception as e:
+            log_warn("Dispositivos", "no se pudo preparar la copia de %s: %s" % (wid, e))
+            return no("No se pudo preparar la copia: %s" % e)
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        if len(datos) > DISP_COPIA_MAX:
+            return no("El widget es demasiado grande para mandarlo (%d MB)." % (len(datos) // (1024 * 1024)))
+        meta = {'nombre': self.mgr._get_widget_display_name(wid, st), 'custom_name': st.get('custom_name') or '',
+                'template_name': st.get('template_name') or '', 'always_on_top': bool(st.get('always_on_top', False))}
+        trozos = [datos[i:i + DISP_TROZO] for i in range(0, len(datos), DISP_TROZO)] or [b'']
+        for i, tz in enumerate(trozos):
+            o2 = {'req': req, 'i': i, 'n': len(trozos), 'ok': True}
+            if i == 0:
+                o2['meta'] = meta
+            self._pub(dest, o2, tz)
+        log_info("Dispositivos", "copia de %s mandada a %s (%d bytes en %d trozos)" % (wid, de, len(datos), len(trozos)))
+
+    def _respuesta(self, o, cuerpo):
+        req = o.get('req')
+        if req not in self._pedidas:
+            return
+        eq, wid, _t = self._pedidas[req]
+        if not o.get('ok'):
+            self._pedidas.pop(req, None)
+            self._resps.pop(req, None)
+            self.copia.emit(req, {'ok': False, 'equipo': eq, 'wid': wid, 'error': str(o.get('error') or 'No se pudo traer.')})
+            return
+        try:
+            i, n = int(o.get('i', 0)), int(o.get('n', 1))
+        except (TypeError, ValueError):
+            return
+        if not (0 <= i < n <= DISP_COPIA_MAX // DISP_TROZO + 2):
+            return
+        r = self._resps.setdefault(req, {'n': n, 'p': {}, 'meta': {}})
+        r['p'][i] = cuerpo
+        if i == 0:
+            r['meta'] = o.get('meta') or {}
+        self._pedidas[req] = (eq, wid, time.monotonic())          # mientras llegan trozos, no caduca
+        if len(r['p']) < r['n']:
+            return
+        self._pedidas.pop(req, None)
+        self._resps.pop(req, None)
+        datos = b''.join(r['p'][j] for j in range(r['n']))
+        carpeta = os.path.join(CACHE_DIR, 'dispositivos')
+        os.makedirs(carpeta, exist_ok=True)
+        ruta = os.path.join(carpeta, 'recibido_%s.wawidget' % req)
+        try:
+            with open(ruta, 'wb') as f:
+                f.write(datos)
+        except OSError as e:
+            self.copia.emit(req, {'ok': False, 'equipo': eq, 'wid': wid, 'error': "No se pudo guardar lo recibido: %s" % e})
+            return
+        self.copia.emit(req, {'ok': True, 'equipo': eq, 'wid': wid, 'archivo': ruta, 'meta': r['meta']})
+
+
+def platform_name():
+    if os.name == 'nt':
+        return 'Windows'
+    return 'macOS' if sys.platform == 'darwin' else 'Linux'
+
+
+MAPA_LUPA_DEF = {'aumento': 3.0, 'tam': 260, 'lejano': 0.3, 'forma': 'cruz', 'raton': False, 'todo': True}
+MAPA_FONDO = QColor(24, 26, 31)
+MAPA_ACENTO = QColor(74, 163, 255)
+MAPA_S_MAX = 6.0
+MAPA_S_WIDGET = 1.6          # al ir a un widget, como mucho este aumento (sus imagenes vienen a su tamano real)
+
+
+def _ease(t):
+    t = min(1.0, max(0.0, t))
+    return 4 * t * t * t if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2
+
+
+def _mapa_zoom_vw(p0, p1, rho=_dmath.sqrt(2.0)):
+    """Camino suave de una vista a otra (van Wijk y Nuij, como d3.interpolateZoom): para ir lejos se aleja, se desplaza y se acerca.
+    p = (centro x, centro y, ancho visible en el mundo). Devuelve (funcion de t en [0, 1] -> p, longitud del camino)."""
+    ux0, uy0, w0 = p0
+    ux1, uy1, w1 = p1
+    dx, dy = ux1 - ux0, uy1 - uy0
+    d2 = dx * dx + dy * dy
+    rho2 = rho * rho
+    rho4 = rho2 * rho2
+    if d2 < 1e-9:
+        S = _dmath.log(max(w1, 1e-9) / max(w0, 1e-9)) / rho
+
+        def f(t):
+            return (ux0 + t * dx, uy0 + t * dy, w0 * _dmath.exp(rho * t * S))
+        return f, abs(S)
+    d1 = _dmath.sqrt(d2)
+    b0 = (w1 * w1 - w0 * w0 + rho4 * d2) / (2 * w0 * rho2 * d1)
+    b1 = (w1 * w1 - w0 * w0 - rho4 * d2) / (2 * w1 * rho2 * d1)
+    r0 = _dmath.log(_dmath.sqrt(b0 * b0 + 1) - b0)
+    r1 = _dmath.log(_dmath.sqrt(b1 * b1 + 1) - b1)
+    S = (r1 - r0) / rho
+    ch0, sh0 = _dmath.cosh(r0), _dmath.sinh(r0)
+
+    def f(t):
+        s_ = t * S
+        u = w0 / (rho2 * d1) * (ch0 * _dmath.tanh(rho * s_ + r0) - sh0)
+        return (ux0 + u * dx, uy0 + u * dy, w0 * ch0 / _dmath.cosh(rho * s_ + r0))
+    return f, abs(S)
+
+
+class _MapaProy:
+    """Del mundo (las coordenadas de la mesa) al lienzo: lineal, o con lupa (lo del foco, aumentado; lo lejano, encogido).
+    Con lupa, en cada eje (cruz) o en la distancia al foco (redonda): g(u) = s*k*u + A*tanh(u*B), con g'(0) = s*m (el aumento)
+    y, lejos, g' = s*k (lo lejano). En cruz los rectangulos siguen siendo rectangulos y nada se solapa."""
+    __slots__ = ('cx', 'cy', 's', 'W', 'H', 'lupa', 'radial', 'Fx', 'Fy', 'fx', 'fy', 'k', 'A', 'B')
+
+    def __init__(self, cx, cy, s, W, H):
+        self.cx, self.cy, self.s, self.W, self.H = cx, cy, s, W, H
+        self.lupa = False
+        self.radial = False
+        self.Fx = self.Fy = self.fx = self.fy = 0.0
+        self.k, self.A, self.B = 1.0, 0.0, 0.0
+
+    def g(self, u):
+        return self.s * self.k * u + self.A * _dmath.tanh(u * self.B)
+
+    def pt(self, x, y):
+        if not self.lupa:
+            return (self.W / 2.0 + (x - self.cx) * self.s, self.H / 2.0 + (y - self.cy) * self.s)
+        dx, dy = x - self.fx, y - self.fy
+        if self.radial:
+            r = _dmath.hypot(dx, dy)
+            if r < 1e-9:
+                return (self.Fx, self.Fy)
+            q = self.g(r) / r
+            return (self.Fx + dx * q, self.Fy + dy * q)
+        return (self.Fx + self.g(dx), self.Fy + self.g(dy))
+
+    def rect(self, r):
+        x, y, w, h = r.x(), r.y(), r.width(), r.height()
+        if not self.lupa:
+            return QRectF(self.W / 2.0 + (x - self.cx) * self.s, self.H / 2.0 + (y - self.cy) * self.s, w * self.s, h * self.s)
+        if not self.radial:
+            x0, y0 = self.pt(x, y)
+            x1, y1 = self.pt(x + w, y + h)
+            return QRectF(x0, y0, x1 - x0, y1 - y0)
+        pts = [self.pt(x + w * a, y + h * b) for a in (0.0, 0.5, 1.0) for b in (0.0, 0.5, 1.0)]
+        xs = [q[0] for q in pts]
+        ys = [q[1] for q in pts]
+        return QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+
+    def mag(self):
+        """Pixeles del lienzo por unidad del mundo en el centro de la vista (en el foco, con lupa)."""
+        return self.s * self.k + self.A * self.B if self.lupa else self.s
+
+    def inv(self, X, Y):
+        """Del lienzo al mundo (solo lineal; con lupa, el punto del foco)."""
+        if not self.lupa:
+            return (self.cx + (X - self.W / 2.0) / self.s, self.cy + (Y - self.H / 2.0) / self.s)
+        return (self.fx, self.fy)
+
+
+class MapaLienzo(QWidget):
+    """El mapa: las pantallas de un equipo en su sitio y sus widgets como se ven. Arrastrar (con inercia), rueda (zoom suave hacia
+    el raton), doble clic (vuela al widget o a la pantalla), teclas (flechas con aceleracion, Tab, 1-9, 0), minimapa y lupa."""
+    seleccion = Signal(object)
+    menu_widget = Signal(object, QPoint)
+    vista_cambiada = Signal()
+    lupa_cambiada = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setMouseTracking(True)
+        self.setAttribute(Qt.WA_OpaquePaintEvent, True)
+        self.setMinimumSize(320, 220)
+        self.pantallas, self.items, self._orden = [], [], []
+        self.mundo = QRectF(0, 0, 1920, 1080)
+        self.nativo = True
+        self.fuente = None
+        self._cache = {}
+        self.c = QPointF(960, 540)
+        self.s = 0.3
+        self.zf = 1.0                  # zoom automatico por velocidad: al ir deprisa se aleja, al frenar vuelve
+        self.ls_obj, self.ancla = None, None
+        self.vel = QPointF(0, 0)
+        self.kvel = QPointF(0, 0)
+        self.teclas = set()
+        self.rapido = False
+        self.vuelo = None
+        self.lupa = False
+        self.lv = 0.0
+        self.lp = dict(MAPA_LUPA_DEF)
+        self.m_cur = float(self.lp['aumento'])
+        self.s_a = None
+        self.zoom_auto = True
+        self.raton = None
+        self.fs = None
+        self.sel, self.hover = None, None
+        self._pint = []
+        self._arr = None
+        self._mini_r, self._mini_vis, self._mini_esc = QRectF(), False, None
+        self.vacio = "No hay nada que ense\u00f1ar todav\u00eda"
+        self._primera = True
+        self._encajado = True          # la vista es "ver todo": al cambiar de tamano se vuelve a encuadrar
+        self._timer = QTimer(self)
+        self._timer.setInterval(15)
+        self._timer.setTimerType(Qt.PreciseTimer)
+        self._timer.timeout.connect(self._paso)
+        self._t_ult = time.monotonic()
+
+    # ---- datos
+    def set_datos(self, mesa, fuente, encuadrar=False):
+        self.fuente = fuente
+        mesa = mesa or {}
+        self.nativo = bool(mesa.get('nativo', True))
+        pant = []
+        for i, d in enumerate(mesa.get('pantallas') or []):
+            try:
+                r = QRectF(*[float(v) for v in d['r']])
+                a = QRectF(*[float(v) for v in (d.get('a') or d['r'])])
+            except (KeyError, TypeError, ValueError):
+                continue
+            pant.append({'r': r, 'a': a, 'n': str(d.get('n') or ''), 'dpr': float(d.get('dpr') or 1.0), 'p': bool(d.get('p')), 'i': len(pant)})
+        items = []
+        for d in mesa.get('widgets') or []:
+            try:
+                r = QRectF(*[float(v) for v in d['r']])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if r.width() < 1 or r.height() < 1:
+                continue
+            items.append({'id': str(d.get('id')), 'nombre': str(d.get('nombre') or d.get('id')), 'r': r, 'top': bool(d.get('top')),
+                          'z': int(d.get('z') or 0), 'tienda': bool(d.get('tienda')), 'p': int(d.get('p') or 0)})
+        items.sort(key=lambda it: it['z'])
+        mu = QRectF()
+        for d in pant:
+            mu = mu.united(d['r']) if not mu.isNull() else QRectF(d['r'])
+        for it in items:
+            mu = mu.united(it['r']) if not mu.isNull() else QRectF(it['r'])
+        if mu.isNull() or mu.width() < 1:
+            mu = QRectF(0, 0, 1920, 1080)
+        self.pantallas, self.items, self.mundo = pant, items, mu
+        self._orden = [it['id'] for it in sorted(items, key=lambda it: (it['p'], round(it['r'].y() / 40.0), it['r'].x()))]
+        ids = {it['id'] for it in items}
+        for wid in [w for w in self._cache if w not in ids]:
+            self._cache.pop(wid, None)
+        if self.sel not in ids:
+            self.sel = None
+        if self.hover not in ids:
+            self.hover = None
+        if encuadrar or self._primera:
+            self.ver_todo(animado=not self._primera and self.isVisible())
+            self._primera = False
+        self.update()
+
+    def item(self, wid):
+        return next((it for it in self.items if it['id'] == wid), None)
+
+    # ---- la vista
+    def _wh(self):
+        return max(1, self.width()), max(1, self.height())
+
+    def _s_disp(self):
+        return self.s * self.zf
+
+    def _s_encuadre(self, r, margen=0.06):
+        W, H = self._wh()
+        return min(W * (1 - 2 * margen) / max(1.0, r.width()), H * (1 - 2 * margen) / max(1.0, r.height()))
+
+    def _s_min(self):
+        return self._s_encuadre(self.mundo) * 0.45
+
+    def _lupa_todo(self):
+        return bool(self.lp.get('todo')) and self.lv > 0.002
+
+    def _foco(self):
+        W, H = self._wh()
+        if self.lp.get('raton') and self.fs is not None:
+            return (self.fs.x(), self.fs.y())
+        return (W / 2.0, H / 2.0)
+
+    def _s_base(self):
+        sd = self._s_disp()
+        if self.lp.get('todo') and self.s_a:
+            return _dmath.exp(_dmath.log(sd) + (_dmath.log(self.s_a) - _dmath.log(sd)) * self.lv)
+        return sd
+
+    def _R(self):
+        W, H = self._wh()
+        return max(30.0, min(float(self.lp.get('tam') or 260), 0.42 * min(W, H)))
+
+    def _proy(self, lv=None):
+        W, H = self._wh()
+        lv = self.lv if lv is None else lv
+        if lv < 0.002:
+            return _MapaProy(self.c.x(), self.c.y(), self._s_disp(), W, H)
+        m = 1.0 + (self.m_cur - 1.0) * lv
+        k = 1.0 + (float(self.lp.get('lejano', 0.3)) - 1.0) * lv
+        sb = self._s_base()
+        F = self._foco()
+        P = _MapaProy(self.c.x(), self.c.y(), sb, W, H)
+        P.lupa = True
+        P.radial = self.lp.get('forma') == 'redonda'
+        P.Fx, P.Fy = F
+        P.fx, P.fy = self.c.x() + (F[0] - W / 2.0) / sb, self.c.y() + (F[1] - H / 2.0) / sb
+        R = self._R()
+        P.k, P.A, P.B = k, (m - k) / m * R, sb * m / R
+        return P
+
+    def _s_auto(self):
+        """La escala de base con la que, con la lupa en el centro, cabe todo el mapa."""
+        W, H = self._wh()
+        pad = 18.0
+        mu = self.mundo
+        m = max(1.01, float(self.m_cur))
+        k = min(1.0, max(0.02, float(self.lp.get('lejano', 0.3))))
+        R = self._R()
+        radial = self.lp.get('forma') == 'redonda'
+        cx, cy = self.c.x(), self.c.y()
+        if radial:
+            pts = [(mu.left() + mu.width() * a, mu.top() + mu.height() * b) for a in (0.0, 0.5, 1.0) for b in (0.0, 0.5, 1.0)]
+        else:
+            pts = [(mu.left(), mu.top()), (mu.right(), mu.bottom())]
+        A = (m - k) / m * R
+
+        def cabe(sb):
+            B = sb * m / R
+            for x, y in pts:
+                dx, dy = x - cx, y - cy
+                if radial:
+                    r = _dmath.hypot(dx, dy)
+                    q = (sb * k * r + A * _dmath.tanh(r * B)) / r if r > 1e-9 else 0.0
+                    X, Y = W / 2.0 + dx * q, H / 2.0 + dy * q
+                else:
+                    X = W / 2.0 + sb * k * dx + A * _dmath.tanh(dx * B)
+                    Y = H / 2.0 + sb * k * dy + A * _dmath.tanh(dy * B)
+                if X < pad or X > W - pad or Y < pad or Y > H - pad:
+                    return False
+            return True
+        lo, hi = _dmath.log(1e-5), _dmath.log(MAPA_S_MAX)
+        if cabe(_dmath.exp(hi)):
+            return _dmath.exp(hi)
+        if not cabe(_dmath.exp(lo)):
+            return _dmath.exp(lo)
+        for _ in range(30):
+            mid = (lo + hi) / 2.0
+            if cabe(_dmath.exp(mid)):
+                lo = mid
+            else:
+                hi = mid
+        return _dmath.exp(lo)
+
+    def _limitar(self):
+        mu = self.mundo
+        if self.lv > 0.002:
+            x = min(mu.right(), max(mu.left(), self.c.x()))
+            y = min(mu.bottom(), max(mu.top(), self.c.y()))
+        else:
+            W, H = self._wh()
+            s = self._s_disp()
+            mx = max(0.0, W / 2.0 / s - mu.width() * 0.08)
+            my = max(0.0, H / 2.0 / s - mu.height() * 0.08)
+            x = min(mu.right() + mx, max(mu.left() - mx, self.c.x()))
+            y = min(mu.bottom() + my, max(mu.top() - my, self.c.y()))
+        if x != self.c.x() or y != self.c.y():
+            self.c = QPointF(x, y)
+            return True
+        return False
+
+    def zoom_pct(self):
+        return int(round(self._proy().mag() * 100))
+
+    # ---- moverse
+    def _arrancar(self):
+        if not self._timer.isActive():
+            self._t_ult = time.monotonic()
+            self._timer.start()
+
+    def parar(self):
+        self.vuelo = None
+        self.vel = QPointF(0, 0)
+        self.kvel = QPointF(0, 0)
+        self.teclas.clear()
+
+    def _volar(self, cx, cy, s1=None):
+        self._encajado = False
+        self.vel = QPointF(0, 0)
+        self.kvel = QPointF(0, 0)
+        self.ls_obj, self.ancla = None, None
+        if self.zf != 1.0:
+            self.s *= self.zf
+            self.zf = 1.0
+        W, H = self._wh()
+        if self.lv > 0.002 or s1 is None:
+            p0, p1 = (self.c.x(), self.c.y()), (cx, cy)
+            d = _dmath.hypot(p1[0] - p0[0], p1[1] - p0[1]) * self._proy().mag()
+            dur = min(0.9, max(0.28, 0.22 + d / 2600.0))
+
+            def f(t, p0=p0, p1=p1, s=self.s):
+                return (p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, W / s)
+        else:
+            s1 = min(MAPA_S_MAX, max(self._s_min(), s1))
+            f, S = _mapa_zoom_vw((self.c.x(), self.c.y(), W / self.s), (cx, cy, W / s1))
+            dur = min(1.35, max(0.4, 0.38 + S * 0.3))
+        self.vuelo = {'f': f, 't0': time.monotonic(), 'dur': dur}
+        self._arrancar()
+
+    def ver_todo(self, animado=True):
+        mu = self.mundo
+        s1 = self._s_encuadre(mu)
+        self._encajado = True
+        if not animado:
+            self.parar()
+            self.c = QPointF(mu.center())
+            if self.lv <= 0.002:
+                self.s = s1
+                self.zf = 1.0
+            self.ls_obj = None
+            self.update()
+            self.vista_cambiada.emit()
+            return
+        self._volar(mu.center().x(), mu.center().y(), s1)
+        if self.vuelo is not None:
+            self.vuelo['todo'] = True
+
+    def ir_a(self, wid, zoom=None):
+        it = self.item(wid)
+        if it is None:
+            return False
+        r = it['r']
+        zoom = self.zoom_auto if zoom is None else zoom
+        if self.lv > 0.002:
+            self._volar(r.center().x(), r.center().y())
+        elif zoom:
+            self._volar(r.center().x(), r.center().y(), min(MAPA_S_WIDGET, self._s_encuadre(r, 0.18)))
+        else:
+            self._volar(r.center().x(), r.center().y())
+        return True
+
+    def ir_a_pantalla(self, i):
+        if not (0 <= i < len(self.pantallas)):
+            return False
+        r = self.pantallas[i]['r']
+        if self.lv > 0.002:
+            self._volar(r.center().x(), r.center().y())
+        else:
+            self._volar(r.center().x(), r.center().y(), self._s_encuadre(r, 0.04))
+        return True
+
+    def siguiente(self, d=1):
+        ids = self._orden
+        if not ids:
+            return None
+        if self.sel in ids:
+            i = (ids.index(self.sel) + d) % len(ids)
+        else:
+            i = 0 if d > 0 else len(ids) - 1
+        self.sel = ids[i]
+        self.seleccion.emit(self.sel)
+        self.ir_a(self.sel)
+        self.update()
+        return self.sel
+
+    def buscar(self, texto, d=1):
+        """Va al siguiente widget cuyo nombre contiene el texto. Devuelve (posicion, cuantos)."""
+        t = str(texto or '').strip().lower()
+        if not t:
+            return 0, 0
+        ids = [i for i in self._orden if t in (self.item(i) or {}).get('nombre', '').lower()]
+        if not ids:
+            return 0, 0
+        if self.sel in ids:
+            j = (ids.index(self.sel) + d) % len(ids)
+        else:
+            j = 0
+        self.sel = ids[j]
+        self.seleccion.emit(self.sel)
+        self.ir_a(self.sel)
+        self.update()
+        return j + 1, len(ids)
+
+    def set_lupa(self, on):
+        on = bool(on)
+        if on == self.lupa:
+            return
+        self.lupa = on
+        self.vuelo = None
+        self.ls_obj, self.ancla = None, None
+        if self.zf != 1.0:
+            self.s *= self.zf
+            self.zf = 1.0
+        if on:
+            self.s_a = None
+        self.lupa_cambiada.emit()
+        self._arrancar()
+
+    def set_lupa_params(self, lp):
+        for k_, v_ in (lp or {}).items():
+            if k_ in MAPA_LUPA_DEF:
+                self.lp[k_] = v_
+        self.s_a = None if not self.lupa else self.s_a
+        self._arrancar()
+        self.update()
+
+    def _zoom_pasos(self, pasos, pos):
+        self.vuelo = None
+        self._encajado = False
+        if self.lupa and self.lp.get('todo'):
+            a = min(10.0, max(1.2, float(self.lp['aumento']) * (1.18 ** pasos)))
+            self.lp['aumento'] = round(a, 2)
+            self.lupa_cambiada.emit()
+            self._arrancar()
+            return
+        if self.zf != 1.0:
+            self.s *= self.zf
+            self.zf = 1.0
+        ls0 = self.ls_obj if self.ls_obj is not None else _dmath.log(self.s)
+        self.ls_obj = min(_dmath.log(MAPA_S_MAX), max(_dmath.log(self._s_min()), ls0 + pasos * _dmath.log(1.22)))
+        P = self._proy()
+        if P.lupa:
+            self.ancla = ((P.fx, P.fy), (P.Fx, P.Fy))
+        else:
+            self.ancla = (P.inv(pos.x(), pos.y()), (pos.x(), pos.y()))
+        self._arrancar()
+
+    def _paso(self):
+        now = time.monotonic()
+        dt = min(0.05, max(0.001, now - self._t_ult))
+        self._t_ult = now
+        vivo = False
+        W, H = self._wh()
+        if self.vuelo is not None:
+            v = self.vuelo
+            t = (now - v['t0']) / v['dur']
+            cx, cy, w = v['f'](_ease(t))
+            self.c = QPointF(cx, cy)
+            if self.lv <= 0.002:
+                self.s = W / max(1e-9, w)
+            if t >= 1.0:
+                self.vuelo = None
+                self._encajado = bool(v.get('todo'))
+            vivo = True
+        if self.ls_obj is not None:
+            ls = _dmath.log(self.s)
+            if abs(self.ls_obj - ls) < 0.002:
+                ls = self.ls_obj
+                self.ls_obj = None
+            else:
+                ls += (self.ls_obj - ls) * (1 - _dmath.exp(-dt / 0.085))
+                vivo = True
+            self.s = _dmath.exp(ls)
+            if self.ancla is not None:
+                (ax, ay), (sx, sy) = self.ancla
+                if self.lv <= 0.002:
+                    self.c = QPointF(ax - (sx - W / 2.0) / self._s_disp(), ay - (sy - H / 2.0) / self._s_disp())
+            if self.ls_obj is None:
+                self.ancla = None
+        # teclas: aceleran hasta una velocidad maxima; al soltar, frenan con inercia
+        if self.teclas:
+            dx = ('r' in self.teclas) - ('l' in self.teclas)
+            dy = ('d' in self.teclas) - ('u' in self.teclas)
+            n = _dmath.hypot(dx, dy) or 1.0
+            vmax = 2400.0 if self.rapido else 1300.0
+            tx, ty = dx / n * vmax, dy / n * vmax
+            a = 1 - _dmath.exp(-dt / 0.24)
+            self.kvel = QPointF(self.kvel.x() + (tx - self.kvel.x()) * a, self.kvel.y() + (ty - self.kvel.y()) * a)
+            mg = self._proy().mag()
+            self.c = QPointF(self.c.x() + self.kvel.x() / mg * dt, self.c.y() + self.kvel.y() / mg * dt)
+            vivo = True
+        elif self.kvel.x() or self.kvel.y():
+            mg = self._proy().mag()
+            self.vel = QPointF(self.kvel.x() / mg, self.kvel.y() / mg)
+            self.kvel = QPointF(0, 0)
+        if self.vel.x() or self.vel.y():
+            self.c = QPointF(self.c.x() + self.vel.x() * dt, self.c.y() + self.vel.y() * dt)
+            f = _dmath.exp(-dt / 0.34)
+            self.vel = QPointF(self.vel.x() * f, self.vel.y() * f)
+            if _dmath.hypot(self.vel.x(), self.vel.y()) * self._proy().mag() < 6.0:
+                self.vel = QPointF(0, 0)
+            vivo = True
+        if self._limitar():
+            if self._arr is None:
+                self.vel = QPointF(0, 0)
+        # zoom automatico por velocidad (solo sin lupa y sin estar arrastrando con la mano)
+        if self.zoom_auto and self.lv <= 0.002 and self._arr is None and self.vuelo is None and self.ls_obj is None:
+            sp = _dmath.hypot(self.vel.x(), self.vel.y()) * self.s + _dmath.hypot(self.kvel.x(), self.kvel.y()) * self.zf
+            obj = max(0.4, 1.0 / (1.0 + sp / 2600.0) ** 0.8)
+            if abs(obj - self.zf) > 0.002:
+                self.zf += (obj - self.zf) * (1 - _dmath.exp(-dt / (0.18 if obj < self.zf else 0.32)))
+                vivo = True
+            elif self.zf != obj:
+                self.zf = obj
+        elif self.zf != 1.0 and self._arr is None and self.vuelo is None:
+            self.zf += (1.0 - self.zf) * (1 - _dmath.exp(-dt / 0.25))
+            if abs(1.0 - self.zf) < 0.002:
+                self.zf = 1.0
+            vivo = True
+        # la lupa: entra y sale suave, su aumento se acerca al pedido y el foco sigue al raton
+        obj = 1.0 if self.lupa else 0.0
+        if abs(self.lv - obj) > 0.002:
+            self.lv += (obj - self.lv) * (1 - _dmath.exp(-dt / 0.14))
+            vivo = True
+        elif self.lv != obj:
+            self.lv = obj
+        ma = float(self.lp.get('aumento', 3.0))
+        if abs(self.m_cur - ma) > 0.002:
+            self.m_cur += (ma - self.m_cur) * (1 - _dmath.exp(-dt / 0.1))
+            vivo = True
+        else:
+            self.m_cur = ma
+        if self.lv > 0.002 and self.lp.get('raton'):
+            tgt = self.raton if self.raton is not None else QPointF(W / 2.0, H / 2.0)
+            if self.fs is None:
+                self.fs = QPointF(W / 2.0, H / 2.0)
+            d = tgt - self.fs
+            if abs(d.x()) + abs(d.y()) > 0.4:
+                a = 1 - _dmath.exp(-dt / 0.07)
+                self.fs = QPointF(self.fs.x() + d.x() * a, self.fs.y() + d.y() * a)
+                vivo = True
+        if self.lv > 0.002 and self.lp.get('todo'):
+            sa = self._s_auto()
+            if self.s_a is None:
+                self.s_a = sa
+            elif abs(_dmath.log(sa / self.s_a)) > 0.002:
+                self.s_a *= (sa / self.s_a) ** (1 - _dmath.exp(-dt / 0.1))
+                vivo = True
+            else:
+                self.s_a = sa
+        self.update()
+        self.vista_cambiada.emit()
+        if not vivo:
+            self._timer.stop()
+
+    # ---- dibujo
+    def _pix(self, wid, dw):
+        fu = None
+        try:
+            fu = self.fuente(wid) if self.fuente is not None else None
+        except Exception:
+            fu = None
+        if not fu:
+            return None
+        h, img = fu
+        if img is None or img.isNull():
+            return None
+        c = self._cache.get(wid)
+        if c is None or c['h'] != h:
+            c = self._cache[wid] = {'h': h, 'img': img, 'mips': {}}
+        img = c['img']
+        lvl = 0
+        while lvl < 6 and img.width() / float(2 ** (lvl + 1)) >= dw:
+            lvl += 1
+        pm = c['mips'].get(lvl)
+        if pm is None:
+            im = img if lvl == 0 else img.scaled(max(1, img.width() >> lvl), max(1, img.height() >> lvl), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            pm = c['mips'][lvl] = QPixmap.fromImage(im)
+        return pm
+
+    def _rejilla(self, p, P):
+        W, H = self._wh()
+        if not P.lupa:
+            s = P.s
+            paso = 10.0 ** _dmath.floor(_dmath.log10(max(1e-9, 34.0 / s)))
+            for m_ in (1, 2, 5, 10):
+                if paso * m_ * s >= 34.0:
+                    paso *= m_
+                    break
+            x0, y0 = P.inv(0, 0)
+            x1, y1 = P.inv(W, H)
+            nx, ny = int((x1 - x0) / paso) + 2, int((y1 - y0) / paso) + 2
+            if nx * ny > 6000:
+                return
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 16))
+            xs = [_dmath.floor(x0 / paso) * paso + i * paso for i in range(nx)]
+            ys = [_dmath.floor(y0 / paso) * paso + j * paso for j in range(ny)]
+            for x in xs:
+                X = W / 2.0 + (x - P.cx) * s
+                for y in ys:
+                    p.drawEllipse(QPointF(X, H / 2.0 + (y - P.cy) * s), 1.1, 1.1)
+            return
+        mu = self.mundo
+        paso = 10.0 ** _dmath.floor(_dmath.log10(max(1.0, max(mu.width(), mu.height()) / 16.0)))
+        for m_ in (1, 2, 5):
+            if max(mu.width(), mu.height()) / (paso * m_) <= 24:
+                paso *= m_
+                break
+        a = int(9 + 9 * self.lv)
+        pen = QPen(QColor(255, 255, 255, a), 1.0)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        xs = [_dmath.floor(mu.left() / paso) * paso + i * paso for i in range(int(mu.width() / paso) + 3)]
+        ys = [_dmath.floor(mu.top() / paso) * paso + j * paso for j in range(int(mu.height() / paso) + 3)]
+        if not P.radial:
+            for x in xs:
+                X = P.pt(x, P.fy)[0]
+                p.drawLine(QPointF(X, 0), QPointF(X, H))
+            for y in ys:
+                Y = P.pt(P.fx, y)[1]
+                p.drawLine(QPointF(0, Y), QPointF(W, Y))
+            return
+        n = 36
+        for x in xs:
+            path = QPainterPath()
+            for j in range(n + 1):
+                q = P.pt(x, ys[0] + (ys[-1] - ys[0]) * j / n)
+                (path.lineTo if j else path.moveTo)(QPointF(*q))
+            p.drawPath(path)
+        for y in ys:
+            path = QPainterPath()
+            for i in range(n + 1):
+                q = P.pt(xs[0] + (xs[-1] - xs[0]) * i / n, y)
+                (path.lineTo if i else path.moveTo)(QPointF(*q))
+            p.drawPath(path)
+
+    def paintEvent(self, ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        W, H = self._wh()
+        vis = QRectF(0, 0, W, H)
+        p.fillRect(self.rect(), MAPA_FONDO)
+        P = self._proy()
+        self._rejilla(p, P)
+        f = QFont(self.font())
+        # pantallas
+        for d in self.pantallas:
+            rr = P.rect(d['r'])
+            if not rr.intersects(vis):
+                continue
+            rad = max(2.0, min(10.0, rr.width() * 0.012))
+            p.setPen(QPen(QColor(78, 84, 98), 1.2))
+            p.setBrush(QColor(36, 39, 46))
+            p.drawRoundedRect(rr, rad, rad)
+            ra = P.rect(d['a']).intersected(rr)
+            if not ra.isEmpty() and ra != rr:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(44, 48, 57))
+                p.drawRoundedRect(ra, rad, rad)
+            if rr.width() > 46 and rr.height() > 30:
+                n = d['i'] + 1
+                b = QRectF(rr.left() + 8, rr.top() + 8, 22, 22)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 30) if not d['p'] else QColor(74, 163, 255, 90))
+                p.drawEllipse(b)
+                f.setPointSizeF(8.5)
+                f.setBold(True)
+                p.setFont(f)
+                p.setPen(QColor(230, 234, 242))
+                p.drawText(b, Qt.AlignCenter, str(n))
+                if rr.width() > 230:
+                    f.setBold(False)
+                    p.setFont(f)
+                    pw = d['r'].width() * (1 if self.nativo else d['dpr'])
+                    ph = d['r'].height() * (1 if self.nativo else d['dpr'])
+                    txt = "%d \u00d7 %d \u00b7 %d %%%s" % (round(pw), round(ph), round(d['dpr'] * 100), " \u00b7 principal" if d['p'] else "")
+                    p.setPen(QColor(150, 158, 172))
+                    p.drawText(QRectF(b.right() + 8, b.top(), rr.width() - 50, 22), Qt.AlignVCenter | Qt.AlignLeft, txt)
+        # widgets
+        pint = []
+        for it in self.items:
+            rr = P.rect(it['r'])
+            if P.lupa and rr.width() > 0 and rr.height() > 0:          # con lupa, sin deformar: cabe en su celda, centrado
+                asp = it['r'].width() / max(1e-9, it['r'].height())
+                if rr.width() / rr.height() > asp:
+                    nw_ = rr.height() * asp
+                    rr = QRectF(rr.center().x() - nw_ / 2.0, rr.top(), nw_, rr.height())
+                else:
+                    nh_ = rr.width() / asp
+                    rr = QRectF(rr.left(), rr.center().y() - nh_ / 2.0, rr.width(), nh_)
+            if rr.width() < 0.5 or rr.height() < 0.5 or not rr.intersects(vis):
+                continue
+            pint.append((it, rr))
+            pm = self._pix(it['id'], rr.width()) if rr.width() >= 3 else None
+            if pm is not None:
+                p.drawPixmap(rr, pm, QRectF(0, 0, pm.width(), pm.height()))
+            else:
+                p.setPen(QPen(QColor(110, 118, 134, 160), 1.0))
+                p.setBrush(QColor(70, 76, 90, 170))
+                p.drawRoundedRect(rr, 4, 4)
+                if rr.width() > 60 and rr.height() > 18:
+                    f.setPointSizeF(8.0)
+                    f.setBold(False)
+                    p.setFont(f)
+                    p.setPen(QColor(210, 214, 224))
+                    p.drawText(rr.adjusted(4, 2, -4, -2), Qt.AlignCenter | Qt.TextWordWrap, it['nombre'])
+        self._pint = pint
+        for wid, grosor, col in ((self.hover, 1.4, QColor(255, 255, 255, 150)), (self.sel, 2.4, MAPA_ACENTO)):
+            hit = next((rr for it, rr in pint if it['id'] == wid), None) if wid else None
+            if hit is None:
+                continue
+            if wid == self.sel:
+                p.setPen(QPen(QColor(74, 163, 255, 60), 7.0))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(hit.adjusted(-2, -2, 2, 2), 6, 6)
+            p.setPen(QPen(col, grosor))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(hit.adjusted(-1, -1, 1, 1), 5, 5)
+        lab = self.hover or self.sel
+        hit = next(((it, rr) for it, rr in pint if it['id'] == lab), None) if lab else None
+        if hit is not None:
+            it, rr = hit
+            f.setPointSizeF(9.0)
+            f.setBold(True)
+            p.setFont(f)
+            fm = p.fontMetrics()
+            txt = fm.elidedText(it['nombre'], Qt.ElideRight, 320)
+            tw = fm.horizontalAdvance(txt) + 16
+            bx = min(max(4.0, rr.center().x() - tw / 2.0), W - tw - 4)
+            by = rr.top() - 26 if rr.top() > 30 else min(H - 26.0, rr.bottom() + 6)
+            br = QRectF(bx, by, tw, 21)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(12, 14, 18, 220))
+            p.drawRoundedRect(br, 10, 10)
+            p.setPen(QColor(240, 243, 248))
+            p.drawText(br, Qt.AlignCenter, txt)
+        if self.lv > 0.02 and P.radial:
+            R = self._R()
+            p.setPen(QPen(QColor(255, 255, 255, int(28 * self.lv)), 1.0))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QPointF(P.Fx, P.Fy), R, R)
+        if not self.items and not self.pantallas:
+            f.setPointSizeF(11.0)
+            f.setBold(False)
+            p.setFont(f)
+            p.setPen(QColor(160, 166, 178))
+            p.drawText(QRectF(20, 0, W - 40, H), Qt.AlignCenter | Qt.TextWordWrap, self.vacio)
+        self._minimapa(p, P)
+        p.end()
+
+    def _minimapa(self, p, P):
+        W, H = self._wh()
+        mu = self.mundo
+        if P.lupa and self.lp.get('todo'):
+            self._mini_vis = False
+            return
+        if P.lupa:
+            R = self._R() / max(1e-9, P.mag())
+            vw = QRectF(P.fx - R, P.fy - R, 2 * R, 2 * R)
+        else:
+            x0, y0 = P.inv(0, 0)
+            x1, y1 = P.inv(W, H)
+            vw = QRectF(x0, y0, x1 - x0, y1 - y0)
+        self._mini_vis = not vw.contains(mu) and W > 360 and H > 260
+        if not self._mini_vis:
+            return
+        bw = min(220.0, W * 0.28)
+        e = min(bw / mu.width(), 150.0 / mu.height())
+        mw, mh = mu.width() * e, mu.height() * e
+        r = QRectF(W - mw - 22, H - mh - 22, mw + 12, mh + 12)
+        self._mini_r = r
+        self._mini_esc = (e, r.left() + 6 - mu.left() * e, r.top() + 6 - mu.top() * e)
+        e, ox, oy = self._mini_esc
+
+        def m(q):
+            return QRectF(ox + q.x() * e, oy + q.y() * e, q.width() * e, q.height() * e)
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1.0))
+        p.setBrush(QColor(14, 16, 20, 225))
+        p.drawRoundedRect(r, 8, 8)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 26))
+        for d in self.pantallas:
+            p.drawRoundedRect(m(d['r']), 2, 2)
+        for it in self.items:
+            p.setBrush(MAPA_ACENTO if it['id'] == self.sel else QColor(170, 178, 196, 150))
+            p.drawRect(m(it['r']))
+        p.setPen(QPen(QColor(255, 255, 255, 210), 1.4))
+        p.setBrush(QColor(255, 255, 255, 22))
+        p.drawRoundedRect(m(vw).intersected(r.adjusted(1, 1, -1, -1)), 3, 3)
+
+    def _mini_ir(self, pos, animado):
+        if self._mini_esc is None:
+            return
+        e, ox, oy = self._mini_esc
+        x, y = (pos.x() - ox) / e, (pos.y() - oy) / e
+        if animado:
+            self._volar(x, y)
+        else:
+            self.vuelo = None
+            self.c = QPointF(x, y)
+            self._limitar()
+            self.update()
+            self.vista_cambiada.emit()
+
+    # ---- raton y teclado
+    @staticmethod
+    def _t_ev(e):
+        """La hora del evento (la del sistema, en segundos): para la velocidad al soltar vale mas que la hora a la que llega."""
+        try:
+            t = e.timestamp()
+            if t:
+                return t / 1000.0
+        except Exception:
+            pass
+        return time.monotonic()
+
+    def _en(self, pos):
+        for it, rr in reversed(self._pint):
+            if rr.contains(pos):
+                return it
+        return None
+
+    def _pantalla_en(self, pos):
+        P = self._proy()
+        for d in self.pantallas:
+            if P.rect(d['r']).contains(pos):
+                return d
+        return None
+
+    def mousePressEvent(self, e):
+        self.setFocus(Qt.MouseFocusReason)
+        pos = e.position()
+        if e.button() in (Qt.LeftButton, Qt.MiddleButton):
+            self.vuelo = None
+            self.vel = QPointF(0, 0)
+            mini = self._mini_vis and self._mini_r.contains(pos)
+            self._arr = {'p0': pos, 'last': pos, 'm': [(self._t_ev(e), pos)], 'movido': False, 'mini': mini}
+            if mini:
+                self._mini_ir(pos, animado=True)
+        elif e.button() == Qt.RightButton:
+            it = self._en(pos)
+            if it is not None and it['id'] != self.sel:
+                self.sel = it['id']
+                self.seleccion.emit(self.sel)
+                self.update()
+            self.menu_widget.emit(it['id'] if it else None, e.globalPosition().toPoint())
+
+    def mouseMoveEvent(self, e):
+        pos = e.position()
+        self.raton = pos
+        a = self._arr
+        if a is not None and e.buttons() & (Qt.LeftButton | Qt.MiddleButton):
+            if a['mini']:
+                self._mini_ir(pos, animado=False)
+                return
+            if not a['movido'] and abs(pos.x() - a['p0'].x()) + abs(pos.y() - a['p0'].y()) > 4:
+                a['movido'] = True
+                self._encajado = False
+                self.setCursor(Qt.ClosedHandCursor)
+            if a['movido']:
+                mg = self._proy().mag()
+                d = pos - a['last']
+                self.c = QPointF(self.c.x() - d.x() / mg, self.c.y() - d.y() / mg)
+                self._limitar()
+                a['m'].append((self._t_ev(e), pos))
+                del a['m'][:-14]
+                self.update()
+                self.vista_cambiada.emit()
+            a['last'] = pos
+            return
+        it = self._en(pos)
+        h = it['id'] if it else None
+        if h != self.hover:
+            self.hover = h
+            self.update()
+        if self.lupa and self.lp.get('raton'):
+            self._arrancar()
+
+    def leaveEvent(self, e):
+        self.raton = None
+        if self.hover is not None:
+            self.hover = None
+            self.update()
+        if self.lupa and self.lp.get('raton'):
+            self._arrancar()
+        super().leaveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        a, self._arr = self._arr, None
+        self.unsetCursor()
+        if a is None or a['mini']:
+            return
+        if not a['movido']:
+            if e.button() == Qt.LeftButton:
+                it = self._en(e.position())
+                self.sel = it['id'] if it else None
+                self.seleccion.emit(self.sel)
+                self.update()
+            return
+        m = a['m']
+        t1, p1 = m[-1]
+        recientes = [(t, q) for t, q in m if t1 - t <= 0.09]
+        t0, p0 = recientes[0]
+        if t1 - t0 > 0.008 and self._t_ev(e) - t1 < 0.1:
+            vx, vy = (p1.x() - p0.x()) / (t1 - t0), (p1.y() - p0.y()) / (t1 - t0)
+            if _dmath.hypot(vx, vy) > 90:
+                mg = self._proy().mag()
+                self.vel = QPointF(-vx / mg, -vy / mg)
+        self._arrancar()
+
+    def mouseDoubleClickEvent(self, e):
+        if e.button() != Qt.LeftButton:
+            return
+        pos = e.position()
+        if self._mini_vis and self._mini_r.contains(pos):
+            return
+        it = self._en(pos)
+        if it is not None:
+            self.sel = it['id']
+            self.seleccion.emit(self.sel)
+            self.ir_a(it['id'], zoom=True)
+            return
+        d = self._pantalla_en(pos)
+        if d is not None:
+            self.ir_a_pantalla(d['i'])
+            return
+        self.ver_todo()
+
+    def wheelEvent(self, e):
+        pd, ad = e.pixelDelta(), e.angleDelta()
+        if not pd.isNull() and not (e.modifiers() & Qt.ControlModifier) and e.phase() != Qt.NoScrollPhase:
+            self.vuelo = None
+            self.vel = QPointF(0, 0)
+            mg = self._proy().mag()
+            self.c = QPointF(self.c.x() - pd.x() / mg, self.c.y() - pd.y() / mg)
+            self._limitar()
+            self.update()
+            self.vista_cambiada.emit()
+            e.accept()
+            return
+        pasos = (ad.y() or ad.x()) / 120.0
+        if pasos:
+            self._zoom_pasos(pasos, e.position())
+        e.accept()
+
+    def event(self, e):
+        t = e.type()
+        if t == QEvent.KeyPress and e.key() in (Qt.Key_Tab, Qt.Key_Backtab):
+            self.siguiente(-1 if (e.key() == Qt.Key_Backtab or e.modifiers() & Qt.ShiftModifier) else 1)
+            return True
+        if t == QEvent.NativeGesture:
+            try:
+                if e.gestureType() == Qt.ZoomNativeGesture:
+                    v = float(e.value())
+                    if v > -0.95:
+                        self._zoom_pasos(_dmath.log(1.0 + v) / _dmath.log(1.22), e.position())
+                    return True
+            except Exception:
+                pass
+        return super().event(e)
+
+    _DIRS = {Qt.Key_Left: 'l', Qt.Key_Right: 'r', Qt.Key_Up: 'u', Qt.Key_Down: 'd'}
+
+    def keyPressEvent(self, e):
+        k = e.key()
+        self.rapido = bool(e.modifiers() & Qt.ShiftModifier)
+        if k in self._DIRS:
+            if not e.isAutoRepeat():
+                self._encajado = False
+                self.teclas.add(self._DIRS[k])
+                self.vuelo = None
+                self._arrancar()
+            return
+        W, H = self._wh()
+        if k in (Qt.Key_Plus, Qt.Key_Equal):
+            self._zoom_pasos(1, QPointF(W / 2.0, H / 2.0))
+        elif k in (Qt.Key_Minus, Qt.Key_Underscore):
+            self._zoom_pasos(-1, QPointF(W / 2.0, H / 2.0))
+        elif k in (Qt.Key_0, Qt.Key_Home, Qt.Key_Escape):
+            self.ver_todo()
+        elif Qt.Key_1 <= k <= Qt.Key_9:
+            self.ir_a_pantalla(k - Qt.Key_1)
+        elif k in (Qt.Key_Return, Qt.Key_Enter):
+            if self.sel:
+                self.ir_a(self.sel, zoom=True)
+        elif k == Qt.Key_L:
+            self.set_lupa(not self.lupa)
+        else:
+            super().keyPressEvent(e)
+
+    def keyReleaseEvent(self, e):
+        k = e.key()
+        if k in self._DIRS and not e.isAutoRepeat():
+            self.teclas.discard(self._DIRS[k])
+            self._arrancar()
+            return
+        super().keyReleaseEvent(e)
+
+    def focusOutEvent(self, e):
+        self.teclas.clear()
+        super().focusOutEvent(e)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self._encajado and self.vuelo is None:
+            self.ver_todo(animado=False)
+        if self.lv > 0.002:
+            self.s_a = None
+            self._arrancar()
+
+
+MAPA_CSS = """
+QWidget#mapaWA { background: #181a1f; color: #e6e9ef; }
+QFrame#barra, QFrame#barra2 { background: #1f2228; border-bottom: 1px solid #2c3038; }
+QLabel { color: #c9ced8; }
+QLabel#estado { background: #1f2228; border-top: 1px solid #2c3038; color: #9aa2b1; padding: 5px 10px; }
+QToolButton, QPushButton { background: #2a2e36; color: #e6e9ef; border: 1px solid #383d47; border-radius: 6px; padding: 4px 10px; }
+QToolButton:hover, QPushButton:hover { background: #333844; }
+QToolButton:checked { background: #2d4a6b; border-color: #4aa3ff; }
+QToolButton#chip { border-radius: 12px; padding: 4px 12px; }
+QToolButton#pant { min-width: 22px; padding: 4px 6px; }
+QLineEdit { background: #14161a; color: #e6e9ef; border: 1px solid #383d47; border-radius: 6px; padding: 4px 8px; min-width: 170px; }
+QCheckBox { color: #c9ced8; }
+QMenu { background: #23262d; color: #e6e9ef; border: 1px solid #383d47; }
+QMenu::item:selected { background: #2d4a6b; }
+"""
+
+
+def _hace(seg):
+    """'hace 5 min', 'hace 3 h', 'hace 2 d\u00edas'."""
+    seg = max(0, int(seg))
+    if seg < 90:
+        return "hace un momento"
+    if seg < 3600:
+        return "hace %d min" % (seg // 60)
+    if seg < 2 * 86400:
+        return "hace %d h" % (seg // 3600)
+    return "hace %d d\u00edas" % (seg // 86400)
+
+
+class MapaLupaDialog(QDialog):
+    """Ajustes de la lupa, en vivo sobre el mapa. Cancelar lo deja como estaba."""
+    def __init__(self, lienzo, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Lupa del mapa")
+        self.lz = lienzo
+        self._antes = (dict(lienzo.lp), lienzo.lupa)
+        lienzo.set_lupa(True)
+        lp = lienzo.lp
+        lay = QVBoxLayout(self)
+        intro = QLabel("Lo del centro se ve m\u00e1s grande y lo lejano, m\u00e1s peque\u00f1o pero a la vista. "
+                       "Al moverte, el mapa pasa por debajo de la lupa.")
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+        form = QFormLayout()
+        self.s_aum = self._slider(12, 100, int(round(float(lp['aumento']) * 10)))
+        self.l_aum = QLabel()
+        form.addRow("Aumento", self._fila(self.s_aum, self.l_aum))
+        self.s_tam = self._slider(80, 600, int(lp['tam']))
+        self.l_tam = QLabel()
+        form.addRow("Tama\u00f1o de la zona", self._fila(self.s_tam, self.l_tam))
+        self.s_lej = self._slider(5, 100, int(round(float(lp['lejano']) * 100)))
+        self.l_lej = QLabel()
+        form.addRow("Lo lejano", self._fila(self.s_lej, self.l_lej))
+        self.c_forma = QComboBox()
+        self.c_forma.addItem("En cruz: filas y columnas, sin que nada se solape", 'cruz')
+        self.c_forma.addItem("Redonda, como una lupa de verdad", 'redonda')
+        self.c_forma.setCurrentIndex(1 if lp.get('forma') == 'redonda' else 0)
+        form.addRow("Forma", self.c_forma)
+        self.k_raton = QCheckBox("La lupa sigue al rat\u00f3n (si no, va fija en el centro)")
+        self.k_raton.setChecked(bool(lp.get('raton')))
+        form.addRow("", self.k_raton)
+        self.k_todo = QCheckBox("Todo el mapa siempre a la vista (la rueda cambia el aumento)")
+        self.k_todo.setChecked(bool(lp.get('todo')))
+        form.addRow("", self.k_todo)
+        lay.addLayout(form)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel | QDialogButtonBox.RestoreDefaults)
+        bb.button(QDialogButtonBox.Ok).setText("Aceptar")
+        bb.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        bb.button(QDialogButtonBox.RestoreDefaults).setText("Como viene")
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        bb.button(QDialogButtonBox.RestoreDefaults).clicked.connect(self._fabrica)
+        lay.addWidget(bb)
+        for w in (self.s_aum, self.s_tam, self.s_lej):
+            w.valueChanged.connect(self._aplicar)
+        self.c_forma.currentIndexChanged.connect(self._aplicar)
+        self.k_raton.toggled.connect(self._aplicar)
+        self.k_todo.toggled.connect(self._aplicar)
+        self._aplicar()
+
+    def _slider(self, a, b, v):
+        s = QSlider(Qt.Horizontal)
+        s.setRange(a, b)
+        s.setValue(max(a, min(b, v)))
+        s.setMinimumWidth(220)
+        return s
+
+    def _fila(self, s, l):
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(s, 1)
+        l.setMinimumWidth(58)
+        h.addWidget(l)
+        return w
+
+    def valores(self):
+        return {'aumento': self.s_aum.value() / 10.0, 'tam': self.s_tam.value(), 'lejano': self.s_lej.value() / 100.0,
+                'forma': self.c_forma.currentData(), 'raton': self.k_raton.isChecked(), 'todo': self.k_todo.isChecked()}
+
+    def _aplicar(self, *_a):
+        v = self.valores()
+        self.l_aum.setText("\u00d7%.1f" % v['aumento'])
+        self.l_tam.setText("%d px" % v['tam'])
+        self.l_lej.setText("%d %%" % round(v['lejano'] * 100))
+        self.lz.set_lupa_params(v)
+
+    def _fabrica(self):
+        d = MAPA_LUPA_DEF
+        self.s_aum.setValue(int(d['aumento'] * 10))
+        self.s_tam.setValue(int(d['tam']))
+        self.s_lej.setValue(int(d['lejano'] * 100))
+        self.c_forma.setCurrentIndex(1 if d['forma'] == 'redonda' else 0)
+        self.k_raton.setChecked(d['raton'])
+        self.k_todo.setChecked(d['todo'])
+
+    def reject(self):
+        lp, on = self._antes
+        self.lz.set_lupa_params(lp)
+        self.lz.set_lupa(on)
+        super().reject()
+
+
+class DispDialog(QDialog):
+    """Mis dispositivos: el nombre de este equipo, enlazarlo con un codigo de grupo, compartir o no, y los equipos del grupo."""
+    def __init__(self, mgr, parent=None):
+        super().__init__(parent)
+        self.mgr = mgr
+        self.link = mgr.disp_link()
+        self.setWindowTitle("Mis dispositivos")
+        self.setMinimumWidth(520)
+        lay = QVBoxLayout(self)
+        intro = QLabel("Enlaza tus equipos para ver desde cualquiera de ellos los widgets de los dem\u00e1s, en el Mapa de widgets.")
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+        fn = QFormLayout()
+        self.e_nombre = QLineEdit(self.link.nombre)
+        self.e_nombre.setMaxLength(60)
+        self.e_nombre.editingFinished.connect(lambda: self.link.set_nombre(self.e_nombre.text()))
+        fn.addRow("Este equipo se llama", self.e_nombre)
+        lay.addLayout(fn)
+        # sin enlazar
+        self.g_nuevo = QGroupBox("Enlazar")
+        gl = QVBoxLayout(self.g_nuevo)
+        b_crear = QPushButton("Crear un grupo nuevo (el primer equipo)")
+        b_crear.clicked.connect(self._crear)
+        gl.addWidget(b_crear)
+        gl.addWidget(QLabel("\u00bfYa tienes el c\u00f3digo de otro de tus equipos? P\u00e9galo aqu\u00ed:"))
+        h = QHBoxLayout()
+        self.e_codigo = QLineEdit()
+        self.e_codigo.setPlaceholderText("WA-XXXX-XXXX-XXXX-XXXX-XXXX")
+        self.e_codigo.returnPressed.connect(self._unirse)
+        h.addWidget(self.e_codigo, 1)
+        b_unir = QPushButton("Unirme")
+        b_unir.clicked.connect(self._unirse)
+        h.addWidget(b_unir)
+        gl.addLayout(h)
+        self.l_err = QLabel("")
+        self.l_err.setStyleSheet("color: #c0392b;")
+        gl.addWidget(self.l_err)
+        lay.addWidget(self.g_nuevo)
+        # enlazado
+        self.g_grupo = QGroupBox("Tu grupo")
+        gg = QVBoxLayout(self.g_grupo)
+        hc = QHBoxLayout()
+        self.l_codigo = QLabel()
+        self.l_codigo.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        f = self.l_codigo.font()
+        f.setFamily("Consolas")
+        f.setStyleHint(QFont.Monospace)
+        f.setPointSizeF(f.pointSizeF() + 1.5)
+        self.l_codigo.setFont(f)
+        hc.addWidget(self.l_codigo, 1)
+        self.b_ver = QPushButton("Mostrar")
+        self.b_ver.setCheckable(True)
+        self.b_ver.toggled.connect(lambda _c: self._pintar())
+        hc.addWidget(self.b_ver)
+        b_copiar = QPushButton("Copiar")
+        b_copiar.clicked.connect(self._copiar)
+        hc.addWidget(b_copiar)
+        gg.addLayout(hc)
+        nota = QLabel("Para a\u00f1adir otro equipo, abre all\u00ed Mis dispositivos y pega este c\u00f3digo. Gu\u00e1rdalo como una contrase\u00f1a: "
+                      "quien lo tenga puede ver tus widgets.")
+        nota.setWordWrap(True)
+        nota.setStyleSheet("color: #777;")
+        gg.addWidget(nota)
+        self.k_comp = QCheckBox("Compartir los widgets de este equipo con mis otros equipos")
+        self.k_comp.setChecked(self.link.compartiendo())
+        self.k_comp.toggled.connect(self.link.set_compartir)
+        gg.addWidget(self.k_comp)
+        self.l_estado = QLabel()
+        self.l_estado.setWordWrap(True)
+        gg.addWidget(self.l_estado)
+        self.l_equipos = QLabel()
+        self.l_equipos.setWordWrap(True)
+        self.l_equipos.setTextFormat(Qt.RichText)
+        gg.addWidget(self.l_equipos)
+        hb = QHBoxLayout()
+        b_mapa = QPushButton("Abrir el mapa")
+        b_mapa.clicked.connect(lambda: (self.mgr.show_mapa(), self.accept()))
+        hb.addWidget(b_mapa)
+        hb.addStretch(1)
+        b_salir = QPushButton("Salir del grupo...")
+        b_salir.clicked.connect(self._salir)
+        hb.addWidget(b_salir)
+        gg.addLayout(hb)
+        lay.addWidget(self.g_grupo)
+        priv = QLabel("Todo viaja cifrado con el c\u00f3digo del grupo por un servidor p\u00fablico de mensajes (broker.hivemq.com): el servidor "
+                      "solo ve datos ilegibles. En este equipo solo se mira: nada se mueve solo en ninguno de tus equipos.")
+        priv.setWordWrap(True)
+        priv.setStyleSheet("color: #777;")
+        lay.addWidget(priv)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.button(QDialogButtonBox.Close).setText("Cerrar")
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self.link.cambiado.connect(self._pintar)
+        self._t = QTimer(self)
+        self._t.timeout.connect(self._pintar)
+        self._t.start(5000)
+        self._pintar()
+
+    def _pintar(self):
+        en = self.link.enlazado()
+        self.g_nuevo.setVisible(not en)
+        self.g_grupo.setVisible(en)
+        if not en:
+            return
+        c = disp_codigo_bonito(self.link.cfg.get('codigo'))
+        self.l_codigo.setText(c if self.b_ver.isChecked() else 'WA-' + re.sub(r'[0-9A-Z]', '\u2022', c[3:]))
+        self.b_ver.setText("Ocultar" if self.b_ver.isChecked() else "Mostrar")
+        mq = self.link.mq
+        if mq is None:
+            self.l_estado.setText("\u25cb Conectando\u2026")
+        elif mq.conectado:
+            h, p, tls = mq.servidor
+            self.l_estado.setText("\u25cf Conectado a %s%s." % (h, ", cifrado tambi\u00e9n el camino (TLS)" if tls else " (el contenido va cifrado igualmente)"))
+        else:
+            self.l_estado.setText("\u25cb Conectando\u2026%s" % ((" (" + mq.error + ")") if mq.error else ""))
+        filas = ["<b>%s</b> (este equipo)%s" % (_esc_html(self.link.nombre), "" if self.link.compartiendo() else " \u00b7 no comparte")]
+        for eq in sorted(self.link.equipos, key=lambda e: self.link.equipo_nombre(e).lower()):
+            m = (self.link.equipos[eq].get('mesa') or {})
+            np_, nw = len(m.get('pantallas') or []), len(m.get('widgets') or [])
+            st = "en l\u00ednea" if self.link.equipo_en_linea(eq) else ("desconectado, visto " + _hace(time.time() - self.link.equipo_visto(eq)))
+            extra = " \u00b7 %d pantalla%s \u00b7 %d widgets" % (np_, "" if np_ == 1 else "s", nw) if m else ""
+            filas.append("%s %s \u00b7 %s%s" % ("\u25cf" if self.link.equipo_en_linea(eq) else "\u25cb", _esc_html(self.link.equipo_nombre(eq)), st, extra))
+        if len(filas) == 1:
+            filas.append("<i>Todav\u00eda no hay otros equipos en el grupo.</i>")
+        self.l_equipos.setText("<br>".join(filas))
+
+    def _crear(self):
+        self.link.set_nombre(self.e_nombre.text())
+        self.link.unirse(disp_codigo_nuevo())
+        self.b_ver.setChecked(True)
+        self._pintar()
+
+    def _unirse(self):
+        c, motivo = disp_codigo_forma(self.e_codigo.text())
+        if c is None:
+            self.l_err.setText({'vacio': "Pega el c\u00f3digo que sale en tu otro equipo (Mis dispositivos).",
+                                'largo': "Le faltan o le sobran letras: son 20 (sin contar WA ni los guiones).",
+                                'control': "Hay alguna letra cambiada: c\u00f3pialo otra vez."}.get(motivo, "Ese car\u00e1cter no puede estar en un c\u00f3digo: %s" % motivo[6:]))
+            return
+        self.l_err.setText("")
+        self.link.set_nombre(self.e_nombre.text())
+        self.link.unirse(c)
+        self._pintar()
+
+    def _copiar(self):
+        QApplication.clipboard().setText(disp_codigo_bonito(self.link.cfg.get('codigo')))
+        self.mgr._osd("C\u00f3digo del grupo copiado", 1600)
+
+    def _salir(self):
+        if QMessageBox.question(self, "Salir del grupo",
+                                "Este equipo deja de ver a los dem\u00e1s y los dem\u00e1s dejan de verlo. Se borra del servidor lo que public\u00f3.\n\n"
+                                "Para volver har\u00e1 falta el c\u00f3digo de otro de tus equipos. \u00bfSalir?",
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        self.link.salir_del_grupo()
+        self._pintar()
+
+
+def _esc_html(t):
+    return str(t).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+class MapaWidgetsWindow(QWidget):
+    """El mapa de widgets: este equipo y tus otros dispositivos."""
+    def __init__(self, mgr):
+        super().__init__(None, Qt.Window)
+        self.mgr = mgr
+        self.link = mgr.disp_link()
+        self.setObjectName('mapaWA')
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet(MAPA_CSS)
+        self.setWindowTitle("Mapa de widgets")
+        self.equipo = None                   # None: este equipo
+        self._local_img = {}                 # widget -> (huella, QImage)
+        self._local_t = {}                   # widget -> hora de la ultima foto
+        self._local_mesa = None
+        self._mirando = None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        bar = QFrame()
+        bar.setObjectName('barra')
+        hb = QHBoxLayout(bar)
+        hb.setContentsMargins(10, 8, 10, 6)
+        hb.setSpacing(6)
+        self._chips = QHBoxLayout()
+        self._chips.setSpacing(6)
+        hb.addLayout(self._chips)
+        self.l_enlazar = QLabel()
+        hb.addWidget(self.l_enlazar)
+        hb.addStretch(1)
+        self.b_disp = QPushButton("Mis dispositivos\u2026")
+        self.b_disp.clicked.connect(self.mgr.show_dispositivos)
+        hb.addWidget(self.b_disp)
+        lay.addWidget(bar)
+        bar2 = QFrame()
+        bar2.setObjectName('barra2')
+        h2 = QHBoxLayout(bar2)
+        h2.setContentsMargins(10, 5, 10, 5)
+        h2.setSpacing(6)
+        self.b_todo = QToolButton()
+        self.b_todo.setText("Ver todo")
+        self.b_todo.setToolTip("Todas las pantallas y widgets de un vistazo (tecla 0 o Inicio)")
+        h2.addWidget(self.b_todo)
+        self._pants = QHBoxLayout()
+        self._pants.setSpacing(3)
+        h2.addLayout(self._pants)
+        h2.addSpacing(8)
+        self.b_lupa = QToolButton()
+        self.b_lupa.setText("Lupa")
+        self.b_lupa.setCheckable(True)
+        self.b_lupa.setToolTip("Lo del centro, m\u00e1s grande; lo lejano, m\u00e1s peque\u00f1o pero a la vista (tecla L)")
+        h2.addWidget(self.b_lupa)
+        self.b_lupa_aj = QToolButton()
+        self.b_lupa_aj.setText("Ajustar la lupa\u2026")
+        h2.addWidget(self.b_lupa_aj)
+        h2.addSpacing(8)
+        self.k_auto = QCheckBox("Zoom autom\u00e1tico")
+        self.k_auto.setToolTip("Al ir deprisa se aleja para que veas por d\u00f3nde vas, y al frenar vuelve a acercarse.\n"
+                               "Al saltar de un widget a otro (Tab, buscar), lo encuadra.")
+        h2.addWidget(self.k_auto)
+        h2.addStretch(1)
+        self.e_buscar = QLineEdit()
+        self.e_buscar.setPlaceholderText("Buscar un widget\u2026")
+        self.e_buscar.setClearButtonEnabled(True)
+        h2.addWidget(self.e_buscar)
+        self.l_zoom = QLabel()
+        self.l_zoom.setMinimumWidth(52)
+        self.l_zoom.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        h2.addWidget(self.l_zoom)
+        lay.addWidget(bar2)
+        self.lienzo = MapaLienzo(self)
+        lay.addWidget(self.lienzo, 1)
+        self.estado = QLabel()
+        self.estado.setObjectName('estado')
+        lay.addWidget(self.estado)
+        cm = self.link.cfg.get('mapa') or {}
+        self.lienzo.set_lupa_params({k_: v_ for k_, v_ in (cm.get('lupa') or {}).items() if k_ in MAPA_LUPA_DEF})
+        self.lienzo.zoom_auto = bool(cm.get('auto', True))
+        self.k_auto.setChecked(self.lienzo.zoom_auto)
+        self.b_todo.clicked.connect(lambda: (self.lienzo.ver_todo(), self.lienzo.setFocus()))
+        self.b_lupa.toggled.connect(self.lienzo.set_lupa)
+        self.b_lupa_aj.clicked.connect(self.ajustar_lupa)
+        self.k_auto.toggled.connect(self._auto)
+        self.e_buscar.returnPressed.connect(lambda: self._buscar(1))
+        self.e_buscar.textEdited.connect(lambda _t: self._buscar(0))
+        self.lienzo.menu_widget.connect(self._menu)
+        self.lienzo.vista_cambiada.connect(self._zoom_txt)
+        self.lienzo.lupa_cambiada.connect(self._lupa_cambiada)
+        self.lienzo.seleccion.connect(lambda _w: self._estado_txt())
+        self.link.cambiado.connect(self._equipos)
+        self.link.mesa_nueva.connect(self._mesa_llega)
+        self.link.imagen_nueva.connect(self._img_llega)
+        self.link.copia.connect(self._copia_llega)
+        self._t_mesa = QTimer(self)
+        self._t_mesa.timeout.connect(self._refrescar_local)
+        self._t_cap = QTimer(self)
+        self._t_cap.timeout.connect(self._capturar)
+        self._t_est = QTimer(self)
+        self._t_est.timeout.connect(self._estado_txt)
+        self._msg = ''
+        self._equipos()
+        self.ver_equipo(None)
+        try:
+            ag = (QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()).availableGeometry()
+            self.resize(int(ag.width() * 0.72), int(ag.height() * 0.74))
+            self.move(ag.x() + (ag.width() - self.width()) // 2, ag.y() + (ag.height() - self.height()) // 2)
+        except Exception:
+            self.resize(1100, 700)
+
+    # ---- equipos
+    def _equipos(self):
+        while self._chips.count():
+            w = self._chips.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        grupo = QButtonGroup(self)
+        grupo.setExclusive(True)
+        self._grupo = grupo
+
+        def chip(texto, eq, tip):
+            b = QToolButton()
+            b.setObjectName('chip')
+            b.setText(texto)
+            b.setCheckable(True)
+            b.setToolTip(tip)
+            b.setChecked(eq == self.equipo)
+            b.clicked.connect(lambda _c=False, e=eq: self.ver_equipo(e))
+            grupo.addButton(b)
+            self._chips.addWidget(b)
+        chip("Este equipo", None, "%s: tus pantallas y widgets de aqu\u00ed" % self.link.nombre)
+        eqs = sorted(self.link.equipos, key=lambda e: (not self.link.equipo_en_linea(e), self.link.equipo_nombre(e).lower()))
+        for eq in eqs:
+            if not (self.link.equipos[eq].get('mesa') or self.link.equipos[eq].get('info')):
+                continue
+            on = self.link.equipo_en_linea(eq)
+            chip(("\u25cf " if on else "\u25cb ") + self.link.equipo_nombre(eq), eq,
+                 "En l\u00ednea" if on else "Desconectado: visto " + _hace(time.time() - self.link.equipo_visto(eq)))
+        if self.link.enlazado():
+            self.l_enlazar.setText("" if eqs else "  Todav\u00eda no se ve ning\u00fan otro equipo del grupo.")
+        else:
+            self.l_enlazar.setText("  Para ver aqu\u00ed tus otros equipos, enl\u00e1zalos en Mis dispositivos.")
+        self._estado_txt()
+
+    def ver_equipo(self, eq):
+        if eq is not None and eq not in self.link.equipos:
+            eq = None
+        if self._mirando is not None and self._mirando != eq:
+            self.link.mirar(self._mirando, False)
+            self._mirando = None
+        self.equipo = eq
+        if eq is None:
+            self._refrescar_local(encuadrar=True)
+            self.lienzo.vacio = "No hay widgets a la vista en este equipo"
+        else:
+            if self.isVisible() and self._mirando != eq:
+                self.link.mirar(eq, True)
+                self._mirando = eq
+            self.lienzo.vacio = "\u00ab%s\u00bb todav\u00eda no ha mandado sus pantallas y widgets.\nTiene que tener abierto Widget Arena (y \u00abCompartir\u00bb activado)." % self.link.equipo_nombre(eq)
+            self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self.link.imagen(e, wid), encuadrar=True)
+        self._botones_pantalla()
+        self._equipos()
+        self.lienzo.setFocus()
+
+    def _mesa_llega(self, eq):
+        if eq == self.equipo:
+            self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self.link.imagen(e, wid))
+            self._botones_pantalla()
+            self._estado_txt()
+
+    def _img_llega(self, eq, wid):
+        if eq == self.equipo:
+            self.lienzo.update()
+
+    def _botones_pantalla(self):
+        while self._pants.count():
+            w = self._pants.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        for d in self.lienzo.pantallas:
+            b = QToolButton()
+            b.setObjectName('pant')
+            b.setText(str(d['i'] + 1))
+            pw = d['r'].width() * (1 if self.lienzo.nativo else d['dpr'])
+            ph = d['r'].height() * (1 if self.lienzo.nativo else d['dpr'])
+            b.setToolTip("Pantalla %d \u00b7 %d \u00d7 %d%s (tecla %d)" % (d['i'] + 1, round(pw), round(ph), " \u00b7 principal" if d['p'] else "", d['i'] + 1))
+            b.clicked.connect(lambda _c=False, i=d['i']: (self.lienzo.ir_a_pantalla(i), self.lienzo.setFocus()))
+            self._pants.addWidget(b)
+
+    # ---- este equipo: su mesa y fotos de sus widgets (poco a poco)
+    def _refrescar_local(self, encuadrar=False):
+        if self.equipo is not None:
+            return
+        try:
+            mesa = disp_mesa_local(self.mgr)
+        except Exception as e:
+            log_warn("Mapa", "no se pudo leer la mesa: %s" % e)
+            return
+        firma = json.dumps(mesa, sort_keys=True)
+        if firma == self._local_mesa and not encuadrar:
+            return
+        self._local_mesa = firma
+        n_antes = len(self.lienzo.pantallas)
+        self.lienzo.set_datos(mesa, self._local_fuente, encuadrar=encuadrar)
+        if len(self.lienzo.pantallas) != n_antes:
+            self._botones_pantalla()
+        self._estado_txt()
+
+    def _local_fuente(self, wid):
+        return self._local_img.get(wid)
+
+    def _capturar(self):
+        """Una foto de un widget cada vez: primero los que no tienen, luego los que estan a la vista y llevan mas tiempo."""
+        if self.equipo is not None or not self.isVisible():
+            return
+        now = time.monotonic()
+        vis = QRectF(0, 0, self.lienzo.width(), self.lienzo.height())
+        visibles = {it['id'] for it, rr in self.lienzo._pint if rr.intersects(vis)}
+        cand = []
+        for it in self.lienzo.items:
+            wid = it['id']
+            t = self._local_t.get(wid)
+            if t is None:
+                cand.append((0, 0.0, wid))
+            elif wid in visibles and now - t > 4.0:
+                cand.append((1, t, wid))
+            elif now - t > 30.0:
+                cand.append((2, t, wid))
+        if not cand:
+            self._t_cap.setInterval(700)
+            return
+        cand.sort()
+        wid = cand[0][2]
+        self._t_cap.setInterval(60 if cand[0][0] == 0 else 400)
+        w = self.mgr.widgets.get(wid)
+        self._local_t[wid] = now
+        if w is None or not w.isVisible():
+            return
+        img = disp_captura(w)
+        if img is None:
+            return
+        h = disp_huella_img(img)
+        old = self._local_img.get(wid)
+        if old is None or old[0] != h:
+            self._local_img[wid] = (h, img)
+            self.lienzo.update()
+
+    # ---- barra y estado
+    def _zoom_txt(self):
+        self.l_zoom.setText("%d %%" % self.lienzo.zoom_pct())
+
+    def _auto(self, on):
+        self.lienzo.zoom_auto = bool(on)
+        self._guardar_ajustes()
+
+    def _lupa_cambiada(self):
+        if self.b_lupa.isChecked() != self.lienzo.lupa:
+            self.b_lupa.blockSignals(True)
+            self.b_lupa.setChecked(self.lienzo.lupa)
+            self.b_lupa.blockSignals(False)
+        self._guardar_ajustes()
+
+    def _guardar_ajustes(self):
+        self.link.cfg['mapa'] = {'lupa': dict(self.lienzo.lp), 'auto': bool(self.lienzo.zoom_auto)}
+        if not getattr(self, '_guardar_pend', False):
+            self._guardar_pend = True
+            QTimer.singleShot(1500, self._guardar_ya)
+
+    def _guardar_ya(self):
+        self._guardar_pend = False
+        self.link.guardar()
+
+    def ajustar_lupa(self):
+        d = MapaLupaDialog(self.lienzo, self)
+        g = self.frameGeometry()
+        d.adjustSize()
+        d.move(g.right() - d.width() - 30, g.top() + 90)
+        if d.exec() == QDialog.Accepted:
+            self._guardar_ajustes()
+        self._lupa_cambiada()
+
+    def _buscar(self, d):
+        t = self.e_buscar.text()
+        if not t.strip():
+            self._msg = ''
+            self._estado_txt()
+            return
+        i, n = self.lienzo.buscar(t, d)
+        self._msg = ("\u00ab%s\u00bb: %d de %d (Intro para el siguiente)" % (t, i, n)) if n else ("No hay ning\u00fan widget que se llame \u00ab%s\u00bb" % t)
+        self._estado_txt()
+
+    def _estado_txt(self):
+        eq = self.equipo
+        np_, nw = len(self.lienzo.pantallas), len(self.lienzo.items)
+        cuenta = "%d pantalla%s \u00b7 %d widget%s" % (np_, "" if np_ == 1 else "s", nw, "" if nw == 1 else "s")
+        if eq is None:
+            quien = "%s (este equipo) \u00b7 %s" % (self.link.nombre, cuenta)
+        else:
+            on = self.link.equipo_en_linea(eq)
+            visto = self.link.equipo_visto(eq)
+            quien = "%s \u00b7 %s \u00b7 %s" % (self.link.equipo_nombre(eq), "en l\u00ednea" if on else (
+                "desconectado: lo que ves es de " + _hace(time.time() - visto) if visto else "desconectado"), cuenta)
+        ayuda = "Arrastra para moverte \u00b7 rueda: acercar \u00b7 doble clic: ir \u00b7 Tab: el siguiente \u00b7 1-9: pantallas \u00b7 L: lupa"
+        self.estado.setText(quien + "     " + (self._msg or ayuda))
+
+    # ---- menu de un widget del mapa y copias
+    def _menu(self, wid, gpos):
+        m = QMenu(self)
+        it = self.lienzo.item(wid) if wid else None
+        if it is not None:
+            a = m.addAction("Acercar a \u00ab%s\u00bb" % it['nombre'][:40])
+            a.triggered.connect(lambda: self.lienzo.ir_a(wid, zoom=True))
+            if self.equipo is None:
+                a = m.addAction("Mostrar el widget de verdad")
+                a.triggered.connect(lambda: self._mostrar_real(wid))
+            else:
+                a = m.addAction("Traer una copia a este equipo")
+                if it.get('tienda'):
+                    a.setEnabled(False)
+                    a.setText("Traer una copia a este equipo (es de la tienda: con su c\u00f3digo)")
+                elif not self.link.equipo_en_linea(self.equipo):
+                    a.setEnabled(False)
+                    a.setText("Traer una copia a este equipo (tiene que estar en l\u00ednea)")
+                a.triggered.connect(lambda: self.traer(wid))
+            m.addSeparator()
+        a = m.addAction("Ver todo")
+        a.triggered.connect(self.lienzo.ver_todo)
+        a = m.addAction("Lupa")
+        a.setCheckable(True)
+        a.setChecked(self.lienzo.lupa)
+        a.toggled.connect(self.lienzo.set_lupa)
+        m.exec(gpos)
+
+    def _mostrar_real(self, wid):
+        w = self.mgr.widgets.get(wid)
+        if w is None:
+            return
+        bring_to_front(w, focus=False)
+        self.mgr._flash_widget(wid)
+
+    def _pantalla_aqui(self):
+        """Indice (en disp_pantallas) de la pantalla donde esta esta ventana."""
+        pant = disp_pantallas()
+        c = self.frameGeometry().center()
+        return disp_pantalla_de(pant, c.x(), c.y()) if pant else None
+
+    def traer(self, wid):
+        if self.equipo is None:
+            return None
+        req = self.mgr.disp_traer(self.equipo, wid, self._pantalla_aqui())
+        it = self.lienzo.item(wid) or {}
+        if req is None:
+            self._msg = "Sin conexi\u00f3n: no se puede pedir la copia ahora."
+        else:
+            self._msg = "Pidiendo \u00ab%s\u00bb a \u00ab%s\u00bb\u2026" % (it.get('nombre', wid), self.link.equipo_nombre(self.equipo))
+        self._estado_txt()
+        return req
+
+    def _copia_llega(self, req, res):
+        if res.get('ok'):
+            self._msg = "Copia de \u00ab%s\u00bb puesta en este equipo." % ((res.get('meta') or {}).get('nombre') or res.get('wid'))
+        else:
+            self._msg = str(res.get('error') or "No se pudo traer.")
+        self._estado_txt()
+
+    # ---- abrir y cerrar
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._t_mesa.start(1000)
+        self._t_cap.start(60)
+        self._t_est.start(30000)
+        if self.equipo is not None and self._mirando != self.equipo:
+            self.link.mirar(self.equipo, True)
+            self._mirando = self.equipo
+        self._refrescar_local()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self._t_mesa.stop()
+        self._t_cap.stop()
+        self._t_est.stop()
+        self.lienzo.parar()
+        if self._mirando is not None:
+            self.link.mirar(self._mirando, False)
+            self._mirando = None
+        if getattr(self, '_guardar_pend', False):
+            self._guardar_ya()
+
+
+# ==== [PACK237] fin =================================================================================================================
+
+
 class WidgetManager(QObject):
     
     def __init__(self, app, console_hwnd=None):
@@ -29728,6 +32463,10 @@ class WidgetManager(QObject):
         browser_action = QAction("Navegador de widgets...", self)
         browser_action.triggered.connect(lambda: self.show_browser())
         menu.addAction(browser_action)
+        map_action = QAction("Mapa de widgets y mis dispositivos...", self)          # [PACK237]
+        map_action.setToolTip("Tus pantallas y widgets en un mapa por el que moverte (con lupa), y los de tus otros equipos")
+        map_action.triggered.connect(lambda: self.show_mapa())
+        menu.addAction(map_action)
 
         menu.addSeparator()
 
@@ -29944,6 +32683,103 @@ class WidgetManager(QObject):
         if getattr(self, 'browser', None) is not None:
             self.browser.schedule_refresh()
         
+    # ---- [PACK237] mis dispositivos y el mapa de widgets
+    def disp_link(self):
+        """El enlace con tus otros equipos (se crea la primera vez; si este equipo esta en un grupo, se conecta)."""
+        d = getattr(self, '_disp', None)
+        if d is None:
+            d = self._disp = DispEnlace(self)
+            self._disp_pend = {}
+            d.copia.connect(self._disp_copia)
+            if d.enlazado():
+                QTimer.singleShot(1500, d.arrancar)
+        return d
+
+    def show_mapa(self, equipo=None):
+        w = getattr(self, '_mapa_win', None)
+        if w is None:
+            w = self._mapa_win = MapaWidgetsWindow(self)
+        w.show()
+        w.setWindowState((w.windowState() & ~Qt.WindowMinimized) | Qt.WindowActive)
+        bring_to_front(w)
+        if equipo:
+            w.ver_equipo(equipo)
+        return w
+
+    def show_dispositivos(self):
+        d = getattr(self, '_disp_dlg', None)
+        if d is None:
+            par = getattr(self, '_mapa_win', None)
+            d = self._disp_dlg = DispDialog(self, par if (par is not None and par.isVisible()) else None)
+            d.finished.connect(lambda _r: setattr(self, '_disp_dlg', None))
+        d.show()
+        bring_to_front(d)
+        return d
+
+    def disp_traer(self, eq, wid, pref=None):
+        """Pide a otro equipo una copia de uno de sus widgets; llega por _disp_copia. pref: pantalla de aqui si no hay una equivalente."""
+        req = self.disp_link().pedir_copia(eq, wid)
+        if req:
+            self._disp_pend[req] = pref
+        return req
+
+    def _disp_copia(self, req, res):
+        if req not in self._disp_pend:
+            return
+        pref = self._disp_pend.pop(req)
+        if not res.get('ok'):
+            self._osd(str(res.get('error') or "No se pudo traer el widget"), 4000)
+            return
+        try:
+            nid = self.disp_poner_copia(res['archivo'], res['equipo'], res['wid'], res.get('meta') or {}, pref)
+            if nid:
+                self._osd("Copia tra\u00edda de \u00ab%s\u00bb: %s" % (self.disp_link().equipo_nombre(res['equipo']), (res.get('meta') or {}).get('nombre') or nid), 2600)
+        except Exception as e:
+            log_warn("Dispositivos", "no se pudo poner la copia: %s" % e)
+            QMessageBox.warning(self.dialog_parent, "Traer una copia", "No se pudo poner el widget en este equipo:\n%s" % e)
+        finally:
+            try:
+                os.remove(res['archivo'])
+            except OSError:
+                pass
+
+    def disp_poner_copia(self, archivo, eq, wid, meta, pref=None):
+        """Pone aqui el widget recibido: en la pantalla equivalente (o pref), en la misma posicion relativa, entero. Devuelve su id."""
+        kind, td = wa_file_read(archivo)
+        if kind != 'widget' or not isinstance(td, dict):
+            raise ValueError("lo recibido no es un widget")
+        import_template_images(td)
+        mesa = (self.disp_link().equipos.get(eq) or {}).get('mesa') or {}
+        src_w = next((w_ for w_ in (mesa.get('widgets') or []) if w_.get('id') == wid), None)
+        dst = disp_pantallas()
+        geo = td.setdefault('geometry', {'x': 100, 'y': 100})
+        di = None
+        if src_w is not None and dst:
+            x, y, di = disp_lugar(mesa.get('pantallas') or [], src_w, dst, pref)
+            geo['x'], geo['y'] = x, y
+        st = {'enabled': True, 'always_on_top': bool(meta.get('always_on_top', False)),
+              'template_name': str(meta.get('template_name') or 'copia.json'), 'custom_name': str(meta.get('custom_name') or ''),
+              'template_data': td}
+        nid = self.add_new_widget(state=st)
+        w = self.widgets.get(nid) if nid else None
+        if w is None:
+            return nid
+        if dst:                                          # que quepa entero (su tamano de verdad aqui puede ser otro)
+            if di is None:
+                di = disp_pantalla_de(dst, w.frameGeometry().center().x(), w.frameGeometry().center().y())
+            ax, ay, aw, ah = dst[di]['la']
+            g = w.frameGeometry()
+            nx = min(max(g.x(), ax), max(ax, ax + aw - g.width()))
+            ny = min(max(g.y(), ay), max(ay, ay + ah - g.height()))
+            if (nx, ny) != (g.x(), g.y()):
+                w.move(nx, ny)
+                self.global_state[nid]['template_data'].setdefault('geometry', {})['x'] = nx
+                self.global_state[nid]['template_data']['geometry']['y'] = ny
+                self.save_global_state()
+        bring_to_front(w, focus=False)
+        QTimer.singleShot(400, lambda n=nid: self._flash_widget(n))
+        return nid
+
     def show_browser(self, select_id=None):
         """Abre (o trae al frente) el navegador de widgets."""
         if not isinstance(select_id, str):
@@ -31074,6 +33910,7 @@ class WidgetManager(QObject):
         for wid in _ids:
             wm.addAction(self._build_widget_row_action(wid, self.global_state[wid], wm))
         menu.addMenu(wm)
+        add("Mapa de widgets y mis dispositivos...", self.show_mapa)          # [PACK237]
 
         sm = QMenu("Cambiar de set", menu)
         cur = self.current_profile_name
@@ -39023,6 +41860,8 @@ class WidgetManager(QObject):
 
     def safe_quit(self):
         log_info("Manager", "Iniciando cierre seguro (safe_quit)...")
+        if getattr(self, '_disp', None) is not None:          # [PACK237]
+            self._disp.despedirse()
         self.force_save_all_states()
         self._full_backup(on_quit=True)
         self.app.quit()
@@ -39157,6 +41996,7 @@ if __name__ == '__main__':
         manager._tienda_timer.timeout.connect(lambda: manager.tienda_revisar())
         manager._tienda_timer.start(UPDATE_WATCH_MS)
         QTimer.singleShot(6000, assoc_startup_check)
+        QTimer.singleShot(5000, manager.disp_link)          # [PACK237] mis dispositivos (solo se conecta si este equipo esta en un grupo)
     except Exception as e_inst:
         print(f"No se pudo preparar la apertura de archivos: {e_inst}")
     try:

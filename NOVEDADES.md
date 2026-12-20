@@ -1,3 +1,28 @@
+## Pack 237 · 2026-12-20
+- **Mapa de widgets.** En la bandeja, *Mapa de widgets y mis dispositivos...* abre un mapa con tus pantallas en su sitio real y cada widget tal como se ve, aunque todo junto ocupe mucho más que tu monitor.
+  - **Moverse:** arrastra y suelta con impulso para que siga deslizándose y frene sola. Las flechas aceleran mientras las mantienes (más deprisa con Mayúsculas).
+  - **Acercar:** la rueda acerca y aleja con suavidad hacia donde está el ratón. En un panel táctil también vale pellizcar.
+  - **Ir a un sitio:** el doble clic en un widget vuela hasta él, y en una pantalla la encuadra. Tab pasa al widget siguiente, 1-9 va a cada pantalla y 0 o Inicio lo enseña todo.
+  - **Encontrar:** con *Buscar un widget* vas a uno por su nombre; Intro pasa al siguiente. Cuando no se ve todo, un minimapa abajo a la derecha te dice dónde estás, y también se puede tocar.
+  - **Zoom automático** (se puede quitar): al ir deprisa el mapa se aleja para que veas por dónde vas, y al frenar vuelve a acercarse. Al saltar de un widget a otro, lo encuadra.
+  - **Lupa** (botón o tecla L): lo del centro se ve más grande y lo lejano, más pequeño pero siempre a la vista; al moverte, el mapa pasa por debajo de la lupa. En *Ajustar la lupa...* se cambian en vivo:
+    - el aumento, el tamaño de la zona aumentada y cuánto se encoge lo lejano;
+    - la forma: en cruz, que mantiene filas y columnas sin que nada se solape, o redonda, como una lupa de verdad;
+    - si va fija en el centro o sigue al ratón;
+    - si todo el mapa queda siempre a la vista (entonces la rueda cambia el aumento).
+  - Los widgets no se deforman con la lupa. *Cancelar* deja la lupa como estaba.
+- **Mis dispositivos: ver los widgets de tus otros equipos.** En *Mis dispositivos...* (en el mapa o con *Mapa de widgets y mis dispositivos...*):
+  - En el primer equipo, *Crear un grupo nuevo* da un código (WA-XXXX-...). En cada uno de los demás, se pega ese código y *Unirme*.
+  - Desde entonces cada equipo sale arriba en el mapa, con sus pantallas y sus widgets como se ven. Si está apagado, ves lo último que mandó y desde cuándo.
+  - Va por un servidor público de mensajes (el mismo sistema que MIDI Score), **cifrado de punta a punta con el código del grupo**: el servidor solo ve datos ilegibles. Guarda el código como una contraseña.
+  - *Compartir los widgets de este equipo* se puede apagar. *Salir del grupo* borra del servidor lo que mandó ese equipo.
+- **Traer una copia a este equipo** (clic derecho en un widget de otro equipo, que tiene que estar encendido):
+  - Si los dos equipos tienen el mismo número de pantallas, la copia va a la misma pantalla. Si no, va a la pantalla donde tienes el mapa.
+  - Conserva la posición relativa (un widget pegado a la esquina sigue en la esquina) y siempre cabe entero.
+  - Los widgets de la tienda no se copian: en cada equipo se ponen con su código de compra.
+- **No se mueve nada solo.** En los demás equipos solo se mira: nada se recoloca en ninguno de tus equipos.
+- No se ha podido probar todavía entre dos equipos de verdad ni con el servidor público. Se ha probado con un servidor de mensajes de prueba en este mismo equipo.
+
 ## Pack 236 · 2026-12-08
 - **Un widget «siempre encima» se lleva a sus hijos al frente.** Al tocar o mover un widget «siempre encima», sus cables subían, pero los hijos que no son «siempre encima» se quedaban detrás de las demás ventanas. Ahora suben también, en el mismo orden entre ellos. Quedan delante de las ventanas normales y por debajo de las «siempre encima», que es su sitio.
 - Pasa también al empezar a arrastrarlo, aunque ya lo hubieras tocado antes. Con «Cada widget por su cuenta» (Un widget y sus descendientes en la pila), todo sigue como antes.

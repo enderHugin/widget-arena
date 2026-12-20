@@ -143,3 +143,37 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - **Ahora no** guarda `saltar: <versión>` en *Mis compras*: esa versión no se vuelve a ofrecer sola.
 - **Antes de sacar la ventanita** (desde el pack 231) se vuelve a mirar todo, porque desde que se miró en la tienda pudo cambiar: nunca hay dos a la vez (mientras una está abierta, el vigilante no vuelve a mirar y *Buscar actualizaciones* la trae delante); no sale si ya está en esa versión ni, sola, si ya se contestó *Ahora no*; si hay otra ventana o un menú abierto o se está arrastrando algo, espera y lo reintenta cada `TIENDA_REINTENTO_MS` (hasta `TIENDA_REINTENTOS` veces; buscando a mano no espera); y si el widget no está en ningún set, no pregunta: apunta la versión nueva en *Mis compras*.
 - **Un cambio de formato** (por ejemplo, un personaje en vectorial en vez de fotogramas) se publica igual, con el `pack_minimo` del Widget Arena que lo entiende. Las versiones anteriores siguen con la que tienen hasta que Widget Arena se actualiza; entonces se les ofrece la nueva.
+
+# Mis dispositivos y el mapa de widgets (desde el pack 237)
+
+- **`dispositivos.json`** (en los datos, aparte del set: no viaja en copias ni en sets):
+  - `id`: este equipo, al azar. Si los datos se copian a otro ordenador (cambia `host`), se crea otro.
+  - `host`, `nombre` (el que ven los demás), `codigo` (el del grupo) y `compartir`.
+  - `mapa`: los ajustes de la lupa y el zoom automático.
+  - `servidor` (opcional): otro servidor, como `host:puerto` o `tls://host:puerto`.
+- **Servidor:** MQTT 3.1.1, por omisión `broker.hivemq.com`, primero por TLS en el 8883 y si no en el 1883. El cliente es propio y solo usa la biblioteca estándar: `DispMqtt`, con QoS 0, mensajes retenidos y último deseo, y se reconecta solo.
+- **Código del grupo:** `WA-` y 20 caracteres en base 32 de Crockford (95 bits al azar más uno de control). De él salen, con BLAKE2b, el nombre de los temas (`grupo`) y dos claves: la de cifrar y la de la etiqueta.
+- **Cifrado de cada mensaje:**
+  - Forma: `W1` + nonce (16) + datos cifrados + etiqueta (16).
+  - Los datos se cifran con XOR con el flujo BLAKE2b de la tienda.
+  - La etiqueta es BLAKE2b con clave sobre el nonce, el tema y los datos cifrados. Un mensaje de otro tema no vale.
+  - Lo cifrado es la longitud del JSON comprimido (4 bytes), el JSON comprimido con zlib y, a veces, un cuerpo binario.
+- **Temas**, bajo `wa/v1/<grupo>/d/<equipo>/`:
+
+  | Tema | Retenido | Qué lleva |
+  |---|---|---|
+  | `info` | sí | `online`, `nombre`, `so`, `pack`, `desde`, `visto`, `compartir`. El último deseo es `online: false`. |
+  | `mesa` | sí | `t`, `nombre`, `nativo`, `set`, `pantallas` y `widgets` (ver abajo). |
+  | `img/<widget>` | sí | `{h (huella), fmt, w, h_}` + la imagen WebP o PNG de cómo se ve, de 256 KB como mucho. |
+  | `pide` | no | `{de, req, wid}`: piden una copia. |
+  | `resp` | no | `{req, i, n, ok, meta \| error}` + un trozo del `.wawidget` (128 KB). |
+  | `mira` | no | `{de}`, cada 20 s mientras alguien mira. Entonces las imágenes se revisan cada 6 s; sin nadie mirando, cada 10 min. |
+
+  Las imágenes de otro equipo solo se piden (suscripción) mientras se le está mirando en el mapa.
+- **`mesa`:**
+  - `pantallas`: `r` y `a` (rectángulo y área útil) en el espacio de la mesa; `l` y `la` en coordenadas de Qt; `dpr`, `n` y `p` (la principal). Están ordenadas de izquierda a derecha.
+  - `widgets`, de abajo arriba: `id`, `nombre`, `r`, `l`, `p` (su pantalla), `top`, `z`, `padre` y `tienda`.
+  - En Windows, `r` va en píxeles reales, como los coloca Windows (`nativo: true`). En macOS y Linux, en los puntos del sistema.
+- **Colocación de una copia** (`disp_lugar`):
+  - Pantalla: la del mismo número si aquí hay tantas como allí; si no, la del mapa.
+  - Dentro de ella, la misma fracción del hueco libre del área útil, en cada eje. Así se conserva el sitio y cabe entera.
