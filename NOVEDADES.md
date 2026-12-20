@@ -1,3 +1,20 @@
+## Pack 240 · 2026-12-20
+- **Sincronización de verdad entre tus equipos, en los dos sentidos.** Con los equipos enlazados en *Mis dispositivos*, cada uno tiene una copia de los widgets de los demás, con su contenido y sus imágenes, y la mantiene al día.
+  - **Lo que cambies, en cualquier equipo, llega a todos:** el texto, el aspecto, el nombre. Si un equipo está apagado, le llega al encenderse. No es instantáneo: un cambio sale cuando lleva un par de segundos quieto.
+  - **Cada widget tiene su equipo «de casa», y solo allí se coloca:** su sitio, si se ve o no, sus padres e hijos. En los demás equipos, su copia vive en el mapa. Nada se recoloca nunca en ningún escritorio.
+  - **Usar un widget de otro equipo:** en el Mapa de widgets, con la lupa, entra en él con un clic. Se abre su copia de verdad, justo encima de su imagen y a su tamaño, para escribir, marcar casillas o lo que haga falta.
+    - Cada cambio se guarda y se envía a su equipo de casa, que lo aplica en el widget de verdad sin moverlo.
+    - Allí, Ctrl+Z lo deshace como cualquier otro cambio.
+    - Se sale con Esc, con un clic fuera o sacando el ratón. Mientras escribes, sacar el ratón no te saca.
+  - **Copia de seguridad tras cada cambio:** cada versión de cada widget (los tuyos y los de los demás) se guarda en este equipo y también en todos los demás, hasta las 30 últimas.
+    - En el mapa, clic derecho en un widget › *Versiones anteriores…* las lista. *Volver a esta versión* es un cambio más, que llega a todos y se puede deshacer volviendo a otra.
+  - Se sincroniza el set activo de cada equipo. Al cambiar de set, los widgets del anterior se conservan, pero dejan de verse en el mapa.
+  - *Traer una copia a este equipo* ya no necesita que el otro esté encendido si su copia ya está aquí.
+  - *Mis dispositivos* dice cómo va: cuántos widgets hay de cada lado y si queda algo por subir o bajar.
+- Todo va cifrado con el código del grupo, como en el pack 237. Las imágenes viajan una sola vez, por su huella, y sin pasar de cierto ritmo para no saturar el servidor público. La primera vez, con muchos widgets con imágenes, puede tardar unos minutos.
+- Los widgets de la tienda (Tim…) no se copian a otros equipos: en el mapa se ven, pero en cada equipo se ponen con su código de compra.
+- Se ha probado con dos Widget Arena en el mismo ordenador, hablándose por un servidor de mensajes de prueba. Falta probarlo entre dos equipos de verdad y con el servidor público.
+
 ## Pack 239 · 2026-12-20
 - **El mapa se puede ceñir a una sola pantalla.** Junto a *Ver todo* están los botones *Todas · 1 · 2 · 3…*.
   - Con una pantalla elegida se ven solo esa pantalla y sus widgets, y la lupa (el navegador) recorre solo ese rectángulo: de borde a borde de tu pantalla, o solo donde están sus widgets.

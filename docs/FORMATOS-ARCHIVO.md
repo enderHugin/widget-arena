@@ -180,3 +180,26 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - **El navegador** (desde el pack 238): en cada eje, el foco es el punto del mapa en la misma fracción que el ratón en la pantalla, y los bordes del mapa van a los bordes de la pantalla.
   - A cada lado del foco, el zoom empieza en el del centro y baja hasta el de la periferia según la curva `1, C1, C2, C3, 0` (un Bézier de grado 4 con tensión), estirada para que ese lado llene justo su parte de pantalla.
   - Al entrar en un widget, el foco pasa a ser todo el widget, al 100 %.
+
+## La sincronización (desde el pack 240)
+- **Cada widget tiene un equipo «de casa»**, el que lo tiene en su set activo. Solo allí se coloca: su sitio, `enabled`, `parent_id` y `collapsed` no viajan como cambio. En los demás equipos, su copia vive en el mapa y se usa con `EspejoWindow`, una ventana que no entra en el set.
+- **Registro**, retenido en `wa/v1/<grupo>/d/<casa>/w/<widget>`: `{v, por, t, h, activo, nombre, tienda?, assets: {ruta_portable: [sha256, bytes]}, st | st_sha}`.
+  - `st` es el contenido: `template_data` (con su `geometry`, solo informativa), `custom_name` y `template_name`. Las rutas de las imágenes van en forma portable, como en un `.wawidget`.
+  - Un estado de más de 150 KB viaja como un archivo aparte (`st_sha`).
+  - `h` es la huella del contenido sin la posición.
+  - `activo: false` quiere decir que ya no está en el set activo de su casa (se conserva).
+  - Un widget de la tienda va con `tienda: true` y sin contenido.
+- **Versiones:** gana la mayor `(v, por)`.
+  - Un cambio hecho fuera de la casa se publica en el tema de la casa con `v` + 1 y `por` = quien lo hizo. La casa lo aplica en el widget de verdad, conservando la posición, y entra en su historial: Ctrl+Z lo deshace.
+  - Si el servidor tiene una versión más vieja que la de un equipo, ese equipo la vuelve a publicar.
+- **Imágenes y páginas**, por su SHA-256:
+  - Van en trozos retenidos de 96 KB en `wa/v1/<grupo>/a/<sha>/<n>`, con `{n, i}`.
+  - Quien no las recibe en 12 s las pide en `wa/v1/<grupo>/pa` (`{sha, de}`), y quien las tenga las vuelve a subir.
+  - Se suben a 160 KB cada medio segundo como mucho.
+- **En el disco**, en `datos/sincro/`:
+  - `indice.json`, con `propios`, `replica`, `subidos` y `pendientes`;
+  - `estados/<casa>/<widget>.json`, el último registro de cada widget de otro equipo;
+  - `versiones/<casa>/<widget>/<v>_<por>.json.gz`, las 30 últimas de cada widget, también de los propios: es la copia de seguridad;
+  - `assets/<sha>`, las imágenes de todas ellas.
+- **Cuándo se publica:** se mira cada 3 s, y un cambio sale cuando lleva 2,5 s sin moverse. Para las pruebas se puede cambiar con `WA_SINCRO_ESCANEO`, `WA_SINCRO_QUIETO` y `WA_SINCRO_SUBIDA`.
+- **Pendiente:** borrar del servidor los trozos de imágenes que ya no usa ninguna versión.

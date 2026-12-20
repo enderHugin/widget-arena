@@ -17298,7 +17298,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 239                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 240                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -28743,6 +28743,7 @@ class DispEnlace(QObject):
     copia = Signal(str, object)          # peticion, {'ok', 'archivo' | 'error', 'equipo', 'wid', 'meta'}
     _rx = Signal(str, bytes, bool)
     _st = Signal(int, bool)
+    en_linea = Signal()                  # [PACK240] cada vez que se conecta (la sincronizacion se suscribe y manda lo pendiente)
 
     MIRA_CADA = 20.0                     # quien mira lo dice cada tanto; mientras alguien mira, las imagenes van al dia
     IMG_MIRADO = 6.0                     # cada cuanto se vuelve a mirar un widget si alguien lo esta viendo
@@ -28768,6 +28769,8 @@ class DispEnlace(QObject):
         self._img_viejas = None          # al conectar: las imagenes que ya habia en el servidor (huella), para no repetirlas
         self._desde = time.time()
         self.avisos = []                 # lo ultimo que ha pasado (para el estado de la ventana)
+        self.ganchos = []                # [PACK240] f(tema, datos, retenido) -> True si es suyo (la sincronizacion)
+        self.al_salir = []               # [PACK240] f() antes de salir del grupo (borrar del servidor lo de cada parte)
         self._rx.connect(self._llega)
         self._st.connect(self._estado)
         self._t = QTimer(self)
@@ -28879,6 +28882,11 @@ class DispEnlace(QObject):
 
     def salir_del_grupo(self):
         """Borra del servidor lo que publico este equipo, deja el grupo y olvida el codigo."""
+        for f in list(self.al_salir):                    # [PACK240]
+            try:
+                f()
+            except Exception as e:
+                log_warn("Dispositivos", "al salir del grupo: %s" % e)
         if self.mq is not None and self.k is not None and self.mq.conectado:
             for wid in list(self._img_pub) + list((self._img_viejas or {}).keys()):
                 self.mq.publish(self.tema(self.yo, 'img', wid), b'', True)
@@ -28960,6 +28968,7 @@ class DispEnlace(QObject):
             for eq in [e for e, n in self._mirando.items() if n > 0]:
                 self._pub(self.tema(eq, 'mira'), {'de': self.yo})
             log_info("Dispositivos", "conectado a %s:%s%s" % (self.mq.servidor[0], self.mq.servidor[1], " (TLS)" if self.mq.servidor[2] else ""))
+            self.en_linea.emit()
         else:
             log_info("Dispositivos", "sin conexi\u00f3n: %s" % (self.mq.error if self.mq else ''))
         self.cambiado.emit()
@@ -28980,6 +28989,13 @@ class DispEnlace(QObject):
     def _llega(self, tema, datos, retenido):
         if self.k is None:
             return
+        for g in list(self.ganchos):                    # [PACK240]
+            try:
+                if g(tema, datos, retenido):
+                    return
+            except Exception as e:
+                log_warn("Dispositivos", "mensaje de %s: %s" % (tema, e))
+                return
         base = DISP_PREFIJO + self.k.grupo + '/d/'
         if not tema.startswith(base):
             return
@@ -29445,6 +29461,7 @@ class MapaLienzo(QWidget):
     escape = Signal()                   # Esc sin nada que deshacer (la ventana sale de pantalla completa)
     dentro_cambiado = Signal(object)    # el widget en el que se ha entrado, o None
     solo_cambiado = Signal(object)      # [PACK239] la pantalla a la que se cine el mapa, o None (todas)
+    dentro_listo = Signal(str, QRectF)  # [PACK240] ya se esta dentro (el widget quieto y a su tamano): donde se ve, en el lienzo
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -29474,6 +29491,7 @@ class MapaLienzo(QWidget):
         self._perfil, self._perfil_k = None, None
         self.cur_s = None              # el foco del navegador (el raton, suavizado)
         self.dentro = None             # el widget en el que se ha entrado: {'id', 'e', 'obj', 'Ft'}
+        self.bloquear_salida = None    # [PACK240] f() -> True: no se sale al sacar el raton (se esta escribiendo en su copia)
         self.zoom_auto = True
         self.raton = None
         self.sel, self.hover = None, None
@@ -29512,7 +29530,11 @@ class MapaLienzo(QWidget):
                 continue
             if r.width() < 1 or r.height() < 1:
                 continue
-            items.append({'id': str(d.get('id')), 'nombre': str(d.get('nombre') or d.get('id')), 'r': r, 'top': bool(d.get('top')),
+            try:                                         # [PACK240] su tamano en el sistema (para que su copia case con la imagen)
+                zl = float(d['l'][2]) / r.width() if d.get('l') else None
+            except (TypeError, ValueError, IndexError, ZeroDivisionError):
+                zl = None
+            items.append({'id': str(d.get('id')), 'nombre': str(d.get('nombre') or d.get('id')), 'r': r, 'top': bool(d.get('top')), 'zl': zl,
                           'z': int(d.get('z') or 0), 'tienda': bool(d.get('tienda')), 'p': nuevo_i.get(int(d.get('p') or 0), 0)})
         items.sort(key=lambda it: it['z'])
         self._p_all, self._it_all = pant, items
@@ -29839,7 +29861,7 @@ class MapaLienzo(QWidget):
             return False
         W, H = self._wh()
         r = it['r']
-        z = min(self.z100(), 0.92 * W / max(1.0, r.width()), 0.92 * H / max(1.0, r.height()))
+        z = min(it.get('zl') or self.z100(), 0.92 * W / max(1.0, r.width()), 0.92 * H / max(1.0, r.height()))
         P = self._proy()
         rr = P.rect(r)
         if mover_raton or self.dentro is not None:
@@ -29860,6 +29882,15 @@ class MapaLienzo(QWidget):
             self._cursor_a(cx, cy)
         self._arrancar()
         return True
+
+    def _avisar_dentro(self):
+        d = self.dentro
+        if d is None or d['obj'] != 1.0:
+            return
+        self.repaint()
+        rr = self.rect_dentro()
+        if rr is not None:
+            self.dentro_listo.emit(d['id'], QRectF(rr))
 
     def salir(self):
         d = self.dentro
@@ -29988,6 +30019,9 @@ class MapaLienzo(QWidget):
                 d['e'] = d['obj']
                 if d['obj'] == 0.0:
                     self.dentro = None
+                elif not d.get('listo'):
+                    d['listo'] = True
+                    QTimer.singleShot(0, self._avisar_dentro)
         if self.lv > 0.002 and (self.dentro is None or self.dentro['obj'] == 0.0):
             tgt = self.raton if self.raton is not None else self.cur_s
             if tgt is not None:
@@ -30317,6 +30351,12 @@ class MapaLienzo(QWidget):
         pos = e.position()
         self.raton = pos
         if self.lupa:
+            d = self.dentro
+            if e.button() == Qt.LeftButton and d is not None and d['obj'] == 1.0:          # [PACK240] clic fuera del widget: salir
+                rr = self.rect_dentro()
+                if rr is None or not rr.adjusted(-4, -4, 4, 4).contains(pos):
+                    self.salir()
+                    return
             if e.button() == Qt.LeftButton:
                 it = self._en(pos)
                 if it is not None and (self.dentro is None or self.dentro['id'] != it['id'] or self.dentro['obj'] == 0.0):
@@ -30345,7 +30385,7 @@ class MapaLienzo(QWidget):
         self.raton = pos
         if self.lupa:
             d = self.dentro
-            if d is not None and d['obj'] == 1.0 and d['e'] > 0.85:
+            if d is not None and d['obj'] == 1.0 and d['e'] > 0.85 and not (self.bloquear_salida is not None and self.bloquear_salida()):
                 rr = self.rect_dentro()
                 if rr is None or not rr.adjusted(-28, -28, 28, 28).contains(pos):
                     self.salir()
@@ -30799,6 +30839,10 @@ class DispDialog(QDialog):
         self.l_equipos.setWordWrap(True)
         self.l_equipos.setTextFormat(Qt.RichText)
         gg.addWidget(self.l_equipos)
+        self.l_sync = QLabel()
+        self.l_sync.setWordWrap(True)
+        self.l_sync.setStyleSheet("color: #8a93a3;")
+        gg.addWidget(self.l_sync)
         hb = QHBoxLayout()
         b_mapa = QPushButton("Abrir el mapa")
         b_mapa.clicked.connect(lambda: (self.mgr.show_mapa(), self.accept()))
@@ -30851,6 +30895,15 @@ class DispDialog(QDialog):
         if len(filas) == 1:
             filas.append("<i>Todav\u00eda no hay otros equipos en el grupo.</i>")
         self.l_equipos.setText("<br>".join(filas))
+        sy = self.mgr.disp_sync()                       # [PACK240]
+        if sy is not None:
+            r = sy.resumen()
+            t = "Sincronizaci\u00f3n: %d widgets de este equipo y %d de los dem\u00e1s" % (r['mios'], r['fuera'])
+            if r['subir'] or r['bajar'] or r['pendientes'] or r['listos'] < r['fuera']:
+                t += " \u00b7 en curso: %d por subir, %d im\u00e1genes por bajar" % (r['subir'], r['bajar'])
+            else:
+                t += " \u00b7 todo al d\u00eda"
+            self.l_sync.setText(t + ". Cada versi\u00f3n se guarda tambi\u00e9n en este equipo (copia de seguridad).")
 
     def _crear(self):
         self.link.set_nombre(self.e_nombre.text())
@@ -30981,6 +31034,13 @@ class MapaWidgetsWindow(QWidget):
         self.b_full.clicked.connect(self.pantalla_completa)
         self.lienzo.escape.connect(self._escape)
         self.lienzo.dentro_cambiado.connect(lambda _w: self._estado_txt())
+        self._espejo = None                    # [PACK240] la copia de verdad abierta (al entrar en un widget de otro equipo)
+        self._espejo_t = QTimer(self)
+        self._espejo_t.setSingleShot(True)
+        self._espejo_t.timeout.connect(self._espejo_guardar)
+        self.lienzo.dentro_listo.connect(self._abrir_espejo)
+        self.lienzo.dentro_cambiado.connect(self._dentro)
+        self.lienzo.bloquear_salida = lambda: self._espejo is not None and bool(getattr(self._espejo, '_inline_editing', False))
         self._sc_full = QShortcut(QKeySequence("F11"), self)
         self._sc_full.activated.connect(self.pantalla_completa)
         self.b_lupa.toggled.connect(self.lienzo.set_lupa)
@@ -30996,6 +31056,9 @@ class MapaWidgetsWindow(QWidget):
         self.link.mesa_nueva.connect(self._mesa_llega)
         self.link.imagen_nueva.connect(self._img_llega)
         self.link.copia.connect(self._copia_llega)
+        self._sync_conectado = False
+        self._conectar_sync()
+        self.link.en_linea.connect(self._conectar_sync)
         self._t_mesa = QTimer(self)
         self._t_mesa.timeout.connect(self._refrescar_local)
         self._t_cap = QTimer(self)
@@ -31282,10 +31345,16 @@ class MapaWidgetsWindow(QWidget):
                 if it.get('tienda'):
                     a.setEnabled(False)
                     a.setText("Traer una copia a este equipo (es de la tienda: con su c\u00f3digo)")
-                elif not self.link.equipo_en_linea(self.equipo):
+                elif not self.link.equipo_en_linea(self.equipo) and not self._sync_lista(wid):
                     a.setEnabled(False)
                     a.setText("Traer una copia a este equipo (tiene que estar en l\u00ednea)")
                 a.triggered.connect(lambda: self.traer(wid))
+            sy = self.mgr.disp_sync()
+            if sy is not None and not it.get('tienda'):          # [PACK240]
+                casa = self.link.yo if self.equipo is None else self.equipo
+                a = m.addAction("Versiones anteriores\u2026")
+                a.setEnabled(bool(sy.versiones(casa, wid)))
+                a.triggered.connect(lambda: self.versiones(wid))
             m.addSeparator()
         a = m.addAction("Ver todo")
         a.triggered.connect(lambda: self.lienzo.ver_todo(quitar_lupa=True))
@@ -31310,9 +31379,33 @@ class MapaWidgetsWindow(QWidget):
         c = self.frameGeometry().center()
         return disp_pantalla_de(pant, c.x(), c.y()) if pant else None
 
+    def _conectar_sync(self):
+        sy = self.mgr.disp_sync()
+        if sy is not None and not self._sync_conectado:
+            self._sync_conectado = True
+            sy.replica_nueva.connect(lambda casa, _w: self.lienzo.update() if casa == self.equipo else None)
+
+    def _sync_lista(self, wid):
+        sy = self.mgr.disp_sync()
+        return bool(sy is not None and self.equipo is not None and sy.replica_lista(self.equipo, wid))
+
+    def versiones(self, wid):
+        casa = self.link.yo if self.equipo is None else self.equipo
+        it = self.lienzo.item(wid) or {}
+        d = SincroVersionesDialog(self.mgr, casa, wid, it.get('nombre', wid), self)
+        d.exec()
+
     def traer(self, wid):
         if self.equipo is None:
             return None
+        if self._sync_lista(wid):                       # [PACK240] su copia ya esta aqui: no hace falta que el otro este en linea
+            sy = self.mgr.disp_sync()
+            st = sy.materializar(sy.estado(self.equipo, wid))
+            if st is not None:
+                nid = self.mgr.disp_poner_td(st, {'always_on_top': False}, self.equipo, wid, self._pantalla_aqui())
+                self._msg = "Copia de \u00ab%s\u00bb puesta en este equipo." % ((self.lienzo.item(wid) or {}).get('nombre') or wid)
+                self._estado_txt()
+                return nid
         req = self.mgr.disp_traer(self.equipo, wid, self._pantalla_aqui())
         it = self.lienzo.item(wid) or {}
         if req is None:
@@ -31362,7 +31455,85 @@ class MapaWidgetsWindow(QWidget):
             self._mirando = self.equipo
         self._refrescar_local()
 
+    # ---- [PACK240] la copia de verdad de un widget de otro equipo, al entrar en el
+    def _dentro(self, wid):
+        if self._espejo is not None and (wid is None or wid != self._espejo._espejo[1]):
+            self._cerrar_espejo()
+
+    def _abrir_espejo(self, wid, rr):
+        if self.equipo is None or self._espejo is not None:
+            return
+        sy = self.mgr.disp_sync()
+        if sy is None or not sy.replica_lista(self.equipo, wid):
+            self._msg = "La copia de este widget todav\u00eda no est\u00e1 en este equipo: de momento solo se puede mirar."
+            self._estado_txt()
+            return
+        st = sy.materializar(sy.estado(self.equipo, wid))
+        if st is None:
+            self._msg = "Faltan im\u00e1genes de este widget: de momento solo se puede mirar."
+            self._estado_txt()
+            return
+        try:
+            w = EspejoWindow(self.mgr, self.equipo, wid, st, self._espejo_cambia, self.lienzo.salir)
+        except Exception as e:
+            log_warn("Sincro", "no se pudo abrir la copia de %s: %s" % (wid, e))
+            return
+        gp = self.lienzo.mapToGlobal(QPoint(int(round(rr.x())), int(round(rr.y()))))
+        w.move(gp)
+        w._pos_fija = gp
+        w.show()
+        w.raise_()
+        w.activateWindow()
+        self._espejo = w
+        self._espejo_base = sy.estado(self.equipo, wid)
+        self._msg = "Dentro de la copia de verdad: lo que cambies llega a \u00ab%s\u00bb. Esc o clic fuera para salir." % self.link.equipo_nombre(self.equipo)
+        self._estado_txt()
+
+    def _espejo_cambia(self, w):
+        if w is self._espejo:
+            self._espejo_t.start(1500)                 # tras cada cambio (cuando se queda quieto un momento)
+
+    def _espejo_guardar(self):
+        w = self._espejo
+        sy = self.mgr.disp_sync()
+        if w is None or sy is None:
+            return False
+        casa, wid = w._espejo
+        try:
+            return sy.editar(casa, wid, w.estado_actual())
+        except Exception as e:
+            log_warn("Sincro", "no se pudo guardar el cambio de %s: %s" % (wid, e))
+            return False
+
+    def _cerrar_espejo(self):
+        w = self._espejo
+        if w is None:
+            return
+        self._espejo_t.stop()
+        cambio = self._espejo_guardar()
+        casa, wid = w._espejo
+        if cambio:                                      # como se ve ahora: en el mapa de aqui y para los demas
+            try:
+                img = disp_captura(w)
+                if img is not None:
+                    h = disp_huella_img(img)
+                    datos, fmt, iw, ih = disp_codificar(img)
+                    e = self.link.equipos.get(casa)
+                    if e is not None:
+                        e['imgs'][wid] = {'h': h, 'datos': datos, 'meta': {'h': h, 'fmt': fmt}, 'img': None}
+                    if self.link.conectado():
+                        self.link._pub(self.link.tema(casa, 'img', wid), {'h': h, 'fmt': fmt, 'w': iw, 'h_': ih}, datos, retain=True)
+            except Exception as ex:
+                log_warn("Sincro", "imagen de la copia de %s: %s" % (wid, ex))
+        self._espejo = None
+        w.close()
+        w.deleteLater()
+        self._msg = ("Cambio guardado y enviado a \u00ab%s\u00bb." % self.link.equipo_nombre(casa)) if cambio else ""
+        self._estado_txt()
+        self.lienzo.update()
+
     def hideEvent(self, e):
+        self._cerrar_espejo()
         super().hideEvent(e)
         self._t_mesa.stop()
         self._t_cap.stop()
@@ -31373,6 +31544,758 @@ class MapaWidgetsWindow(QWidget):
             self._mirando = None
         if getattr(self, '_guardar_pend', False):
             self._guardar_ya()
+
+
+# [PACK240] Sincronizacion de los widgets entre tus equipos, en los dos sentidos.
+# - Cada widget tiene su equipo "de casa": solo alli se coloca (posicion, si se ve, padre...). En los demas, su copia vive en el
+#   mapa y se usa desde el navegador. Lo que cambie su contenido, en cualquier equipo, llega a todos.
+# - Cada widget es un registro con version (v, y el equipo que la hizo para desempatar): gana el mas reciente. Va retenido y cifrado
+#   en wa/v1/<grupo>/d/<casa>/w/<widget>: un equipo apagado lo recibe al encenderse. Sus imagenes (y paginas) viajan aparte, por su
+#   huella SHA-256, en trozos retenidos (wa/v1/<grupo>/a/<huella>/<n>); si faltan, se piden (wa/v1/<grupo>/pa) a quien las tenga.
+# - Copia de seguridad: cada version de cada widget (los de aqui y los de los demas) se guarda en este equipo (datos/sincro), las
+#   ultimas SINCRO_VERSIONES; desde el mapa se puede volver a cualquiera. Y como todos los equipos guardan todo, cada cambio queda
+#   tambien en los demas (si uno esta apagado, al encenderse).
+# - Lo de aqui se mira cada pocos segundos: un cambio se publica cuando lleva 2,5 s quieto (no hace falta que sea instantaneo).
+import gzip as _sgzip
+import collections as _scoll
+
+SINCRO_DIR = os.path.join(DATA_DIR, "sincro")
+SINCRO_VERSIONES = 30
+SINCRO_TROZO = 96 * 1024             # trozo de imagen
+SINCRO_RITMO = 160 * 1024            # lo que se sube cada medio segundo, como mucho (el servidor es de todos)
+SINCRO_QUIETO = float(os.environ.get('WA_SINCRO_QUIETO') or 2.5)          # segundos sin cambiar antes de publicar un cambio (pruebas: menos)
+SINCRO_EST_MAX = 150 * 1024          # un estado mas grande viaja como un archivo aparte
+SINCRO_BAJANDO = 6                   # imagenes que se piden a la vez
+
+
+def _sincro_contenido(st):
+    """Lo que es contenido de un widget (no su sitio): lo que se sincroniza y lo que dice si ha cambiado."""
+    out = {}
+    for k in ('template_data', 'custom_name', 'template_name'):
+        if k in st:
+            out[k] = st[k]
+    td = out.get('template_data')
+    if isinstance(td, dict) and 'geometry' in td:
+        out['template_data'] = {k: v for k, v in td.items() if k != 'geometry'}
+    return out
+
+
+def _sincro_h(st):
+    return hashlib.blake2b(json.dumps(_sincro_contenido(st), sort_keys=True, ensure_ascii=False, default=str).encode('utf-8'),
+                           digest_size=12).hexdigest()
+
+
+def _sincro_mas_nuevo(a, b):
+    """True si la version a = (v, por) es posterior a b."""
+    return (int(a[0]), str(a[1])) > (int(b[0]), str(b[1]))
+
+
+def _sincro_nombre_ok(x):
+    return isinstance(x, str) and re.fullmatch(r'[0-9A-Za-z_:.\-]{1,80}', x) is not None
+
+
+class SincroMotor(QObject):
+    """La sincronizacion: publica lo de aqui, guarda lo de los demas, aplica en casa lo que se cambia fuera y guarda las versiones."""
+    cambiado = Signal()                  # para las ventanas (estado, cuentas)
+    replica_nueva = Signal(str, str)     # casa, widget: hay una version nueva (y completa) de un widget de otro equipo
+
+    def __init__(self, mgr, link):
+        super().__init__(mgr)
+        self.mgr, self.link = mgr, link
+        os.makedirs(os.path.join(SINCRO_DIR, 'assets'), exist_ok=True)
+        self.idx = self._leer('indice.json', {})
+        for k in ('propios', 'replica', 'subidos'):
+            if not isinstance(self.idx.get(k), dict):
+                self.idx[k] = {}
+        self._pend = {}                  # widget -> (huella, desde): cambios que aun se mueven
+        self._cola = _scoll.deque()      # lo que falta por subir: (tema, obj, cuerpo, retenido)
+        self._bajando = {}               # huella -> {'n', 'partes', 't0', 'pedido'}
+        self._por_bajar = _scoll.deque()
+        self._esperan = {}               # huella -> [(casa, widget)]: registros que esperan esa imagen
+        self._ediciones = {}             # widget (de aqui) -> registro de fuera que hay que aplicar
+        self._sucio = False
+        self._t = QTimer(self)
+        self._t.timeout.connect(self._escanear)
+        self._t.start(int(os.environ.get('WA_SINCRO_ESCANEO') or 3000))
+        self._tu = QTimer(self)
+        self._tu.timeout.connect(self._subir_y_bajar)
+        self._tu.start(int(os.environ.get('WA_SINCRO_SUBIDA') or 500))
+        self._tg = QTimer(self)
+        self._tg.setSingleShot(True)
+        self._tg.timeout.connect(self._guardar_ya)
+        link.ganchos.append(self._gancho)
+        link.al_salir.append(self.borrar_lo_mio)
+        link.en_linea.connect(self._en_linea)
+        if link.conectado():
+            QTimer.singleShot(0, self._en_linea)
+
+    # ---- disco
+    def _ruta(self, *p):
+        return os.path.join(SINCRO_DIR, *p)
+
+    def _leer(self, nombre, defecto):
+        try:
+            with open(self._ruta(nombre), 'r', encoding='utf-8') as f:
+                d = json.load(f)
+            return d if isinstance(d, type(defecto)) else defecto
+        except (OSError, ValueError):
+            return defecto
+
+    def guardar(self):
+        if not self._tg.isActive():
+            self._tg.start(800)
+
+    def _guardar_ya(self):
+        try:
+            _write_text_atomic(self._ruta('indice.json'), json.dumps(self.idx, ensure_ascii=False))
+        except Exception as e:
+            log_warn("Sincro", "no se pudo guardar el indice: %s" % e)
+
+    def asset_ruta(self, sha):
+        return self._ruta('assets', sha)
+
+    def tengo_asset(self, sha):
+        return os.path.exists(self.asset_ruta(sha))
+
+    def _guardar_asset(self, sha, datos):
+        p = self.asset_ruta(sha)
+        if not os.path.exists(p):
+            tmp = p + '.tmp'
+            with open(tmp, 'wb') as f:
+                f.write(datos)
+            os.replace(tmp, p)
+
+    def _guardar_version(self, casa, wid, rec):
+        """Copia de seguridad: cada version de cada widget, las ultimas SINCRO_VERSIONES."""
+        d = self._ruta('versiones', casa, wid.replace(':', '_'))
+        try:
+            os.makedirs(d, exist_ok=True)
+            nombre = '%08d_%s.json.gz' % (int(rec['v']), rec.get('por') or 'x')
+            p = os.path.join(d, nombre)
+            if not os.path.exists(p):
+                with _sgzip.open(p + '.tmp', 'wt', encoding='utf-8') as f:
+                    json.dump(rec, f, ensure_ascii=False)
+                os.replace(p + '.tmp', p)
+            vs = sorted(n for n in os.listdir(d) if n.endswith('.json.gz'))
+            for n in vs[:-SINCRO_VERSIONES]:
+                os.remove(os.path.join(d, n))
+        except OSError as e:
+            log_warn("Sincro", "no se pudo guardar la version de %s: %s" % (wid, e))
+
+    def versiones(self, casa, wid):
+        """[(v, por, t, ruta)] de la mas nueva a la mas vieja."""
+        d = self._ruta('versiones', casa, wid.replace(':', '_'))
+        out = []
+        try:
+            for n in os.listdir(d):
+                if not n.endswith('.json.gz'):
+                    continue
+                try:
+                    with _sgzip.open(os.path.join(d, n), 'rt', encoding='utf-8') as f:
+                        r = json.load(f)
+                    out.append((int(r.get('v', 0)), str(r.get('por') or ''), int(r.get('t') or 0), os.path.join(d, n)))
+                except (OSError, ValueError):
+                    continue
+        except OSError:
+            pass
+        out.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return out
+
+    def leer_version(self, ruta):
+        with _sgzip.open(ruta, 'rt', encoding='utf-8') as f:
+            return json.load(f)
+
+    def _guardar_estado(self, casa, wid, rec):
+        d = self._ruta('estados', casa)
+        os.makedirs(d, exist_ok=True)
+        _write_text_atomic(os.path.join(d, wid.replace(':', '_') + '.json'), json.dumps(rec, ensure_ascii=False))
+
+    def estado(self, casa, wid):
+        try:
+            with open(self._ruta('estados', casa, wid.replace(':', '_') + '.json'), 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    # ---- temas
+    def _base(self):
+        return DISP_PREFIJO + self.link.k.grupo + '/'
+
+    def _tema_reg(self, casa, wid):
+        return self._base() + 'd/' + casa + '/w/' + wid
+
+    def _tema_asset(self, sha, i):
+        return self._base() + 'a/' + sha + '/' + str(i)
+
+    def _en_linea(self):
+        mq = self.link.mq
+        if mq is None or self.link.k is None:
+            return
+        mq.subscribe([self._base() + 'd/+/w/+', self._base() + 'pa'])
+        for sha in list(self._bajando):                 # lo que se estaba bajando, otra vez
+            mq.subscribe([self._base() + 'a/' + sha + '/+'])
+        yo = self.link.yo
+        for wid, p in self.idx['propios'].items():      # lo de aqui que no se llego a publicar
+            if int(p.get('pub', 0)) < int(p.get('v', 0)):
+                rec = self._version_de(yo, wid, p.get('v'), p.get('por') or yo)
+                if rec is not None:
+                    self._enviar(yo, wid, rec)
+        for clave, v in list((self.idx.get('pendientes') or {}).items()):      # cambios hechos aqui a widgets de otros, sin conexion
+            casa, _, wid = clave.partition('/')
+            rec = self.estado(casa, wid)
+            if rec is not None and int(rec.get('v', 0)) == int(v):
+                self._enviar(casa, wid, rec)
+            self.idx['pendientes'].pop(clave, None)
+        self.cambiado.emit()
+
+    # ---- lo que llega
+    def _gancho(self, tema, datos, retenido):
+        if self.link.k is None:
+            return False
+        base = self._base()
+        if not tema.startswith(base):
+            return False
+        resto = tema[len(base):].split('/')
+        if resto[0] == 'a' and len(resto) == 3:
+            if datos:
+                self._trozo(resto[1], resto[2], tema, datos)
+            return True
+        if resto[0] == 'pa' and len(resto) == 1:
+            o, _c = self._abrir(tema, datos)
+            if isinstance(o, dict) and isinstance(o.get('sha'), str) and self.tengo_asset(o['sha']):
+                self._encolar_asset(o['sha'], forzar=True)
+            return True
+        if resto[0] == 'd' and len(resto) == 4 and resto[2] == 'w':
+            if datos:
+                o, _c = self._abrir(tema, datos)
+                if isinstance(o, dict) and _sincro_nombre_ok(resto[1]) and _sincro_nombre_ok(resto[3]):
+                    self._registro_llega(resto[1], resto[3], o)
+            return True
+        return False
+
+    def _abrir(self, tema, datos):
+        plano = disp_descifrar(self.link.k, datos, tema.encode('utf-8'))
+        if plano is None:
+            return None, None
+        try:
+            return disp_desempaquetar(plano)
+        except Exception:
+            return None, None
+
+    def _registro_llega(self, casa, wid, rec):
+        if 'v' not in rec:
+            return
+        yo = self.link.yo
+        clave = (rec.get('v', 0), rec.get('por') or '')
+        if casa == yo:
+            p = self.idx['propios'].get(wid)
+            mio = (p.get('v', 0), p.get('por') or yo) if p else (0, '')
+            if rec.get('por') == yo or not _sincro_mas_nuevo(clave, mio):
+                if p and _sincro_mas_nuevo(mio, clave):          # el servidor tiene una version vieja de lo mio: se repone
+                    r2 = self._version_de(yo, wid, p.get('v'), p.get('por') or yo)
+                    if r2 is not None:
+                        self._enviar(yo, wid, r2)
+                return
+            if rec.get('tienda') or not rec.get('activo', True) or wid not in self.mgr.global_state:
+                return
+            self._guardar_version(yo, wid, rec)          # lo que se cambio fuera, guardado antes de aplicarlo
+            self._ediciones[wid] = rec
+            if self._pedir_assets(yo, wid, rec):
+                self._aplicar_edicion(wid)
+            return
+        rep = self.idx['replica'].setdefault(casa, {})
+        r = rep.get(wid)
+        if r is not None and not _sincro_mas_nuevo(clave, (r.get('v', 0), r.get('por') or '')):
+            if _sincro_mas_nuevo((r.get('v', 0), r.get('por') or ''), clave) and r.get('por') == yo:   # mi cambio se perdio: se repone
+                r2 = self.estado(casa, wid)
+                if r2 is not None:
+                    self._enviar(casa, wid, r2)
+            return
+        self._guardar_estado(casa, wid, rec)
+        self._guardar_version(casa, wid, rec)
+        rep[wid] = {'v': rec.get('v', 0), 'por': rec.get('por') or '', 't': rec.get('t', 0), 'activo': rec.get('activo', True),
+                    'nombre': rec.get('nombre') or wid, 'tienda': bool(rec.get('tienda')), 'listo': False}
+        if self._pedir_assets(casa, wid, rec):
+            rep[wid]['listo'] = True
+            self.replica_nueva.emit(casa, wid)
+        self.guardar()
+        self.cambiado.emit()
+
+    # ---- imagenes (por su huella)
+    def _shas(self, rec):
+        out = [a[0] for a in (rec.get('assets') or {}).values() if isinstance(a, (list, tuple)) and a]
+        if rec.get('st_sha'):
+            out.append(rec['st_sha'])
+        return [s for s in out if isinstance(s, str) and re.fullmatch(r'[0-9a-f]{64}', s)]
+
+    def _pedir_assets(self, casa, wid, rec):
+        """True si ya estan todas; si no, se piden y el registro espera."""
+        faltan = [s for s in self._shas(rec) if not self.tengo_asset(s)]
+        for s in faltan:
+            self._esperan.setdefault(s, [])
+            if (casa, wid) not in self._esperan[s]:
+                self._esperan[s].append((casa, wid))
+            if s not in self._bajando and s not in self._por_bajar:
+                self._por_bajar.append(s)
+        return not faltan
+
+    def _trozo(self, sha, i, tema, datos):
+        b = self._bajando.get(sha)
+        if b is None or not re.fullmatch(r'\d{1,5}', i):
+            return
+        o, cuerpo = self._abrir(tema, datos)
+        if not isinstance(o, dict):
+            return
+        b['partes'][int(i)] = cuerpo
+        b['n'] = int(o.get('n') or 1)
+        b['t0'] = time.monotonic()
+        if len(b['partes']) < b['n']:
+            return
+        todo = b''.join(b['partes'].get(j, b'') for j in range(b['n']))
+        if hashlib.sha256(todo).hexdigest() != sha:
+            log_warn("Sincro", "la imagen %s no cuadra con su huella: se vuelve a pedir" % sha[:10])
+            b['partes'] = {}
+            return
+        self._guardar_asset(sha, todo)
+        self._bajando.pop(sha, None)
+        if self.link.mq is not None:
+            self.link.mq.unsubscribe([self._base() + 'a/' + sha + '/+'])
+        for casa, wid in self._esperan.pop(sha, []):
+            self._quizas_listo(casa, wid)
+        self.cambiado.emit()
+
+    def _quizas_listo(self, casa, wid):
+        if casa == self.link.yo:
+            rec = self._ediciones.get(wid)
+            if rec is not None and self._pedir_assets(casa, wid, rec):
+                self._aplicar_edicion(wid)
+            return
+        rec = self.estado(casa, wid)
+        r = (self.idx['replica'].get(casa) or {}).get(wid)
+        if rec is not None and r is not None and self._pedir_assets(casa, wid, rec):
+            r['listo'] = True
+            self.guardar()
+            self.replica_nueva.emit(casa, wid)
+
+    def _encolar_asset(self, sha, forzar=False):
+        """Sube una imagen (en trozos retenidos) si no se subio ya."""
+        if not forzar and sha in self.idx['subidos']:
+            return
+        try:
+            with open(self.asset_ruta(sha), 'rb') as f:
+                datos = f.read()
+        except OSError:
+            return
+        n = max(1, (len(datos) + SINCRO_TROZO - 1) // SINCRO_TROZO)
+        for i in range(n):
+            self._cola.append((self._tema_asset(sha, i), {'n': n, 'i': i}, datos[i * SINCRO_TROZO:(i + 1) * SINCRO_TROZO], True))
+        self.idx['subidos'][sha] = n
+        self.guardar()
+
+    def _subir_y_bajar(self):
+        mq = self.link.mq
+        if mq is None or not mq.conectado or self.link.k is None:
+            return
+        gastado = 0
+        while self._cola and gastado < SINCRO_RITMO:
+            tema, obj, cuerpo, ret = self._cola.popleft()
+            gastado += self.link._pub(tema, obj, cuerpo, retain=ret)
+        now = time.monotonic()
+        while self._por_bajar and len(self._bajando) < SINCRO_BAJANDO:
+            s = self._por_bajar.popleft()
+            if self.tengo_asset(s):
+                for casa, wid in self._esperan.pop(s, []):
+                    self._quizas_listo(casa, wid)
+                continue
+            self._bajando[s] = {'n': None, 'partes': {}, 't0': now, 'pedido': 0.0}
+            mq.subscribe([self._base() + 'a/' + s + '/+'])
+        for s, b in list(self._bajando.items()):
+            if now - b['t0'] > 12 and now - b['pedido'] > 30:          # no llega: se pide a quien la tenga
+                b['pedido'] = now
+                self.link._pub(self._base() + 'pa', {'sha': s, 'de': self.link.yo})
+
+    # ---- lo de aqui
+    def _escanear(self):
+        if self.link.k is None or not self.link.compartiendo():
+            return
+        now = time.monotonic()
+        propios = self.idx['propios']
+        vivos = {}
+        for wid, st in list(self.mgr.global_state.items()):
+            if isinstance(st, dict) and isinstance(st.get('template_data'), dict) and wid in self.mgr.widgets:
+                vivos[wid] = st
+        for wid, st in vivos.items():
+            if wid in self._ediciones:                  # hay un cambio de fuera esperando: lo de aqui espera
+                self._aplicar_edicion(wid)
+                continue
+            try:
+                h = _sincro_h(st)
+            except Exception:
+                continue
+            p = propios.get(wid)
+            if p and p.get('h') == h and p.get('activo', True):
+                self._pend.pop(wid, None)
+                continue
+            prev = self._pend.get(wid)
+            if prev is None or prev[0] != h:
+                self._pend[wid] = (h, now)
+                continue
+            if now - prev[1] >= SINCRO_QUIETO:
+                self._pend.pop(wid, None)
+                self.publicar_propio(wid, st, h)
+        for wid, p in list(propios.items()):           # lo que ya no esta en el set activo: se conserva, pero no se ve
+            if wid not in vivos and p.get('activo', True):
+                rec = self._version_de(self.link.yo, wid, p.get('v'), p.get('por') or self.link.yo)
+                if rec is not None:
+                    rec = dict(rec, v=int(p.get('v', 0)) + 1, por=self.link.yo, t=int(time.time()), activo=False)
+                    self._nuevo_propio(wid, rec, p.get('h'))
+
+    def _registro(self, st, v, por, h, activo=True):
+        """El registro de un widget a partir de su estado (con las rutas de las imagenes de aqui): sus imagenes, por su huella."""
+        td = st.get('template_data') if isinstance(st, dict) else None
+        rec = {'v': int(v), 'por': por, 't': int(time.time()), 'h': h, 'activo': bool(activo),
+               'nombre': self.mgr._get_widget_display_name('x', st)[:80] if isinstance(st, dict) else ''}
+        if tienda_de(td):
+            rec['tienda'] = True
+            return rec
+        stc = copy.deepcopy(_sincro_contenido(st))
+        if isinstance(stc.get('template_data'), dict) and isinstance(td.get('geometry'), dict):
+            stc['template_data']['geometry'] = copy.deepcopy(td['geometry'])
+        imgs, _sk = tree_collect_images({'x': stc}, with_html=True)
+        assets = {}
+        for rel, datos in imgs.items():
+            sha = hashlib.sha256(datos).hexdigest()
+            self._guardar_asset(sha, datos)
+            assets[rel] = [sha, len(datos)]
+        rec['assets'] = assets
+        j = json.dumps(stc, ensure_ascii=False).encode('utf-8')
+        if len(j) > SINCRO_EST_MAX:
+            sha = hashlib.sha256(j).hexdigest()
+            self._guardar_asset(sha, j)
+            rec['st_sha'] = sha
+        else:
+            rec['st'] = stc
+        return rec
+
+    def publicar_propio(self, wid, st, h=None):
+        p = self.idx['propios'].get(wid) or {}
+        h = h or _sincro_h(st)
+        rec = self._registro(st, int(p.get('v', 0)) + 1, self.link.yo, h)
+        self._nuevo_propio(wid, rec, h)
+
+    def _nuevo_propio(self, wid, rec, h):
+        yo = self.link.yo
+        self._guardar_version(yo, wid, rec)
+        self.idx['propios'][wid] = {'v': rec['v'], 'por': rec['por'], 'h': h, 't': rec['t'], 'activo': rec.get('activo', True),
+                                    'pub': (self.idx['propios'].get(wid) or {}).get('pub', 0)}
+        self.guardar()
+        if self.link.conectado():
+            self._enviar(yo, wid, rec)
+        self.cambiado.emit()
+
+    def _enviar(self, casa, wid, rec):
+        for s in self._shas(rec):
+            self._encolar_asset(s)
+        self._cola.append((self._tema_reg(casa, wid), rec, b'', True))
+        if casa == self.link.yo and wid in self.idx['propios']:
+            self.idx['propios'][wid]['pub'] = max(int(self.idx['propios'][wid].get('pub', 0)), int(rec['v']))
+            self.guardar()
+
+    def _version_de(self, casa, wid, v, por):
+        for vv, pp, _t, ruta in self.versiones(casa, wid):
+            if vv == int(v or 0) and (not por or pp == por):
+                try:
+                    return self.leer_version(ruta)
+                except (OSError, ValueError):
+                    return None
+        return None
+
+    # ---- materializar: el estado con sus imagenes en los datos de este equipo
+    def estado_de(self, rec):
+        st = rec.get('st')
+        if st is None and rec.get('st_sha'):
+            try:
+                with open(self.asset_ruta(rec['st_sha']), 'rb') as f:
+                    st = json.loads(f.read().decode('utf-8'))
+            except (OSError, ValueError):
+                return None
+        return copy.deepcopy(st) if isinstance(st, dict) else None
+
+    def materializar(self, rec):
+        """El estado del registro listo para usar aqui (sus imagenes, en los datos de este equipo), o None si falta algo."""
+        st = self.estado_de(rec)
+        if st is None or not isinstance(st.get('template_data'), dict):
+            return None
+        imgs = {}
+        for rel, a in (rec.get('assets') or {}).items():
+            try:
+                with open(self.asset_ruta(a[0]), 'rb') as f:
+                    imgs[rel] = f.read()
+            except (OSError, IndexError, TypeError):
+                return None
+        if imgs:
+            carpeta = os.path.join(CACHE_DIR, 'dispositivos')
+            os.makedirs(carpeta, exist_ok=True)
+            tmp = os.path.join(carpeta, 'sincro_%s.wawidget' % _dsecrets.token_hex(4))
+            try:
+                wa_file_write(tmp, 'widget', st['template_data'], imgs)
+                _k, td = wa_file_read(tmp)
+                import_template_images(td)
+                st['template_data'] = td
+            finally:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        return st
+
+    def _aplicar_edicion(self, wid):
+        """Aplica en el widget de verdad (este equipo es su casa) un cambio hecho en otro equipo: su contenido, no su sitio."""
+        rec = self._ediciones.get(wid)
+        w = self.mgr.widgets.get(wid)
+        st = self.mgr.global_state.get(wid)
+        if rec is None:
+            return False
+        if w is None or not isinstance(st, dict):
+            self._ediciones.pop(wid, None)
+            return False
+        if getattr(w, '_inline_editing', False) or getattr(w, '_is_window_dragging', False):
+            return False                                # se esta usando aqui: despues
+        nuevo = self.materializar(rec)
+        if nuevo is None:
+            return False
+        self._ediciones.pop(wid, None)
+        self._aplicar_estado(wid, nuevo)
+        h = _sincro_h(self.mgr.global_state[wid])
+        self.idx['propios'][wid] = {'v': rec['v'], 'por': rec.get('por') or '', 'h': h, 't': rec.get('t', 0), 'activo': True,
+                                    'pub': rec['v']}
+        self._pend.pop(wid, None)
+        self.guardar()
+        log_info("Sincro", "aplicado en %s un cambio de %s (v%d)" % (wid, rec.get('por'), int(rec['v'])))
+        self.cambiado.emit()
+        return True
+
+    def _aplicar_estado(self, wid, nuevo):
+        """Pone en el widget de verdad (de este equipo) el contenido de otro estado, sin moverlo."""
+        w = self.mgr.widgets.get(wid)
+        st = self.mgr.global_state.get(wid)
+        td = nuevo['template_data']
+        td['geometry'] = copy.deepcopy((w.current_template_data or {}).get('geometry') or st['template_data'].get('geometry') or {})
+        w.load_template_data(td)
+        w._save_changes_to_manager()                    # (entra en su historial: Ctrl+Z lo deshace)
+        for k in ('custom_name',):
+            if k in nuevo:
+                self.mgr.global_state[wid][k] = nuevo[k]
+        try:
+            self.mgr.save_global_state()
+            self.mgr.build_tray_menu()
+        except Exception as e:
+            log_warn("Sincro", "al guardar tras aplicar un cambio: %s" % e)
+
+    # ---- cambiar desde aqui un widget de otro equipo
+    def replica_lista(self, casa, wid):
+        r = (self.idx['replica'].get(casa) or {}).get(wid)
+        return bool(r and r.get('listo') and not r.get('tienda'))
+
+    def editar(self, casa, wid, st):
+        """Un cambio hecho aqui (en su copia) a un widget de otro equipo: nueva version, guardada aqui y enviada a todos."""
+        r = (self.idx['replica'].get(casa) or {}).get(wid)
+        base = self.estado(casa, wid)
+        if r is None or base is None:
+            return False
+        h = _sincro_h(st)
+        if h == base.get('h'):
+            return False
+        st = dict(st)
+        bst = self.estado_de(base) or {}
+        g = (bst.get('template_data') or {}).get('geometry')
+        if isinstance(st.get('template_data'), dict) and isinstance(g, dict):          # su sitio lo pone su casa
+            st['template_data'] = dict(st['template_data'], geometry=copy.deepcopy(g))
+        rec = self._registro(st, int(r.get('v', 0)) + 1, self.link.yo, h, activo=r.get('activo', True))
+        self._guardar_estado(casa, wid, rec)
+        self._guardar_version(casa, wid, rec)
+        r.update({'v': rec['v'], 'por': rec['por'], 't': rec['t'], 'listo': True})
+        self.guardar()
+        if self.link.conectado():
+            self._enviar(casa, wid, rec)
+        else:
+            self.idx.setdefault('pendientes', {})['%s/%s' % (casa, wid)] = rec['v']
+        self.cambiado.emit()
+        return True
+
+    def volver_a(self, casa, wid, ruta):
+        """Vuelve a una version guardada: es un cambio mas (nueva version), que llega a todos."""
+        rec = self.leer_version(ruta)
+        st = self.materializar(rec)
+        if st is None:
+            raise ValueError("faltan imagenes de esa versi\u00f3n")
+        if casa == self.link.yo:
+            if wid not in self.mgr.widgets or not isinstance(self.mgr.global_state.get(wid), dict):
+                raise ValueError("el widget no est\u00e1 en el set activo")
+            self._aplicar_estado(wid, st)
+            self.publicar_propio(wid, self.mgr.global_state[wid])
+            return True
+        return self.editar(casa, wid, st)
+
+    # ---- salir del grupo: lo de aqui fuera del servidor
+    def borrar_lo_mio(self):
+        mq = self.link.mq
+        if mq is None or self.link.k is None or not mq.conectado:
+            return
+        for wid in list(self.idx['propios']):
+            mq.publish(self._tema_reg(self.link.yo, wid), b'', True)
+        for sha, n in list(self.idx['subidos'].items()):
+            for i in range(int(n)):
+                mq.publish(self._tema_asset(sha, i), b'', True)
+        self.idx['subidos'] = {}
+        self._cola.clear()
+        self._guardar_ya()
+
+    def resumen(self):
+        rep = self.idx['replica']
+        n_fuera = sum(1 for c in rep.values() for r in c.values() if r.get('activo', True))
+        n_listos = sum(1 for c in rep.values() for r in c.values() if r.get('activo', True) and r.get('listo'))
+        n_mios = sum(1 for p in self.idx['propios'].values() if p.get('activo', True))
+        por_subir = sum(1 for p in self.idx['propios'].values() if int(p.get('pub', 0)) < int(p.get('v', 0))) + len(self._cola)
+        return {'mios': n_mios, 'fuera': n_fuera, 'listos': n_listos, 'subir': por_subir,
+                'bajar': len(self._bajando) + len(self._por_bajar), 'pendientes': len(self._pend)}
+
+
+class EspejoWindow(StickerWindow):
+    """[PACK240] La copia de un widget de otro equipo, abierta encima del mapa al entrar en el con el navegador, para usarla de verdad
+    (escribir, marcar casillas, cambiar su aspecto...). No es de este equipo: no esta en el set ni se guarda aqui como widget; cada
+    cambio va a la sincronizacion (al_cambiar) y de alli a su equipo de casa. No se mueve: su sitio lo pone su casa."""
+
+    def __init__(self, mgr, casa, wid, st, al_cambiar, al_salir):
+        self._espejo = (casa, wid)
+        self._al_cambiar, self._al_salir = al_cambiar, al_salir
+        self._pos_fija = None
+        self._st_extra = {k: st[k] for k in ('custom_name', 'template_name') if k in st}
+        st = dict(st)
+        st['always_on_top'] = True
+        st['enabled'] = True
+        super().__init__(mgr, 'espejo:%s:%s' % (casa, wid), st)
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+
+    def estado_actual(self):
+        self.terminar_edicion()
+        st = dict(self._st_extra)
+        st['template_data'] = copy.deepcopy(self.current_template_data)
+        return st
+
+    def terminar_edicion(self):
+        """Si se esta escribiendo, lo escrito se queda (como al hacer clic fuera)."""
+        ed = getattr(self, 'layer1_editor', None)
+        if getattr(self, '_inline_editing', False) and ed is not None and ed.isVisible():
+            try:
+                ed._finishing = True
+                ed.editing_finished.emit(_html_keep_left(ed.toHtml()))
+            finally:
+                ed._finishing = False
+
+    def _save_changes_to_manager(self):
+        super()._save_changes_to_manager()          # (su historial; el set de este equipo no lo tiene, asi que no lo guarda)
+        try:
+            self._al_cambiar(self)
+        except Exception as e:
+            log_warn("Sincro", "al cambiar la copia: %s" % e)
+
+    def mousePressEvent(self, event):
+        if event.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier | Qt.MetaModifier):
+            event.accept()                          # sin los gestos de crear, clonar o borrar: es una copia
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        if self._pos_fija is not None and self.pos() != self._pos_fija:
+            QTimer.singleShot(0, lambda: self.move(self._pos_fija))          # no se mueve: vuelve a su sitio
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            event.accept()
+            self._al_salir()
+            return
+        event.ignore()                              # sin atajos de widget (borrar, ocultar...): es una copia
+
+    def contextMenuEvent(self, event):
+        m = QMenu(self)
+        a = m.addAction("Volver al mapa")
+        a.triggered.connect(self._al_salir)
+        casa, wid = self._espejo
+        try:
+            nombre = self.manager.disp_link().equipo_nombre(casa)
+        except Exception:
+            nombre = casa
+        info = m.addAction("Es la copia de un widget de \u00ab%s\u00bb: lo que cambies llega all\u00ed" % nombre)
+        info.setEnabled(False)
+        m.exec(event.globalPos())
+
+    def closeEvent(self, event):
+        for t in ('widget_timer',):
+            try:
+                getattr(self, t).stop()
+            except Exception:
+                pass
+        if getattr(self, '_l2_anim_timer', None) is not None:
+            self._l2_anim_timer.stop()
+        if getattr(self, '_pet', None) is not None:
+            self._pet.stop()
+        self._is_closing = True
+        event.accept()
+
+
+class SincroVersionesDialog(QDialog):
+    """[PACK240] Las versiones guardadas de un widget (copia de seguridad): volver a una es un cambio mas, que llega a todos."""
+    def __init__(self, mgr, casa, wid, nombre, parent=None):
+        super().__init__(parent)
+        self.setStyleSheet(DIALOGO_CSS)
+        self.mgr, self.casa, self.wid = mgr, casa, wid
+        self.sync = mgr.disp_sync()
+        link = mgr.disp_link()
+        self.setWindowTitle("Versiones de \u00ab%s\u00bb" % nombre[:50])
+        self.setMinimumWidth(460)
+        lay = QVBoxLayout(self)
+        donde = "este equipo" if casa == link.yo else "\u00ab%s\u00bb" % link.equipo_nombre(casa)
+        intro = QLabel("Las \u00faltimas versiones de este widget de %s, guardadas en este equipo. Volver a una es un cambio m\u00e1s: "
+                       "llega a todos tus equipos y se puede deshacer volviendo a otra." % donde)
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+        from PySide6.QtWidgets import QListWidget, QListWidgetItem
+        self.lista = QListWidget()
+        self.vs = self.sync.versiones(casa, wid) if self.sync is not None else []
+        for k_, (v, por, t, ruta) in enumerate(self.vs):
+            quien = "este equipo" if por in (link.yo, '~' + link.yo) else link.equipo_nombre(por)
+            cuando = datetime.datetime.fromtimestamp(t).strftime('%d/%m %H:%M:%S') if t else '?'
+            it = QListWidgetItem("%s \u00b7 versi\u00f3n %d \u00b7 hecha en %s%s" % (cuando, v, quien, "   (la de ahora)" if k_ == 0 else ""))
+            it.setData(Qt.UserRole, ruta)
+            self.lista.addItem(it)
+        if not self.vs:
+            self.lista.addItem("Todav\u00eda no hay versiones guardadas")
+        lay.addWidget(self.lista, 1)
+        self.l_msg = QLabel("")
+        self.l_msg.setWordWrap(True)
+        lay.addWidget(self.l_msg)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.button(QDialogButtonBox.Close).setText("Cerrar")
+        self.b_volver = bb.addButton("Volver a esta versi\u00f3n", QDialogButtonBox.ActionRole)
+        self.b_volver.setEnabled(False)
+        self.b_volver.clicked.connect(self._volver)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self.lista.currentRowChanged.connect(lambda r: self.b_volver.setEnabled(0 < r < len(self.vs)))
+
+    def _volver(self):
+        r = self.lista.currentRow()
+        if not (0 < r < len(self.vs)):
+            return
+        try:
+            self.sync.volver_a(self.casa, self.wid, self.vs[r][3])
+        except Exception as e:
+            self.l_msg.setText("No se pudo: %s" % e)
+            return
+        self.mgr._osd("Versi\u00f3n %d recuperada" % self.vs[r][0], 2200)
+        self.accept()
 
 
 # ==== [PACK237] fin =================================================================================================================
@@ -33129,9 +34052,21 @@ class WidgetManager(QObject):
             d = self._disp = DispEnlace(self)
             self._disp_pend = {}
             d.copia.connect(self._disp_copia)
+            d.en_linea.connect(lambda: self.disp_sync())          # [PACK240] al conectarse por primera vez, la sincronizacion
             if d.enlazado():
                 QTimer.singleShot(1500, d.arrancar)
+                QTimer.singleShot(1600, self.disp_sync)
         return d
+
+    def disp_sync(self):
+        """[PACK240] La sincronizacion de los widgets con tus otros equipos (None si este equipo no esta en un grupo)."""
+        s_ = getattr(self, '_sync', None)
+        if s_ is None:
+            d = self.disp_link()
+            if not d.enlazado():
+                return None
+            s_ = self._sync = SincroMotor(self, d)
+        return s_
 
     def show_mapa(self, equipo=None):
         w = getattr(self, '_mapa_win', None)
@@ -33187,6 +34122,15 @@ class WidgetManager(QObject):
         if kind != 'widget' or not isinstance(td, dict):
             raise ValueError("lo recibido no es un widget")
         import_template_images(td)
+        return self.disp_poner_td({'template_data': td}, meta, eq, wid, pref)
+
+    def disp_poner_td(self, st_, meta, eq, wid, pref=None):
+        """[PACK240] Lo mismo desde un estado ya listo aqui (la copia sincronizada, sin pedirla)."""
+        td = copy.deepcopy(st_['template_data'])
+        meta = dict(meta or {})
+        for k_ in ('custom_name', 'template_name'):
+            if st_.get(k_) and not meta.get(k_):
+                meta[k_] = st_[k_]
         mesa = (self.disp_link().equipos.get(eq) or {}).get('mesa') or {}
         src_w = next((w_ for w_ in (mesa.get('widgets') or []) if w_.get('id') == wid), None)
         dst = disp_pantallas()
@@ -42300,6 +43244,8 @@ class WidgetManager(QObject):
         log_info("Manager", "Iniciando cierre seguro (safe_quit)...")
         if getattr(self, '_disp', None) is not None:          # [PACK237]
             self._disp.despedirse()
+        if getattr(self, '_sync', None) is not None:          # [PACK240]
+            self._sync._guardar_ya()
         self.force_save_all_states()
         self._full_backup(on_quit=True)
         self.app.quit()
