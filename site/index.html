@@ -564,11 +564,11 @@
       s2t: "Ábrelo", s3t: "Espera unos minutos", s3p: "La primera vez prepara su propio Python y descarga las librerías (unos cientos de MB). Después se abre solo y queda en tu menú de aplicaciones.",
       s2_win: "Haz doble clic en install-windows.cmd (en Descargas). Si Windows muestra «Windows protegió su PC»: Más información → Ejecutar de todas formas.",
       s2_mac: "Abre el .zip y haz doble clic en «Widget Arena.command». Si macOS dice que no puede verificarlo: clic derecho → Abrir.",
-      s2_linux: "Abre una terminal y ejecuta la orden de más abajo (o: bash ~/Descargas/install-linux.sh). Sin terminal: con el instalador .desktop de más abajo.",
+      s2_linux: "Haz doble clic en instalar-widget-arena.desktop (en Descargas). La primera vez, tu escritorio pide permiso para abrirlo: acepta (o clic derecho › Propiedades › Permisos › «Permitir ejecutar»). En Ubuntu y GNOME, ponlo en el Escritorio y haz clic derecho › «Permitir ejecutar».",
       os_win: "Windows 10 u 11, 64 bits. El instalador es un archivo .cmd que prepara todo en tu carpeta de usuario.",
       os_mac: "macOS 12 o posterior (Intel o Apple Silicon). Descarga el .zip, ábrelo y haz doble clic en «Widget Arena.command». También puedes pegar esta orden en la Terminal:",
-      os_linux: "Cualquier distribución con glibc (Ubuntu, Debian, Fedora, Arch, openSUSE…). Pega esta orden en una terminal:",
-      desk_linux: "¿Sin terminal? Descarga {a} y ábrelo con doble clic. La primera vez tu escritorio pide permiso: en KDE, Xfce, Cinnamon o MATE, acepta (o en Propiedades › Permisos, «Permitir ejecutar»). En Ubuntu y GNOME, ponlo en el Escritorio y haz clic derecho › «Permitir ejecutar».",
+      os_linux: "Cualquier distribución con glibc (Ubuntu, Debian, Fedora, Arch, openSUSE…). Descarga el instalador y ábrelo con doble clic; abre una terminal y lo hace todo. También puedes pegar esta orden en una terminal:",
+      desk_linux: "El instalador con doble clic: {a}",
       copy: "Copiar", copied: "¡Copiado!",
       d1: "¿Qué hace exactamente el instalador?", d2: "¿Cómo se desinstala?", d3: "¿Por qué mi sistema avisa de que no lo conoce?",
       d1l: ["Descarga «uv», una herramienta de un solo archivo, y con ella un Python 3.12 propio de Widget Arena. No toca el Python que tengas instalado.",
@@ -581,7 +581,7 @@
             "Te pregunta si quieres borrar también tus notas y ajustes; por defecto se conservan."],
       d3l: ["El instalador no está firmado con un certificado de pago, así que Windows (SmartScreen) y macOS (Gatekeeper) lo avisan al abrir algo descargado que no conocen. Es normal.",
             "El código es abierto: puedes leer exactamente lo que hace el instalador en el repositorio de GitHub antes de ejecutarlo.",
-            "Windows: «Más información» → «Ejecutar de todas formas». macOS: clic derecho sobre el archivo → «Abrir»."],
+            "Windows: «Más información» → «Ejecutar de todas formas». macOS: clic derecho sobre el archivo → «Abrir». Linux: clic derecho → «Permitir ejecutar» (en Ubuntu y GNOME, con el archivo en el Escritorio)."],
       kofi_t: "¿Te resulta útil? Es gratis y sin anuncios; si quieres apoyar su desarrollo, puedes hacerlo desde aquí.",
       kofi_b: "Apoyar", ver: "Versión actual", foot: "Software libre con licencia MIT.",
       dl_total: "Descargas", dl_stats: "estadísticas por país, sistema y procedencia", dl_priv: "Contadas sin cookies (GoatCounter): solo cifras agregadas.",
@@ -635,11 +635,11 @@
       s2t: "Open it", s3t: "Wait a few minutes", s3p: "The first time it prepares its own Python and downloads the libraries (a few hundred MB). Then it opens by itself and stays in your applications menu.",
       s2_win: "Double-click install-windows.cmd (in Downloads). If Windows shows “Windows protected your PC”: More info → Run anyway.",
       s2_mac: "Open the .zip and double-click “Widget Arena.command”. If macOS says it cannot verify it: right-click → Open.",
-      s2_linux: "Open a terminal and run the command below (or: bash ~/Downloads/install-linux.sh). No terminal: use the .desktop installer below.",
+      s2_linux: "Double-click instalar-widget-arena.desktop (in Downloads). The first time, your desktop asks for permission to open it: accept (or right-click › Properties › Permissions › “Allow executing”). On Ubuntu and GNOME, put it on the Desktop and right-click › “Allow Launching”.",
       os_win: "Windows 10 or 11, 64-bit. The installer is a .cmd file that sets everything up in your user folder.",
       os_mac: "macOS 12 or later (Intel or Apple Silicon). Download the .zip, open it and double-click “Widget Arena.command”. You can also paste this into Terminal:",
-      os_linux: "Any glibc-based distribution (Ubuntu, Debian, Fedora, Arch, openSUSE…). Paste this into a terminal:",
-      desk_linux: "No terminal? Download {a} and double-click it. The first time, your desktop asks for permission: on KDE, Xfce, Cinnamon or MATE, accept (or Properties › Permissions, “Allow executing”). On Ubuntu and GNOME, put it on the Desktop and right-click › “Allow Launching”.",
+      os_linux: "Any glibc-based distribution (Ubuntu, Debian, Fedora, Arch, openSUSE…). Download the installer and double-click it; it opens a terminal and does everything. You can also paste this into a terminal:",
+      desk_linux: "The double-click installer: {a}",
       copy: "Copy", copied: "Copied!",
       d1: "What exactly does the installer do?", d2: "How do I uninstall it?", d3: "Why does my system warn me about it?",
       d1l: ["Downloads “uv”, a single-file tool, and with it a private Python 3.12 for Widget Arena. It does not touch any Python you already have.",
@@ -652,7 +652,7 @@
             "It asks whether to also delete your notes and settings; by default they are kept."],
       d3l: ["The installer is not signed with a paid certificate, so Windows (SmartScreen) and macOS (Gatekeeper) warn about downloaded files they do not know. That is expected.",
             "The code is open source: you can read exactly what the installer does in the GitHub repository before running it.",
-            "Windows: “More info” → “Run anyway”. macOS: right-click the file → “Open”."],
+            "Windows: “More info” → “Run anyway”. macOS: right-click the file → “Open”. Linux: right-click → “Allow Launching” (on Ubuntu and GNOME, with the file on the Desktop)."],
       kofi_t: "Find it useful? It is free and ad-free; if you want to support its development, you can do it from here.",
       kofi_b: "Support", ver: "Current version", foot: "Free software under the MIT license.",
       dl_total: "Downloads", dl_stats: "statistics by country, system and referrer", dl_priv: "Counted without cookies (GoatCounter): aggregate figures only.",
@@ -661,7 +661,7 @@
       b_cmt: "Show comments"
     }
   };
-  var FILES = { win: "dl/install-windows.cmd", mac: "dl/install-macos.zip", linux: "dl/install-linux.sh" };
+  var FILES = { win: "dl/install-windows.cmd", mac: "dl/install-macos.zip", linux: "dl/instalar-widget-arena.desktop" };
   var NAMES = { win: "Windows", mac: "macOS", linux: "Linux" };
 
   /* ================= [WEB1] descargas, autor y comentarios =================
@@ -1001,7 +1001,7 @@
       var pd = document.createElement("p"), parts = t.desk_linux.split("{a}");
       var ad = document.createElement("a"); ad.href = "dl/instalar-widget-arena.desktop"; ad.setAttribute("download", ""); ad.textContent = "instalar-widget-arena.desktop";
       pd.appendChild(document.createTextNode(parts[0])); pd.appendChild(ad); pd.appendChild(document.createTextNode(parts[1] || ""));
-      box.appendChild(pd);
+      box.insertBefore(pd, box.firstChild);
     }
     paintCounts();
     hero.fit(); tree.fit();
