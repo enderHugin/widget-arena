@@ -1,3 +1,11 @@
+## Pack 244 · 2026-12-22
+- **Pasar el ratón por encima de las notas ya no frena Widget Arena**, sobre todo en ordenadores viejos.
+  - Al pasar el ratón, la nota y su familia se resaltan. Antes se calculaba en el acto, cada vez que el ratón entraba o salía, y en un portátil viejo eso cuesta bastante.
+  - Ahora se espera a que el ratón se quede un momento en la nota (70 milésimas, no se nota). Si el sistema manda muchos avisos de golpe, ya no cuestan nada, y las animaciones siguen a su ritmo en vez de quedarse a medias.
+- **Si vuelve a pasar, el registro dirá quién lo provoca.**
+  - Si llegan muchos avisos de que el ratón entra y sale sin moverlo, `rendimiento.log` apunta qué ventanas había bajo el ratón y cuáles se acababan de subir o activar.
+  - Y cuando Widget Arena parece colgado, el registro dice si en realidad estaba atendiendo esos avisos.
+
 ## Pack 243 · 2026-12-21
 - **Linux con Wayland (Debian 12, Ubuntu, Fedora… con GNOME o KDE): los widgets vuelven a estar donde tienen que estar.**
   - En Wayland, un programa no puede elegir dónde van sus ventanas, ni saber dónde están: las pone el escritorio donde quiere. Por eso los widgets acababan en cualquier sitio y se movían a saltos.

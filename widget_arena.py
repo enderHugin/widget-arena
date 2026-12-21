@@ -872,6 +872,18 @@ def _log(level, component, msg):
 
 def log_info(comp, msg): _log('INFO', comp, msg)
 
+import collections as _pcoll
+_EV_CUENTA = {'entradas': 0, 'salidas': 0}                 # [PACK244] avisos de entrada/salida del raton en las notas
+_VENTANAS_ULT = _pcoll.deque(maxlen=40)                     # [PACK244] (hora, que, quien): subidas y activaciones de ventanas
+
+
+def _anota_ventana(que, quien):
+    try:
+        _VENTANAS_ULT.append((time.monotonic(), que, str(quien)))
+    except Exception:
+        pass
+
+
 def _perf_log(msg):
     """[PACK108] Linea de rendimiento: consola + LOG_DIR/rendimiento.log (se puede mandar tal cual para diagnosticar)."""
     txt = "[%s] %s" % (datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), msg)
@@ -902,6 +914,7 @@ class _StallWatch:
         self.timer.setInterval(25)
         self.timer.timeout.connect(self._beat)
         self.timer.start()
+        self.ev0 = dict(_EV_CUENTA)
         self.th = threading.Thread(target=self._watch, daemon=True)
         self.th.start()
 
@@ -910,8 +923,9 @@ class _StallWatch:
         gap = now - self.beat_t
         self.beat_t = now
         caps, self.caps = self.caps, []
+        ev0, self.ev0 = self.ev0, dict(_EV_CUENTA)
         if gap > self.LIMIT and caps:
-            self._write(gap, caps)
+            self._write(gap, caps, {k: self.ev0[k] - ev0.get(k, 0) for k in self.ev0})
 
     def _watch(self):
         import traceback
@@ -922,16 +936,19 @@ class _StallWatch:
             if gap < self.LIMIT:
                 done = 0
                 continue
-            want = 1 if gap < 1.0 else (2 if gap < 3.0 else 3)
-            if want > done and len(self.caps) < 3:
+            want = 1 if gap < 1.0 else (2 if gap < 3.0 else (3 if gap < 6.0 else (4 if gap < 12.0 else (5 if gap < 24.0 else 6))))
+            if want > done and len(self.caps) < 6:          # [PACK244] en los largos, tambien a los 6, 12 y 24 s
                 done = want
                 fr = sys._current_frames().get(self.main_id)
                 if fr is not None:
                     self.caps.append((gap, ''.join(traceback.format_stack(fr, limit=9))))
 
-    def _write(self, gap, caps):
+    def _write(self, gap, caps, ev=None):
         try:
             txt = "[%s] bucle de eventos bloqueado %.0f ms\n" % (datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), gap * 1000.0)
+            if ev and (ev.get('entradas') or ev.get('salidas')):          # [PACK244] no estaba parado: atendia avisos del raton
+                txt += "  (entretanto atendio %d avisos de entrada y %d de salida del raton en notas: no estaba parado, no le llegaba el turno a los temporizadores)\n" % (
+                    ev.get('entradas', 0), ev.get('salidas', 0))
             for g, st in caps:
                 txt += "  --- a los %.0f ms estaba en:\n%s\n" % (g * 1000.0, st.rstrip())
             print(txt)
@@ -5798,11 +5815,7 @@ class StickerWindow(QMainWindow):
             return
 
         self.setFocus(Qt.MouseFocusReason)
-        _t0 = time.perf_counter()
-        self.manager.set_hierarchy_highlight(self.widget_id, True)
-        _ms = (time.perf_counter() - _t0) * 1000
-        if _ms > 25:
-            log_info(self.widget_id, f"[rendimiento] resaltado de jerarquia al entrar tardo {_ms:.0f} ms")
+        self.manager.hover_note(self.widget_id, True)          # [PACK244] el resaltado llega cuando el raton se asienta, no en cada aviso
         self._is_hovered = True
         self._update_fold_badge()
         super().enterEvent(event)
@@ -5810,7 +5823,7 @@ class StickerWindow(QMainWindow):
     def leaveEvent(self, event):
         QToolTip.hideText()
         if not getattr(self, '_is_link_dragging', False):
-            self.manager.set_hierarchy_highlight(self.widget_id, False)
+            self.manager.hover_note(self.widget_id, False)     # [PACK244]
         if self._is_hovered:
             self._hover_left_at = time.monotonic()          # [PACK194] sus flechas se desvanecen despues
         self._is_hovered = False
@@ -7742,7 +7755,13 @@ class StickerWindow(QMainWindow):
             text = f"{arrow} {len(children)}"
 
         anchor_point, rotation = self._badge_anchor_point(bottom_left=True)
-        pixmap = self._render_badge_pixmap(text, rotation)
+        _k = (text, round(float(rotation), 3))
+        _c = getattr(self, '_fold_pm', None)
+        if _c is not None and _c[0] == _k:
+            pixmap = _c[1]                                  # [PACK244] la misma pastilla: no se vuelve a dibujar
+        else:
+            pixmap = self._render_badge_pixmap(text, rotation)
+            self._fold_pm = (_k, pixmap)
         if pixmap.isNull():
             self.fold_badge.hide()
             return
@@ -9183,6 +9202,8 @@ class StickerWindow(QMainWindow):
     def changeEvent(self, event):
         super().changeEvent(event)
         try:
+            if event.type() == QEvent.ActivationChange:
+                _anota_ventana('activa' if self.isActiveWindow() else 'deja de estar activa', self.widget_id)          # [PACK244]
             if event.type() == QEvent.ActivationChange and self.isActiveWindow():
                 self.manager.veil_raised(self, True)
                 self.manager._arrow_raise_due = True          # [PACK198] la ventana de flechas vuelve a ponerse encima
@@ -9190,6 +9211,7 @@ class StickerWindow(QMainWindow):
             pass
 
     def raise_(self):
+        _anota_ventana('sube', self.widget_id)                  # [PACK244]
         super().raise_()
         try:
             self.manager.veil_raised(self)
@@ -17299,7 +17321,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 243                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 244                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -27269,6 +27291,7 @@ class ArrowLayer(QObject):
                     ov.move(ov.pos() + sh)
                     if QApplication.applicationState() == Qt.ApplicationActive and not aot:
                         if getattr(m, '_arrow_raise_due', False) or now - getattr(ov, '_raised_at', 0.0) > 2.0:
+                            _anota_ventana('sube', 'flechas')
                             ov.raise_()
                             ov._raised_at = now
                     continue
@@ -27314,6 +27337,7 @@ class ArrowLayer(QObject):
             # [PACK198] subir la ventana de flechas solo al mostrarla, cuando se activa un widget o, como mucho, cada 2 s (no en cada fotograma)
             if QApplication.applicationState() == Qt.ApplicationActive and not aot:
                 if shown or getattr(m, '_arrow_raise_due', False) or now - getattr(ov, '_raised_at', 0.0) > 2.0:
+                    _anota_ventana('sube', 'flechas')
                     ov.raise_()
                     ov._raised_at = now
         m._arrow_raise_due = False
@@ -37733,6 +37757,108 @@ class WidgetManager(QObject):
             elif not should_show and window.isVisible():
                 window.hide()
             window._update_fold_badge()
+
+    HOVER_ASENTAR_MS = 70                  # [PACK244] el resaltado se pone cuando el raton lleva esto en la misma nota (y se quita al doble)
+
+    def hover_note(self, wid, dentro):
+        """[PACK244] Pasar el raton por una nota resalta su familia, y eso cuesta (una captura y un tinte por nota: en un ordenador viejo,
+        30-80 ms). Se hace cuando el raton se asienta, no en cada aviso de entrada o salida: si llegan muchos seguidos (en Linux puede
+        pasar sin mover el raton), no cuestan nada y los temporizadores (las animaciones) siguen a su ritmo."""
+        self._hover_lluvia(wid, dentro)
+        if dentro:
+            want = wid
+        elif getattr(self, '_hover_want', None) == wid:
+            want = None
+        else:
+            return
+        self._hover_want = want
+        t = getattr(self, '_hover_t', None)
+        if t is None:
+            t = self._hover_t = QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(self._hover_apply)
+        t.start(self.HOVER_ASENTAR_MS if want is not None else 2 * self.HOVER_ASENTAR_MS)
+
+    def _hover_apply(self):
+        want, have = getattr(self, '_hover_want', None), getattr(self, '_hover_have', None)
+        if have is not None and have != want and have in self.widgets:
+            self.set_hierarchy_highlight(have, False)
+        self._hover_have = None
+        if want is not None and want in self.widgets:
+            w = self.widgets.get(want)
+            if w is None or not w.isVisible():
+                return
+            _t0 = time.perf_counter()
+            self.set_hierarchy_highlight(want, True)       # (si ya estaba, no cuesta: cada nota mira si ya lo tiene)
+            _ms = (time.perf_counter() - _t0) * 1000
+            if _ms > 25:
+                log_info(want, f"[rendimiento] resaltado de jerarquia al entrar tardo {_ms:.0f} ms")
+            self._hover_have = want
+
+    def _hover_lluvia(self, wid, dentro):
+        """[PACK244] Cuenta los avisos de entrada/salida del raton. Si llegan muchos (16 en 2 s) sin que el raton se mueva, algo hace que
+        el sistema crea que el raton entra y sale: se apunta en rendimiento.log (una vez por minuto) que ventanas habia bajo el raton y que
+        ventanas se subieron o activaron justo antes, para saber quien lo provoca."""
+        _EV_CUENTA['entradas' if dentro else 'salidas'] += 1
+        now = time.monotonic()
+        dq = getattr(self, '_hover_evs', None)
+        if dq is None:
+            dq = self._hover_evs = _pcoll.deque(maxlen=64)
+        try:
+            pos = QCursor.pos()
+        except Exception:
+            return
+        dq.append((now, wid, bool(dentro), pos.x(), pos.y()))
+        rec = [e for e in dq if now - e[0] <= 2.0]
+        if len(rec) < 16 or now - getattr(self, '_hover_lluvia_t', -1e9) < 60.0:
+            return
+        xs, ys = [e[3] for e in rec], [e[4] for e in rec]
+        if max(xs) - min(xs) > 4 or max(ys) - min(ys) > 4:
+            return                                       # el raton se mueve: son entradas de verdad
+        self._hover_lluvia_t = now
+        try:
+            self._hover_lluvia_log(rec, pos, now)
+        except Exception as e:
+            log_warn("Manager", "No se pudo apuntar la lluvia de avisos del raton: %s" % e)
+
+    def _hover_lluvia_log(self, rec, pos, now):
+        def nombre(w_id):
+            try:
+                return "%s \u00ab%s\u00bb" % (w_id, self._get_widget_display_name(w_id, self.global_state.get(w_id, {}))[:30])
+            except Exception:
+                return str(w_id)
+
+        def desc(w):
+            if w is None:
+                return "ninguna"
+            f = w.windowFlags()
+            marcas = [m for m, b in (("siempre encima", f & Qt.WindowStaysOnTopHint), ("no recibe el raton", f & Qt.WindowTransparentForInput),
+                                     ("herramienta", (f & Qt.WindowType_Mask) == Qt.Tool), ("emergente", (f & Qt.WindowType_Mask) in (Qt.Popup, Qt.ToolTip)))
+                     if b]
+            g = w.frameGeometry()
+            return "%s %s [%d,%d %dx%d]%s" % (type(w).__name__, nombre(w.widget_id) if isinstance(w, StickerWindow) else (w.objectName() or ''),
+                                               g.x(), g.y(), g.width(), g.height(), (" (" + ", ".join(marcas) + ")") if marcas else "")
+        cuenta = {}
+        for e in rec:
+            k = (e[1], e[2])
+            cuenta[k] = cuenta.get(k, 0) + 1
+        partes = ["%s: %d entradas, %d salidas" % (nombre(w_id), cuenta.get((w_id, True), 0), cuenta.get((w_id, False), 0))
+                  for w_id in dict.fromkeys(e[1] for e in rec)]
+        bajo = QApplication.widgetAt(pos)
+        top = bajo.window() if bajo is not None else None
+        encima = [w for w in QApplication.topLevelWidgets() if w.isVisible() and w.frameGeometry().contains(pos)]
+        ult = ["%.2f s antes: %s %s" % (now - t, que, quien) for t, que, quien in list(_VENTANAS_ULT) if now - t <= 3.0][-12:]
+        txt = ("lluvia de avisos del raton: %d en %.1f s sin moverlo, en (%d, %d) | %s\n"
+               "  bajo el raton, segun Qt: %s\n"
+               "  ventanas que tocan ese punto: %s\n"
+               "  activa: %s | menu abierto: %s | sistema: %s, %s %s\n"
+               "  ultimas subidas y activaciones: %s") % (
+            len(rec), now - rec[0][0], pos.x(), pos.y(), "; ".join(partes),
+            desc(top), "; ".join(desc(w) for w in encima) or "ninguna",
+            desc(QApplication.activeWindow()), desc(QApplication.activePopupWidget()),
+            QGuiApplication.platformName(), os.environ.get('XDG_CURRENT_DESKTOP', '-'), os.environ.get('XDG_SESSION_TYPE', '-'),
+            "; ".join(ult) or "ninguna")
+        _perf_log(txt)
 
     def set_hierarchy_highlight(self, widget_id, active):
         ids_to_highlight = [widget_id] + self.get_descendants(widget_id)
