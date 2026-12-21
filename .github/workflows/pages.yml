@@ -33,7 +33,7 @@ jobs:
         run: python3 tools/site_extras.py _site "${{ steps.pyi.outputs.base-url }}"
       - name: Comprobaciones
         run: |
-          for f in index.html sitemap.xml dl/install-windows.cmd dl/install-linux.sh dl/install-macos.zip dl/instalar-tim.cmd \
+          for f in index.html sitemap.xml dl/install-windows.cmd dl/install-linux.sh dl/install-macos.zip dl/instalar-tim.cmd dl/instalar-widget-arena.desktop \
                    dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip; do
             test -f "_site/$f" || { echo "falta $f"; exit 1; }
           done
@@ -43,6 +43,8 @@ jobs:
           assert {'widget_arena.py', 'herramientas.py', 'pyi_update.py'} <= set(u['files']) and u['pack'] > 0, u
           t = json.load(open('_site/dl/tienda.json'))
           assert t['productos']['tim']['instalador'].endswith('/dl/instalar-tim.cmd'), t
+          d = open('_site/dl/instalar-widget-arena.desktop', encoding='utf-8').read()
+          assert '[Desktop Entry]' in d and '/dl/install-linux.sh' in d and 'Terminal=true' in d and '$' not in d and '%' not in d, d
           EOF
           ! grep -q '__BASE_URL__\|__VERSION__\|__PACK__' _site/index.html
       - uses: actions/configure-pages@v5

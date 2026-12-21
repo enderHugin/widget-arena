@@ -9,6 +9,8 @@ instaladores, update.json y app.json):
 - dl/tienda/<producto>.wawidget y dl/tienda.json: widgets de la tienda (cifrados y firmados) y su catalogo,
   que lee "Canjear codigo" (y el aviso de versiones nuevas: version, y de tienda/<producto>.json, novedades y pack_minimo). Si hay un instalador con codigo para el producto ([[variant]] en
   py-installer.toml), el catalogo lo enlaza.
+- dl/instalar-widget-arena.desktop: el instalador de Linux para abrir con doble clic (sin escribir en una terminal):
+  abre una terminal que descarga y ejecuta dl/install-linux.sh, y la deja abierta al terminar.
 - sitemap.xml para Search Console."""
 import datetime
 import glob
@@ -21,6 +23,22 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# El Exec va entre comillas dobles sin $, `, \ ni " dentro (asi no hace falta escapar nada, ni para la especificacion de los
+# .desktop ni para bash). bash <(...) y no "curl | bash": el instalador sigue leyendo del teclado (por si pide algo).
+DESKTOP_LINUX = '''# instalar-widget-arena.desktop
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Instalar Widget Arena
+Name[en]=Install Widget Arena
+Comment=Instala o actualiza Widget Arena para tu usuario
+Comment[en]=Installs or updates Widget Arena for your user
+Icon=system-software-install
+Terminal=true
+Exec=bash -c "if command -v curl >/dev/null 2>&1; then bash <(curl -fsSL {url}); elif command -v wget >/dev/null 2>&1; then bash <(wget -qO- {url}); else echo 'Hace falta curl o wget. Instala uno de los dos (por ejemplo: sudo apt install curl) y vuelve a abrir este archivo.'; fi; echo; read -r -p 'Pulsa Intro para cerrar esta ventana. ' _"
+Categories=Utility;
+'''
 
 
 def main(out, base):
@@ -75,6 +93,12 @@ def main(out, base):
             item['instalador'] = variants[p]
         cat['productos'][p] = item
     json.dump(cat, open(os.path.join(dl, 'tienda.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    # instalador de Linux con doble clic
+    url = base + '/dl/install-linux.sh'
+    if not re.match(r'^https?://[A-Za-z0-9._~:/@+-]+$', url):          # (nada que haya que escapar en el Exec; ni %)
+        sys.exit('la URL del instalador de Linux no se puede poner tal cual en el .desktop: %s' % url)
+    with open(os.path.join(dl, 'instalar-widget-arena.desktop'), 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write(DESKTOP_LINUX.replace('{url}', url))
     # sitemap (se envia a mano una vez a Search Console: <base>/sitemap.xml)
     with open(os.path.join(out, 'sitemap.xml'), 'w', encoding='utf-8') as fh:
         fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

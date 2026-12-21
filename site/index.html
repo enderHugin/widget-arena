@@ -564,10 +564,11 @@
       s2t: "Ábrelo", s3t: "Espera unos minutos", s3p: "La primera vez prepara su propio Python y descarga las librerías (unos cientos de MB). Después se abre solo y queda en tu menú de aplicaciones.",
       s2_win: "Haz doble clic en install-windows.cmd (en Descargas). Si Windows muestra «Windows protegió su PC»: Más información → Ejecutar de todas formas.",
       s2_mac: "Abre el .zip y haz doble clic en «Widget Arena.command». Si macOS dice que no puede verificarlo: clic derecho → Abrir.",
-      s2_linux: "Abre una terminal y ejecuta la orden de más abajo (o: bash ~/Descargas/install-linux.sh).",
+      s2_linux: "Abre una terminal y ejecuta la orden de más abajo (o: bash ~/Descargas/install-linux.sh). Sin terminal: con el instalador .desktop de más abajo.",
       os_win: "Windows 10 u 11, 64 bits. El instalador es un archivo .cmd que prepara todo en tu carpeta de usuario.",
       os_mac: "macOS 12 o posterior (Intel o Apple Silicon). Descarga el .zip, ábrelo y haz doble clic en «Widget Arena.command». También puedes pegar esta orden en la Terminal:",
       os_linux: "Cualquier distribución con glibc (Ubuntu, Debian, Fedora, Arch, openSUSE…). Pega esta orden en una terminal:",
+      desk_linux: "¿Sin terminal? Descarga {a} y ábrelo con doble clic. La primera vez tu escritorio pide permiso: en KDE, Xfce, Cinnamon o MATE, acepta (o en Propiedades › Permisos, «Permitir ejecutar»). En Ubuntu y GNOME, ponlo en el Escritorio y haz clic derecho › «Permitir ejecutar».",
       copy: "Copiar", copied: "¡Copiado!",
       d1: "¿Qué hace exactamente el instalador?", d2: "¿Cómo se desinstala?", d3: "¿Por qué mi sistema avisa de que no lo conoce?",
       d1l: ["Descarga «uv», una herramienta de un solo archivo, y con ella un Python 3.12 propio de Widget Arena. No toca el Python que tengas instalado.",
@@ -634,10 +635,11 @@
       s2t: "Open it", s3t: "Wait a few minutes", s3p: "The first time it prepares its own Python and downloads the libraries (a few hundred MB). Then it opens by itself and stays in your applications menu.",
       s2_win: "Double-click install-windows.cmd (in Downloads). If Windows shows “Windows protected your PC”: More info → Run anyway.",
       s2_mac: "Open the .zip and double-click “Widget Arena.command”. If macOS says it cannot verify it: right-click → Open.",
-      s2_linux: "Open a terminal and run the command below (or: bash ~/Downloads/install-linux.sh).",
+      s2_linux: "Open a terminal and run the command below (or: bash ~/Downloads/install-linux.sh). No terminal: use the .desktop installer below.",
       os_win: "Windows 10 or 11, 64-bit. The installer is a .cmd file that sets everything up in your user folder.",
       os_mac: "macOS 12 or later (Intel or Apple Silicon). Download the .zip, open it and double-click “Widget Arena.command”. You can also paste this into Terminal:",
       os_linux: "Any glibc-based distribution (Ubuntu, Debian, Fedora, Arch, openSUSE…). Paste this into a terminal:",
+      desk_linux: "No terminal? Download {a} and double-click it. The first time, your desktop asks for permission: on KDE, Xfce, Cinnamon or MATE, accept (or Properties › Permissions, “Allow executing”). On Ubuntu and GNOME, put it on the Desktop and right-click › “Allow Launching”.",
       copy: "Copy", copied: "Copied!",
       d1: "What exactly does the installer do?", d2: "How do I uninstall it?", d3: "Why does my system warn me about it?",
       d1l: ["Downloads “uv”, a single-file tool, and with it a private Python 3.12 for Widget Arena. It does not touch any Python you already have.",
@@ -677,10 +679,10 @@
   }
   function loadCounts() {
     if (!SITE.goatcounter) return;
-    var names = ["dl-install-windows.cmd", "dl-install-macos.zip", "dl-install-linux.sh", "dl-curl-mac", "dl-curl-linux", "dl-notas-de-colores.wapack"];
+    var names = ["dl-install-windows.cmd", "dl-install-macos.zip", "dl-install-linux.sh", "dl-curl-mac", "dl-curl-linux", "dl-notas-de-colores.wapack", "dl-instalar-widget-arena.desktop"];
     Promise.all(names.map(gcCount)).then(function (v) {
       if (v.some(function (x) { return x === null; })) return;          // contador publico apagado en GoatCounter (o sin red): no se enseña nada, ni ceros falsos
-      CNT.win = v[0]; CNT.mac = v[1] + v[3]; CNT.linux = v[2] + v[4]; CNT.pack = v[5]; CNT.loaded = true; paintCounts();
+      CNT.win = v[0]; CNT.mac = v[1] + v[3]; CNT.linux = v[2] + v[4] + v[6]; CNT.pack = v[5]; CNT.loaded = true; paintCounts();
     });
   }
   function paintCounts() {
@@ -994,6 +996,12 @@
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(cmd()).then(done, function () {});
       };
       pre.appendChild(b); box.appendChild(pre);
+    }
+    if (shown === "linux") {                 // el instalador .desktop: lo mismo, con doble clic
+      var pd = document.createElement("p"), parts = t.desk_linux.split("{a}");
+      var ad = document.createElement("a"); ad.href = "dl/instalar-widget-arena.desktop"; ad.setAttribute("download", ""); ad.textContent = "instalar-widget-arena.desktop";
+      pd.appendChild(document.createTextNode(parts[0])); pd.appendChild(ad); pd.appendChild(document.createTextNode(parts[1] || ""));
+      box.appendChild(pd);
     }
     paintCounts();
     hero.fit(); tree.fit();

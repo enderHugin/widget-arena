@@ -32,6 +32,7 @@ instala el programa **solo para tu usuario**, crea los accesos directos con su i
 | **Windows** 10/11 (64 bits) | Abre `install-windows.cmd`. Si SmartScreen avisa: *Más información → Ejecutar de todas formas*. |
 | **macOS** 12+ | Abre `install-macos.zip` y haz doble clic en `Instalar Widget Arena.command` (si avisa: clic derecho → *Abrir*). |
 | **Linux** (glibc) | `curl -fsSL <URL de la página>/dl/install-linux.sh \| bash` |
+| **Linux**, sin terminal | `instalar-widget-arena.desktop` (en la página): doble clic; la primera vez, *Permitir ejecutar* (en Ubuntu/GNOME, desde el Escritorio) |
 
 La primera vez descarga unos cientos de MB (Qt). Volver a ejecutar el instalador **actualiza** el programa y conserva tus notas.
 
