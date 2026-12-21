@@ -1,3 +1,9 @@
+## Pack 243 · 2026-12-21
+- **Linux con Wayland (Debian 12, Ubuntu, Fedora… con GNOME o KDE): los widgets vuelven a estar donde tienen que estar.**
+  - En Wayland, un programa no puede elegir dónde van sus ventanas, ni saber dónde están: las pone el escritorio donde quiere. Por eso los widgets acababan en cualquier sitio y se movían a saltos.
+  - Ahora Widget Arena se abre con XWayland, que viene con el escritorio. Así puede colocar, mover y recordar sus ventanas como en Windows.
+  - Si XWayland no está, o no se puede usar, Widget Arena se sigue abriendo como antes.
+
 ## Pack 242 · 2026-12-21
 - **El mapa de tu otro ordenador, más limpio y más fácil de usar.**
   - **Se ve el mapa entero, siempre.** Todos los widgets a la vista, en su sitio, sin deformar.

@@ -183,6 +183,8 @@ Es gratis y sin anuncios. Si te resulta útil, puedes apoyar el proyecto:
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Apoyar-ff5e5b?logo=ko-fi&logoColor=white&style=for-the-badge)](https://ko-fi.com/jaimeluisolguinmesina)
 
+**Linux con Wayland** (GNOME o KDE en Debian 12, Ubuntu, Fedora…): Widget Arena se abre con XWayland (`QT_QPA_PLATFORM=xcb;wayland`), porque en Wayland un programa no puede colocar sus ventanas. Si XWayland no está, se abre con Wayland. Para forzar Wayland: `WIDGET_ARENA_WAYLAND=1`.
+
 ## Si algo no funciona: los registros
 
 Si el acceso del menú no abre nada o el instalador falla, hay archivos de registro que dicen por qué. Si el programa no llega a abrirse, además sale una ventana con el motivo.

@@ -17299,7 +17299,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 242                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 243                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -43738,8 +43738,26 @@ class WidgetManager(QObject):
         self.app.quit()
 
 
+def _wa_plataforma_linux():
+    """[PACK243] Linux con Wayland: Widget Arena coloca sus ventanas donde estaban, las mueve, las anima y las recuerda, y en Wayland un
+    programa no puede saber ni elegir donde estan sus ventanas (las pone el escritorio donde quiere). Asi que, si hay XWayland (DISPLAY),
+    se usa xcb; y si xcb no carga (por ejemplo, falta libxcb-cursor0), Qt sigue con Wayland en vez de no abrir ("xcb;wayland").
+    Para probar Wayland de verdad: WIDGET_ARENA_WAYLAND=1."""
+    if not sys.platform.startswith('linux') or os.environ.get('QT_QPA_PLATFORM') or os.environ.get('WIDGET_ARENA_WAYLAND') == '1':
+        return None
+    if not (os.environ.get('WAYLAND_DISPLAY') or os.environ.get('XDG_SESSION_TYPE', '').lower() == 'wayland'):
+        return None
+    if not os.environ.get('DISPLAY'):
+        print("AVISO [arranque]: sesion Wayland sin XWayland: las ventanas no se podran colocar donde estaban", file=sys.stderr)
+        return None
+    os.environ['QT_QPA_PLATFORM'] = 'xcb;wayland'
+    print("[arranque] sesion Wayland: se usa XWayland (xcb) para poder colocar las ventanas", file=sys.stderr)
+    return 'xcb;wayland'
+
+
 # --- Main Execution ---
 if __name__ == '__main__':
+    _wa_plataforma_linux()
 
     import ctypes
     try:
