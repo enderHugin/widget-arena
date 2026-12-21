@@ -1,3 +1,18 @@
+## Pack 242 · 2026-12-21
+- **El mapa de tu otro ordenador, más limpio y más fácil de usar.**
+  - **Se ve el mapa entero, siempre.** Todos los widgets a la vista, en su sitio, sin deformar.
+  - **La lupa ahora es redonda.** Alrededor del ratón, un círculo agranda lo que hay debajo. Lo de fuera del círculo no se mueve.
+  - **Los recuadros de las pantallas casi no se ven.** Ahora son una mancha muy suave, sin bordes ni números. Si los quieres quitar del todo, o volver a verlos con su número: clic derecho › *Más opciones* › *Recuadros de las pantallas*.
+  - **Para usar un widget, basta con pararse encima.** Sin clic: deja el ratón quieto sobre él un momento y sale a su tamaño real, justo debajo del ratón. Lo usas como si estuviera aquí.
+  - **Para dejarlo, sal de él con el ratón.** Vuelve a su sitio y la lupa sigue al ratón.
+  - Si pasas el ratón deprisa por encima de los widgets, no se abre ninguno.
+  - Lo demás ya no se oscurece mientras usas un widget.
+- **Ctrl + rueda** cambia el tamaño de la lupa.
+- En *Ajustar la lupa…* hay tres cosas nuevas:
+  - el tamaño de la lupa;
+  - los recuadros de las pantallas;
+  - una casilla para que pararse encima no abra nada (entonces se abre con un clic, como antes).
+
 ## Pack 241 · 2026-12-20
 - **Ver los widgets de tu otro ordenador, mucho más sencillo.**
   - **Enlazar, una sola vez:** en la bandeja, *Enlazar con otro ordenador...* enseña un código corto (como `K7M2 9QXA`). En el otro ordenador, en la misma ventana, lo escribes y pulsas *Enlazar*. Ya quedan enlazados para siempre.

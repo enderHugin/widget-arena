@@ -60,8 +60,8 @@ esperar(lambda: not lz._timer.isActive(), 3)
 P = lz._proy()
 B = lz.dominio()
 ok(B == QRectF(1920, 0, 1920, 1080), 'la lupa recorre solo esa pantalla')
-c0, c1 = P.pt(B.left(), B.top()), P.pt(B.right(), B.bottom())
-ok(abs(c0[0]) < 0.5 and abs(c1[0] - lz.width()) < 0.5, 'de borde a borde de tu pantalla')
+a_, ox_, oy_ = lz._base()                     # [PACK242] la lupa es redonda: el mapa (esa pantalla) entero, encajado
+ok(a_ * B.width() > lz.width() - 30 or a_ * B.height() > lz.height() - 30, 'esa pantalla llena la tuya (encajada)')
 lz.set_nav_params({'zona': 'widgets'})
 ok(lz.dominio().width() < 1920 and lz.dominio().contains(QRectF(1920 + 200, 300, 260, 200)), 'o solo donde estan sus widgets')
 # teclas

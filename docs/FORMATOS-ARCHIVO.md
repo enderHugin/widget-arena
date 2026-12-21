@@ -149,7 +149,7 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - **`dispositivos.json`** (en los datos, aparte del set: no viaja en copias ni en sets):
   - `id`: este equipo, al azar. Si los datos se copian a otro ordenador (cambia `host`), se crea otro.
   - `host`, `nombre` (el que ven los demás), `codigo` (el del grupo) y `compartir`.
-  - `mapa`: `nav` (los ajustes del navegador: `centro` y `periferia` de 0 a 1, `c1`, `c2` y `c3` de 0 a 100, `tension` de -3 a 3, `zona` `widgets` o `pantallas`, y `suave` en segundos), `lupa` (si estaba puesto) y `auto` (el zoom automático).
+  - `mapa`: `nav` (los ajustes del navegador: `centro` y `periferia` de 0 a 1, `c1`, `c2` y `c3` de 0 a 100, `tension` de -3 a 3, `zona` `widgets` o `pantallas`, `suave` en segundos; desde el pack 242, `tam` (el radio de la lupa, de 0,12 a 0,70 del lado corto de la pantalla), `recuadros` (`suaves`, `no` o `si`) y `auto` (pararse encima de un widget lo abre)), `lupa` (si estaba puesto) y `auto` (el zoom automático).
   - `servidor` (opcional): otro servidor, como `host:puerto` o `tls://host:puerto`.
 - **Servidor:** MQTT 3.1.1, por omisión `broker.hivemq.com`, primero por TLS en el 8883 y si no en el 1883. El cliente es propio y solo usa la biblioteca estándar: `DispMqtt`, con QoS 0, mensajes retenidos y último deseo, y se reconecta solo.
 - **Código del grupo:** `WA-` y 20 caracteres en base 32 de Crockford (95 bits al azar más uno de control). De él salen, con BLAKE2b, el nombre de los temas (`grupo`) y dos claves: la de cifrar y la de la etiqueta.
@@ -180,6 +180,10 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - **El navegador** (desde el pack 238): en cada eje, el foco es el punto del mapa en la misma fracción que el ratón en la pantalla, y los bordes del mapa van a los bordes de la pantalla.
   - A cada lado del foco, el zoom empieza en el del centro y baja hasta el de la periferia según la curva `1, C1, C2, C3, 0` (un Bézier de grado 4 con tensión), estirada para que ese lado llene justo su parte de pantalla.
   - Al entrar en un widget, el foco pasa a ser todo el widget, al 100 %.
+- **La lupa redonda** (desde el pack 242; sustituye a la de cada eje):
+  - Base: el mapa (`zona`) entero encajado en la pantalla sin deformar, con 14 px de margen: `X = ox + a·x`, `Y = oy + a·y`.
+  - Alrededor del ratón, un círculo de radio `R = tam · min(ancho, alto)`. Un punto a distancia `r < R` del ratón (en la base) se lleva a `lado(r)` en la misma dirección. `lado` es el mismo de cada eje del pack 238 con `L = S = R`, zoom del centro `centro/a` y del borde `periferia/a` (como mucho 0,995). Fuera del círculo, nada cambia.
+  - Pararse encima: si el ratón va a menos de 90 px/s durante 0,38 s sobre un widget (y la lupa ya está en su sitio), se entra en él. El widget sale a su zoom (`zl` o el 100 %, lo que quepa), con el punto que había bajo el ratón otra vez bajo el ratón, sin salirse de la pantalla. Se sale al pasar 24 px fuera de él.
 
 ## La sincronización (desde el pack 240)
 - **Cada widget tiene un equipo «de casa»**, el que lo tiene en su set activo. Solo allí se coloca: su sitio, `enabled`, `parent_id` y `collapsed` no viajan como cambio. En los demás equipos, su copia vive en el mapa y se usa con `EspejoWindow`, una ventana que no entra en el set.

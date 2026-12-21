@@ -17299,7 +17299,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 241                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 242                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -28225,7 +28225,7 @@ import secrets as _dsecrets
 import math as _dmath
 import select as _dselect
 from PySide6.QtWidgets import QButtonGroup
-from PySide6.QtGui import QShortcut
+from PySide6.QtGui import QShortcut, QPolygonF
 
 DISP_FILE = os.path.join(DATA_DIR, "dispositivos.json")
 DISP_PREFIJO = "wa/v1/"
@@ -29523,7 +29523,12 @@ def platform_name():
 # los bordes del mapa en los bordes de la pantalla), con el zoom del centro (como mucho 100 %, el tamano real) y el de la
 # periferia (desde 0 %) a elegir, y la caida entre los dos con la curva de la "Lupa Espacial" del mapa de produccion (alturas
 # C1, C2, C3 y tension). Un clic en un widget "entra": la lupa se queda quieta y el widget se ve entero al 100 %.
-MAPA_NAV_DEF = {'centro': 1.0, 'periferia': 0.15, 'c1': 85, 'c2': 45, 'c3': 15, 'tension': 0.0, 'zona': 'widgets', 'suave': 0.12}
+MAPA_NAV_DEF = {'centro': 1.0, 'periferia': 0.15, 'c1': 85, 'c2': 45, 'c3': 15, 'tension': 0.0, 'zona': 'widgets', 'suave': 0.12,
+                'tam': 0.36, 'recuadros': 'suaves', 'auto': True}
+# [PACK242] La lupa es redonda: el mapa entero cabe en la pantalla (todo a la vista) y, alrededor del raton, un circulo (tam: su
+# radio, en fraccion del lado corto de la pantalla) aumenta lo de dentro hasta el zoom del centro (como mucho 100 %); entre el centro
+# y el borde del circulo, el zoom cae hasta el de la periferia segun la curva C1-C3 y vuelve, justo en el borde, al del mapa.
+# Pararse sobre un widget (auto) lo saca al 100 % bajo el raton y, si es de otro equipo, abre su copia de verdad para usarlo.
 MAPA_FONDO = QColor(24, 26, 31)
 MAPA_ACENTO = QColor(74, 163, 255)
 MAPA_S_MAX = 6.0
@@ -29659,35 +29664,22 @@ class _NavLado:
         return self.S * (1.0 + self.P * (t - 1.0))
 
 
-class _NavEje:
-    """Un eje del navegador: [b0, f0] -> [0, F0], la zona del foco [f0, f1] -> [F0, F1] (lineal) y [f1, b1] -> [F1, W]."""
-    __slots__ = ('f0', 'f1', 'F0', 'F1', 'k', 'izq', 'der')
-
-    def __init__(self, perfil, b0, b1, W, f0, f1, F0, F1, zc, zp):
-        self.f0, self.f1, self.F0, self.F1 = f0, f1, F0, F1
-        self.k = (F1 - F0) / (f1 - f0) if f1 - f0 > 1e-9 else zc
-        self.izq = _NavLado(perfil, f0 - b0, F0, zc, zp)
-        self.der = _NavLado(perfil, b1 - f1, W - F1, zc, zp)
-
-    def __call__(self, x):
-        if x < self.f0:
-            return self.F0 - self.izq(self.f0 - x)
-        if x > self.f1:
-            return self.F1 + self.der(x - self.f1)
-        return self.F0 + (x - self.f0) * self.k
-
-
 class _MapaProy:
-    """Del mundo (las coordenadas de la mesa) al lienzo: lineal (mover y acercar) o el navegador (lv: cuanto, para pasar suave
-    de uno a otro). Cada eje por su cuenta: los rectangulos siguen siendo rectangulos y nada se solapa."""
-    __slots__ = ('cx', 'cy', 's', 'W', 'H', 'lupa', 'radial', 'lv', 'ex', 'ey', 'fx', 'fy', 'zc')
+    """Del mundo (las coordenadas de la mesa) al lienzo: lineal (mover y acercar) o con la lupa redonda (lv: cuanto, para pasar
+    suave de una a otra). Con la lupa, la base es el mapa entero encajado en la pantalla (ox, oy, a) y, dentro del circulo de radio R
+    alrededor del foco (Fx, Fy), cada punto se aleja del centro segun lado(r)."""
+    __slots__ = ('cx', 'cy', 's', 'W', 'H', 'lupa', 'radial', 'lv', 'ox', 'oy', 'a', 'Fx', 'Fy', 'R', 'lado', 'fx', 'fy', 'zc')
 
     def __init__(self, cx, cy, s, W, H):
         self.cx, self.cy, self.s, self.W, self.H = cx, cy, s, W, H
         self.lupa = False
-        self.radial = False
+        self.radial = True
         self.lv = 0.0
-        self.ex = self.ey = None
+        self.ox = self.oy = 0.0
+        self.a = s
+        self.Fx = self.Fy = 0.0
+        self.R = 0.0
+        self.lado = None
         self.fx = self.fy = 0.0
         self.zc = s
 
@@ -29695,13 +29687,24 @@ class _MapaProy:
         X, Y = self.W / 2.0 + (x - self.cx) * self.s, self.H / 2.0 + (y - self.cy) * self.s
         if not self.lupa:
             return (X, Y)
+        bx, by = self.ox + self.a * x, self.oy + self.a * y
+        if self.lado is not None:
+            dx, dy = bx - self.Fx, by - self.Fy
+            r = _dmath.hypot(dx, dy)
+            if 1e-9 < r < self.R:
+                q = self.lado(r) / r
+                bx, by = self.Fx + dx * q, self.Fy + dy * q
         v = self.lv
-        return (X + (self.ex(x) - X) * v, Y + (self.ey(y) - Y) * v)
+        return (X + (bx - X) * v, Y + (by - Y) * v)
 
     def rect(self, r):
-        x0, y0 = self.pt(r.x(), r.y())
-        x1, y1 = self.pt(r.x() + r.width(), r.y() + r.height())
-        return QRectF(x0, y0, x1 - x0, y1 - y0)
+        if not self.lupa:
+            return QRectF(self.W / 2.0 + (r.x() - self.cx) * self.s, self.H / 2.0 + (r.y() - self.cy) * self.s,
+                          r.width() * self.s, r.height() * self.s)
+        pts = [self.pt(r.x() + r.width() * a_, r.y() + r.height() * b_) for a_ in (0.0, 0.5, 1.0) for b_ in (0.0, 0.5, 1.0)]
+        xs = [q[0] for q in pts]
+        ys = [q[1] for q in pts]
+        return QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
 
     def mag(self):
         """Pixeles del lienzo por unidad del mundo en el foco."""
@@ -29752,7 +29755,7 @@ class MapaLienzo(QWidget):
         self.np = dict(MAPA_NAV_DEF)
         self._perfil, self._perfil_k = None, None
         self.cur_s = None              # el foco del navegador (el raton, suavizado)
-        self.dentro = None             # el widget en el que se ha entrado: {'id', 'e', 'obj', 'Ft'}
+        self.dentro = None             # el widget en el que se ha entrado: {'id', 'e', 'obj', 'r0', 'rt', 'z'}
         self.bloquear_salida = None    # [PACK240] f() -> True: no se sale al sacar el raton (se esta escribiendo en su copia)
         self.zoom_auto = True
         self.raton = None
@@ -29769,6 +29772,10 @@ class MapaLienzo(QWidget):
         self._timer.setTimerType(Qt.PreciseTimer)
         self._timer.timeout.connect(self._paso)
         self._t_ult = time.monotonic()
+        self._t_quieto = QTimer(self)                  # [PACK242] pararse encima de un widget es entrar en el
+        self._t_quieto.setSingleShot(True)
+        self._t_quieto.timeout.connect(self._quieto)
+        self._ult_mov = None
 
     # ---- datos
     def set_datos(self, mesa, fuente, encuadrar=False):
@@ -29901,10 +29908,17 @@ class MapaLienzo(QWidget):
             return r.adjusted(-m, -m, m, m).intersected(self.mundo.united(r))          # (el margen, sin salirse del mapa)
         return QRectF(self.mundo)
 
-    def _frac(self, X, W):
-        """Del sitio del raton en el lienzo a la fraccion del mapa (con un margen junto al borde)."""
-        m = W * MAPA_NAV_MARGEN
-        return min(1.0, max(0.0, (X - m) / max(1.0, W - 2 * m)))
+    def _base(self):
+        """[PACK242] El mapa (lo que recorre la lupa) entero en la pantalla, sin deformar: (a, ox, oy)."""
+        W, H = self._wh()
+        B = self.dominio()
+        pad = 14.0
+        a = max(1e-6, min((W - 2 * pad) / max(1.0, B.width()), (H - 2 * pad) / max(1.0, B.height())))
+        return a, (W - a * B.width()) / 2.0 - a * B.left(), (H - a * B.height()) / 2.0 - a * B.top()
+
+    def radio_lupa(self):
+        W, H = self._wh()
+        return max(40.0, float(self.np.get('tam') or 0.36) * min(W, H))
 
     def _proy(self, lv=None):
         W, H = self._wh()
@@ -29912,33 +29926,17 @@ class MapaLienzo(QWidget):
         P = _MapaProy(self.c.x(), self.c.y(), self._s_disp(), W, H)
         if lv < 0.002:
             return P
-        B = self.dominio()
+        a, ox, oy = self._base()
         z1 = self.z100()
         zc = max(0.01, min(1.0, float(self.np['centro']))) * z1
         zp = max(0.0, min(1.0, float(self.np['periferia']))) * z1
         cur = self.cur_s if self.cur_s is not None else QPointF(W / 2.0, H / 2.0)
-        Fx, Fy = min(W, max(0.0, cur.x())), min(H, max(0.0, cur.y()))
-        fx = B.left() + self._frac(Fx, W) * B.width()
-        fy = B.top() + self._frac(Fy, H) * B.height()
-        hx = hy = 0.0
-        z = zc
-        d = self.dentro
-        if d is not None and d['e'] > 0.0005:
-            it = self.item(d['id'])
-            if it is not None:
-                e = d['e']
-                r = it['r']
-                zt = d['z']
-                fx += (r.center().x() - fx) * e
-                fy += (r.center().y() - fy) * e
-                Fx += (d['Ft'][0] - Fx) * e
-                Fy += (d['Ft'][1] - Fy) * e
-                z = zc + (zt - zc) * e
-                hx, hy = e * (r.width() / 2.0 + 6), e * (r.height() / 2.0 + 6)
-        pf = self.perfil()
-        P.lupa, P.lv, P.zc, P.fx, P.fy = True, lv, z, fx, fy
-        P.ex = _NavEje(pf, B.left(), B.right(), W, fx - hx, fx + hx, Fx - hx * z, Fx + hx * z, z, zp)
-        P.ey = _NavEje(pf, B.top(), B.bottom(), H, fy - hy, fy + hy, Fy - hy * z, Fy + hy * z, z, zp)
+        R = self.radio_lupa()
+        P.lupa, P.lv, P.a, P.ox, P.oy = True, lv, a, ox, oy
+        P.Fx, P.Fy, P.R = cur.x(), cur.y(), R
+        P.fx, P.fy = (cur.x() - ox) / a, (cur.y() - oy) / a
+        P.zc = max(zc, a)
+        P.lado = _NavLado(self.perfil(), R, R, zc / a, zp / a) if zc > a * 1.0005 else None
         return P
 
     def _limitar(self):
@@ -30022,13 +30020,9 @@ class MapaLienzo(QWidget):
         self._arrancar()
 
     def _pantalla_de_mundo(self, x, y):
-        """Donde quiere el navegador el raton para tener ese punto del mapa en el foco."""
-        W, H = self._wh()
-        B = self.dominio()
-        u = min(1.0, max(0.0, (x - B.left()) / max(1.0, B.width())))
-        v = min(1.0, max(0.0, (y - B.top()) / max(1.0, B.height())))
-        mx, my = W * MAPA_NAV_MARGEN, H * MAPA_NAV_MARGEN
-        return mx + u * (W - 2 * mx), my + v * (H - 2 * my)
+        """Donde quiere la lupa el raton para tener ese punto del mapa en su centro."""
+        a, ox, oy = self._base()
+        return ox + a * x, oy + a * y
 
     def ir_a(self, wid, zoom=None):
         it = self.item(wid)
@@ -30117,31 +30111,34 @@ class MapaLienzo(QWidget):
         self.update()
 
     def entrar(self, wid, mover_raton=False):
-        """Entra en un widget: la lupa se queda quieta y el widget se ve entero al 100 % (o lo que quepa) donde esta."""
+        """Entra en un widget: la lupa se queda quieta y el widget sale al 100 % (o lo que quepa) bajo el raton, sin que se mueva
+        el punto que se tenia debajo. Si es de otro equipo, la ventana abre encima su copia de verdad (dentro_listo)."""
         it = self.item(wid)
         if it is None or not self.lupa:
             return False
         W, H = self._wh()
         r = it['r']
         z = min(it.get('zl') or self.z100(), 0.92 * W / max(1.0, r.width()), 0.92 * H / max(1.0, r.height()))
-        P = self._proy()
-        rr = P.rect(r)
-        if mover_raton or self.dentro is not None:
-            cx, cy = self._pantalla_de_mundo(r.center().x(), r.center().y())
+        tw, th = r.width() * z, r.height() * z
+        rr = next((q for i_, q in self._pint if i_['id'] == wid), None) or self._proy().rect(r)
+        if mover_raton or self.raton is None:
+            m = rr.center()
+            u, v = 0.5, 0.5
         else:
-            cx, cy = rr.center().x(), rr.center().y()
-        hw, hh = r.width() * z / 2.0 + 8, r.height() * z / 2.0 + 8
-        cx = min(max(cx, hw), W - hw) if 2 * hw < W else W / 2.0
-        cy = min(max(cy, hh), H - hh) if 2 * hh < H else H / 2.0
+            m = QPointF(self.raton)
+            u = min(1.0, max(0.0, (m.x() - rr.left()) / max(1.0, rr.width())))
+            v = min(1.0, max(0.0, (m.y() - rr.top()) / max(1.0, rr.height())))
+        x0 = min(max(4.0, m.x() - u * tw), W - 4.0 - tw) if tw < W - 8 else (W - tw) / 2.0
+        y0 = min(max(4.0, m.y() - v * th), H - 4.0 - th) if th < H - 8 else (H - th) / 2.0
         e0 = self.dentro['e'] if (self.dentro is not None and self.dentro['id'] == wid) else 0.0
-        if self.dentro is not None and self.dentro['id'] != wid:
-            self.cur_s = QPointF(*self._pantalla_de_mundo(r.center().x(), r.center().y()))
-        self.dentro = {'id': wid, 'e': e0, 'obj': 1.0, 'Ft': (cx, cy), 'z': z}
+        self.dentro = {'id': wid, 'e': e0, 'obj': 1.0, 'r0': QRectF(rr), 'rt': QRectF(x0, y0, tw, th), 'z': z}
+        self._t_quieto.stop()
         self.sel = wid
         self.seleccion.emit(wid)
         self.dentro_cambiado.emit(wid)
         if mover_raton:
-            self._cursor_a(cx, cy)
+            c = self.dentro['rt'].center()
+            self._cursor_a(c.x(), c.y())
         self._arrancar()
         return True
 
@@ -30150,16 +30147,13 @@ class MapaLienzo(QWidget):
         if d is None or d['obj'] != 1.0:
             return
         self.repaint()
-        rr = self.rect_dentro()
-        if rr is not None:
-            self.dentro_listo.emit(d['id'], QRectF(rr))
+        self.dentro_listo.emit(d['id'], QRectF(d['rt']))
 
     def salir(self):
         d = self.dentro
         if d is None or d['obj'] == 0.0:
             return False
         d['obj'] = 0.0
-        self.cur_s = QPointF(*d['Ft'])                 # la lupa sale de donde estaba el widget y vuelve al raton
         self.dentro_cambiado.emit(None)
         self._arrancar()
         return True
@@ -30169,7 +30163,23 @@ class MapaLienzo(QWidget):
         d = self.dentro
         if d is None:
             return None
-        return next((rr for it, rr in self._pint if it['id'] == d['id']), None)
+        e = _ease(d['e'])
+        a, b = d['r0'], d['rt']
+        return QRectF(a.x() + (b.x() - a.x()) * e, a.y() + (b.y() - a.y()) * e,
+                      a.width() + (b.width() - a.width()) * e, a.height() + (b.height() - a.height()) * e)
+
+    def _quieto(self):
+        """[PACK242] El raton se ha parado encima de un widget: se entra en el, sin clic."""
+        if not self.lupa or not self.np.get('auto', True) or self.raton is None or not self.isVisible():
+            return
+        if self.dentro is not None:
+            return
+        if self.cur_s is not None and abs(self.cur_s.x() - self.raton.x()) + abs(self.cur_s.y() - self.raton.y()) > 3:
+            self._t_quieto.start(120)                  # la lupa aun se esta colocando
+            return
+        it = self._en(self.raton)
+        if it is not None:
+            self.entrar(it['id'])
 
     def _zoom_pasos(self, pasos, pos, periferia=False):
         self.vuelo = None
@@ -30354,40 +30364,60 @@ class MapaLienzo(QWidget):
                 for y in ys:
                     p.drawEllipse(QPointF(X, H / 2.0 + (y - P.cy) * s), 1.1, 1.1)
             return
+        if P.lado is None:                              # [PACK242] con la lupa, la rejilla solo dentro del circulo (se ve que es una lupa)
+            return
         mu = self.mundo
         paso = 10.0 ** _dmath.floor(_dmath.log10(max(1.0, max(mu.width(), mu.height()) / 16.0)))
         for m_ in (1, 2, 5):
             if max(mu.width(), mu.height()) / (paso * m_) <= 24:
                 paso *= m_
                 break
-        a = int(9 + 9 * self.lv)
-        pen = QPen(QColor(255, 255, 255, a), 1.0)
-        p.setPen(pen)
+        rw = P.R / P.a
+        clip = QPainterPath()
+        clip.addEllipse(QPointF(P.Fx, P.Fy), P.R, P.R)
+        p.save()
+        p.setClipPath(clip)
+        p.setPen(QPen(QColor(255, 255, 255, int(12 * self.lv)), 1.0))
         p.setBrush(Qt.NoBrush)
-        xs = [_dmath.floor(mu.left() / paso) * paso + i * paso for i in range(int(mu.width() / paso) + 3)]
-        ys = [_dmath.floor(mu.top() / paso) * paso + j * paso for j in range(int(mu.height() / paso) + 3)]
-        if not P.radial:
-            for x in xs:
-                X = P.pt(x, P.fy)[0]
-                p.drawLine(QPointF(X, 0), QPointF(X, H))
-            for y in ys:
-                Y = P.pt(P.fx, y)[1]
-                p.drawLine(QPointF(0, Y), QPointF(W, Y))
-            return
-        n = 36
+        x0, x1, y0, y1 = P.fx - rw, P.fx + rw, P.fy - rw, P.fy + rw
+        xs = [_dmath.floor(x0 / paso) * paso + i * paso for i in range(int(2 * rw / paso) + 2)]
+        ys = [_dmath.floor(y0 / paso) * paso + k * paso for k in range(int(2 * rw / paso) + 2)]
+        n = 48
         for x in xs:
             path = QPainterPath()
-            for j in range(n + 1):
-                q = P.pt(x, ys[0] + (ys[-1] - ys[0]) * j / n)
-                (path.lineTo if j else path.moveTo)(QPointF(*q))
+            for k in range(n + 1):
+                q = P.pt(x, y0 + (y1 - y0) * k / n)
+                (path.lineTo if k else path.moveTo)(QPointF(*q))
             p.drawPath(path)
         for y in ys:
             path = QPainterPath()
-            for i in range(n + 1):
-                q = P.pt(xs[0] + (xs[-1] - xs[0]) * i / n, y)
-                (path.lineTo if i else path.moveTo)(QPointF(*q))
+            for k in range(n + 1):
+                q = P.pt(x0 + (x1 - x0) * k / n, y)
+                (path.lineTo if k else path.moveTo)(QPointF(*q))
             p.drawPath(path)
+        p.restore()
 
+    def _pantallas_suaves(self, p, P, vis):
+        """[PACK242] Las pantallas, apenas una mancha mas clara: todas juntas (sin bordes ni dobles donde se tocan) y, con la lupa,
+        con la forma que les da (los bordes se curvan como lo demas)."""
+        path = QPainterPath()
+        path.setFillRule(Qt.WindingFill)
+        for d in self.pantallas:
+            r = d['r']
+            if not P.lupa:
+                rr = P.rect(r)
+                if rr.intersects(vis):
+                    path.addRect(rr)
+                continue
+            n = 10
+            x0, y0, w_, h_ = r.x(), r.y(), r.width(), r.height()
+            pts = ([(x0 + w_ * k / n, y0) for k in range(n)] + [(x0 + w_, y0 + h_ * k / n) for k in range(n)] +
+                   [(x0 + w_ - w_ * k / n, y0 + h_) for k in range(n)] + [(x0, y0 + h_ - h_ * k / n) for k in range(n)])
+            path.addPolygon(QPolygonF([QPointF(*P.pt(x_, y_)) for x_, y_ in pts]))
+            path.closeSubpath()
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 6))
+        p.drawPath(path)
 
     def paintEvent(self, ev):
         p = QPainter(self)
@@ -30399,8 +30429,11 @@ class MapaLienzo(QWidget):
         P = self._proy()
         self._rejilla(p, P)
         f = QFont(self.font())
-        # pantallas
-        for d in self.pantallas:
+        # pantallas: [PACK242] sin recuadro, con uno suave (de entrada) o con el recuadro y su numero
+        recuadros = self.np.get('recuadros', 'suaves')
+        if recuadros == 'suaves' and self.pantallas:
+            self._pantallas_suaves(p, P, vis)
+        for d in (self.pantallas if recuadros == 'si' else []):
             rr = P.rect(d['r'])
             if not rr.intersects(vis) or rr.width() < 0.5 or rr.height() < 0.5:
                 continue
@@ -30447,14 +30480,26 @@ class MapaLienzo(QWidget):
                     rr = QRectF(rr.left(), rr.center().y() - nh_ / 2.0, rr.width(), nh_)
             if rr.width() < 0.5 or rr.height() < 0.5 or not rr.intersects(vis):
                 continue
+            if dentro is not None and dentro['id'] == it['id']:
+                continue                                # (va encima, a su tamano)
             pint.append((it, rr))
             self._dibujar_item(p, f, it, rr)
+        if dentro is not None:                          # [PACK242] el widget en el que se ha entrado sale encima, sin apagar lo demas
+            itd = self.item(dentro['id'])
+            rd = self.rect_dentro()
+            if itd is not None and rd is not None:
+                e = _ease(dentro['e'])
+                for k_ in range(6, 0, -2):              # una sombra suave, para que se vea que esta por encima
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor(0, 0, 0, int(22 * e)))
+                    p.drawRoundedRect(rd.adjusted(-k_, -k_ + 3, k_, k_ + 3), 8 + k_, 8 + k_)
+                pint.append((itd, rd))
+                self._dibujar_item(p, f, itd, rd)
         self._pint = pint
-        if dentro is not None and dentro['e'] > 0.01:          # dentro de un widget: lo demas se apaga un poco
-            hit = next(((it, rr) for it, rr in pint if it['id'] == dentro['id']), None)
-            p.fillRect(vis, QColor(8, 9, 12, int(120 * dentro['e'])))
-            if hit is not None:
-                self._dibujar_item(p, f, hit[0], hit[1])
+        if self.lv > 0.02 and P.lupa and P.lado is not None and self.dentro is None:          # [PACK242] el borde de la lupa, muy suave
+            p.setPen(QPen(QColor(255, 255, 255, int(20 * self.lv)), 1.0))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QPointF(P.Fx, P.Fy), P.R, P.R)
         for wid, grosor, col in ((self.hover, 1.4, QColor(255, 255, 255, 150)), (self.sel, 2.4, MAPA_ACENTO)):
             hit = next((rr for it, rr in pint if it['id'] == wid), None) if wid else None
             if hit is None:
@@ -30471,9 +30516,10 @@ class MapaLienzo(QWidget):
         if hit is not None:
             it, rr = hit
             nombre = it['nombre']
-            if dentro is not None and dentro['id'] == it['id'] and dentro['obj'] == 1.0:
-                nombre = "%s \u00b7 %d %%" % (nombre, round(rr.width() / max(1.0, it['r'].width()) / self.z100() * 100))
-            self._etiqueta(p, f, nombre, rr)
+            if dentro is not None and dentro['id'] == it['id']:
+                nombre = None                           # [PACK242] dentro ya se ve entero: sin etiqueta encima
+            if nombre:
+                self._etiqueta(p, f, nombre, rr)
         if not self.items and not self.pantallas:
             f.setPointSizeF(11.0)
             f.setBold(False)
@@ -30648,9 +30694,16 @@ class MapaLienzo(QWidget):
         if self.lupa:
             d = self.dentro
             if d is not None and d['obj'] == 1.0 and d['e'] > 0.85 and not (self.bloquear_salida is not None and self.bloquear_salida()):
-                rr = self.rect_dentro()
-                if rr is None or not rr.adjusted(-28, -28, 28, 28).contains(pos):
+                rr = d['rt']
+                if not rr.adjusted(-24, -24, 24, 24).contains(pos):
                     self.salir()
+            elif d is None:                             # [PACK242] si el raton se para encima de un widget, se entra
+                t = time.monotonic()
+                u = self._ult_mov
+                rapido = u is not None and t > u[0] and _dmath.hypot(pos.x() - u[1].x(), pos.y() - u[1].y()) / (t - u[0]) > 90
+                if rapido or not self._t_quieto.isActive():
+                    self._t_quieto.start(380)
+                self._ult_mov = (t, QPointF(pos))
             it = self._en(pos)
             h = it['id'] if it else None
             if h != self.hover:
@@ -30688,6 +30741,7 @@ class MapaLienzo(QWidget):
             self.hover = None
             self.update()
         self.raton = None                          # la lupa se queda donde estaba
+        self._t_quieto.stop()
         super().leaveEvent(e)
 
     def mouseReleaseEvent(self, e):
@@ -30741,7 +30795,13 @@ class MapaLienzo(QWidget):
         if self.lupa:
             pasos = (ad.y() or ad.x()) / 120.0
             if pasos:
-                self._zoom_pasos(pasos, e.position(), periferia=bool(e.modifiers() & Qt.ShiftModifier))
+                if e.modifiers() & Qt.ControlModifier:      # [PACK242] Ctrl + rueda: el tamano de la lupa
+                    self.np['tam'] = round(min(0.7, max(0.12, float(self.np.get('tam') or 0.36) + 0.03 * pasos)), 3)
+                    self.lupa_cambiada.emit()
+                    self._aviso("Tama\u00f1o de la lupa: %d %%" % round(self.np['tam'] * 100), 1.2)
+                    self._arrancar()
+                else:
+                    self._zoom_pasos(pasos, e.position(), periferia=bool(e.modifiers() & Qt.ShiftModifier))
             e.accept()
             return
         if not pd.isNull() and not (e.modifiers() & Qt.ControlModifier) and e.phase() != Qt.NoScrollPhase:
@@ -30881,11 +30941,12 @@ class _NavGrafica(QWidget):
         W, H = self.width(), self.height()
         p.fillRect(self.rect(), QColor(24, 26, 31))
         lz = self.lz
-        B = lz.dominio()
+        a_base = lz._base()[0]
         z1 = lz.z100()
         zc = max(0.01, min(1.0, float(lz.np['centro']))) * z1
         zp = max(0.0, min(1.0, float(lz.np['periferia']))) * z1
-        lado = _NavLado(lz.perfil(), B.width() / 2.0, lz.width() / 2.0, zc, zp)
+        R = lz.radio_lupa()                             # [PACK242] del centro de la lupa a su borde (y un poco mas: el mapa)
+        lado = _NavLado(lz.perfil(), R, R, zc / a_base, zp / a_base) if zc > a_base * 1.0005 else None
         x0, x1, y0, y1 = 34.0, W - 10.0, 10.0, H - 22.0
         p.setPen(QPen(QColor(70, 76, 88), 1.0))
         for v in (0.0, 0.5, 1.0):
@@ -30898,14 +30959,18 @@ class _NavGrafica(QWidget):
         p.drawText(QRectF(0, y0 - 6, x0 - 4, 12), Qt.AlignRight | Qt.AlignVCenter, "100%")
         p.drawText(QRectF(0, y1 - 6, x0 - 4, 12), Qt.AlignRight | Qt.AlignVCenter, "0%")
         p.drawText(QRectF(x0, y1 + 4, 120, 14), Qt.AlignLeft, "centro (rat\u00f3n)")
-        p.drawText(QRectF(x1 - 160, y1 + 4, 160, 14), Qt.AlignRight, "borde del mapa")
-        L = max(1.0, lado.L)
+        p.drawText(QRectF(x0 + (x1 - x0) * 0.8 - 80, y1 + 4, 160, 14), Qt.AlignCenter, "borde de la lupa")
+        L = R * 1.25
         path = QPainterPath()
         n = 120
         for i in range(n + 1):
             d = L * i / n
             dd = L / n * 0.5
-            z = (lado(min(L, d + dd)) - lado(max(0.0, d - dd))) / ((min(L, d + dd) - max(0.0, d - dd)) or 1.0)
+            if lado is None or d >= R:
+                z = a_base
+            else:
+                d0, d1 = max(0.0, d - dd), min(R, d + dd)
+                z = (lado(d1) - lado(d0)) / ((d1 - d0) or 1.0) * a_base
             v = max(0.0, min(1.0, z / z1))
             q = QPointF(x0 + (x1 - x0) * i / n, y1 - (y1 - y0) * v)
             (path.lineTo if i else path.moveTo)(q)
@@ -30926,8 +30991,8 @@ class MapaLupaDialog(QDialog):
         lienzo.set_lupa(True)
         np_ = lienzo.np
         lay = QVBoxLayout(self)
-        intro = QLabel("Mueve el rat\u00f3n por la pantalla: el sitio del rat\u00f3n es el mismo % del mapa, y lo que tiene debajo se ve al zoom "
-                       "del centro. Lo dem\u00e1s se encoge hacia los bordes, pero siempre est\u00e1 a la vista. Un clic en un widget entra en \u00e9l.")
+        intro = QLabel("El mapa entero se ve en la pantalla, y alrededor del rat\u00f3n una lupa redonda aumenta lo que hay debajo hasta el zoom "
+                       "del centro. Si te paras encima de un widget, sale a su tama\u00f1o para usarlo.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
         form = QFormLayout()
@@ -30936,7 +31001,10 @@ class MapaLupaDialog(QDialog):
         form.addRow("Zoom del centro", self._fila(self.s_cen, self.l_cen))
         self.s_per = self._slider(0, 100, int(round(float(np_['periferia']) * 100)))
         self.l_per = QLabel()
-        form.addRow("Zoom de la periferia", self._fila(self.s_per, self.l_per))
+        form.addRow("Zoom del borde de la lupa", self._fila(self.s_per, self.l_per))
+        self.s_tam = self._slider(12, 70, int(round(float(np_.get('tam') or 0.36) * 100)))
+        self.l_tam = QLabel()
+        form.addRow("Tama\u00f1o de la lupa", self._fila(self.s_tam, self.l_tam))
         self.graf = _NavGrafica(lienzo)
         form.addRow("", self.graf)
         self.s_c1 = self._slider(0, 100, int(np_['c1']))
@@ -30954,11 +31022,20 @@ class MapaLupaDialog(QDialog):
         self.c_zona.addItem("Todas las pantallas", 'pantallas')
         self.c_zona.setCurrentIndex(1 if np_.get('zona') == 'pantallas' else 0)
         form.addRow("Mapa que se recorre", self.c_zona)
+        self.c_rec = QComboBox()
+        self.c_rec.addItem("Suaves", 'suaves')
+        self.c_rec.addItem("No se ven", 'no')
+        self.c_rec.addItem("Con su recuadro y su n\u00famero", 'si')
+        self.c_rec.setCurrentIndex({'suaves': 0, 'no': 1, 'si': 2}.get(np_.get('recuadros', 'suaves'), 0))
+        form.addRow("Recuadros de las pantallas", self.c_rec)
+        self.k_auto = QCheckBox("Pararse encima de un widget lo abre (si no, con un clic)")
+        self.k_auto.setChecked(bool(np_.get('auto', True)))
+        form.addRow("", self.k_auto)
         self.s_suave = self._slider(0, 40, int(round(float(np_['suave']) * 100)))
         self.l_suave = QLabel()
         form.addRow("Suavidad", self._fila(self.s_suave, self.l_suave))
         lay.addLayout(form)
-        nota = QLabel("En el mapa: la rueda cambia el zoom del centro, y con May\u00fasculas el de la periferia.")
+        nota = QLabel("En el mapa: la rueda cambia el zoom del centro; con May\u00fasculas, el del borde; con Ctrl, el tama\u00f1o de la lupa.")
         nota.setWordWrap(True)
         nota.setStyleSheet("color: #8a93a3;")
         lay.addWidget(nota)
@@ -30970,9 +31047,11 @@ class MapaLupaDialog(QDialog):
         bb.rejected.connect(self.reject)
         bb.button(QDialogButtonBox.RestoreDefaults).clicked.connect(self._fabrica)
         lay.addWidget(bb)
-        for w in (self.s_cen, self.s_per, self.s_c1, self.s_c2, self.s_c3, self.s_ten, self.s_suave):
+        for w in (self.s_cen, self.s_per, self.s_tam, self.s_c1, self.s_c2, self.s_c3, self.s_ten, self.s_suave):
             w.valueChanged.connect(self._aplicar)
         self.c_zona.currentIndexChanged.connect(self._aplicar)
+        self.c_rec.currentIndexChanged.connect(self._aplicar)
+        self.k_auto.toggled.connect(self._aplicar)
         self._aplicar()
 
     def _slider(self, a, b, v):
@@ -30994,12 +31073,14 @@ class MapaLupaDialog(QDialog):
     def valores(self):
         return {'centro': self.s_cen.value() / 100.0, 'periferia': self.s_per.value() / 100.0, 'c1': self.s_c1.value(),
                 'c2': self.s_c2.value(), 'c3': self.s_c3.value(), 'tension': self.s_ten.value() / 10.0,
-                'zona': self.c_zona.currentData(), 'suave': self.s_suave.value() / 100.0}
+                'zona': self.c_zona.currentData(), 'suave': self.s_suave.value() / 100.0, 'tam': self.s_tam.value() / 100.0,
+                'recuadros': self.c_rec.currentData(), 'auto': self.k_auto.isChecked()}
 
     def _aplicar(self, *_a):
         v = self.valores()
         self.l_cen.setText("%d %%" % round(v['centro'] * 100))
         self.l_per.setText("%d %%" % round(v['periferia'] * 100))
+        self.l_tam.setText("%d %%" % round(v['tam'] * 100))
         self.l_c1.setText("%d %%" % v['c1'])
         self.l_c2.setText("%d %%" % v['c2'])
         self.l_c3.setText("%d %%" % v['c3'])
@@ -31018,6 +31099,9 @@ class MapaLupaDialog(QDialog):
         self.s_ten.setValue(int(round(d['tension'] * 10)))
         self.c_zona.setCurrentIndex(0 if d['zona'] == 'widgets' else 1)
         self.s_suave.setValue(int(round(d['suave'] * 100)))
+        self.s_tam.setValue(int(round(d['tam'] * 100)))
+        self.c_rec.setCurrentIndex(0)
+        self.k_auto.setChecked(True)
 
     def reject(self):
         np_, on = self._antes
@@ -31731,7 +31815,7 @@ class MapaWidgetsWindow(QWidget):
                     pass
                 self.showFullScreen()
             self.lienzo.set_lupa(True)
-            self.lienzo._aviso("Mueve el rat\u00f3n para recorrer \u00b7 clic en un widget para usarlo \u00b7 Esc para salir", 5.0)
+            self.lienzo._aviso("Mueve el rat\u00f3n para recorrer \u00b7 p\u00e1rate encima de un widget para usarlo \u00b7 Esc para salir", 5.0)
         else:
             self.setWindowTitle("Mapa de widgets")
             if self.isFullScreen():
@@ -31753,7 +31837,7 @@ class MapaWidgetsWindow(QWidget):
                 a = m.addAction("Volver al mapa")
                 a.triggered.connect(self.lienzo.salir)
             else:
-                a = m.addAction("Usar \u00ab%s\u00bb" % it['nombre'][:40])
+                a = m.addAction("Abrir \u00ab%s\u00bb" % it['nombre'][:40])
                 a.triggered.connect(lambda: self.lienzo.entrar(wid))
             if sy is not None and not it.get('tienda'):
                 casa = self.link.yo if self.equipo is None else self.equipo
@@ -31786,6 +31870,12 @@ class MapaWidgetsWindow(QWidget):
                 a.setCheckable(True)
                 a.setChecked(self.lienzo.solo == dd['i'])
                 a.triggered.connect(lambda _c=False, i=dd['i']: self.lienzo.set_solo(i))
+        rp = mas.addMenu("Recuadros de las pantallas")          # [PACK242]
+        for txt, val in (("Suaves", 'suaves'), ("No se ven", 'no'), ("Con su recuadro y su n\u00famero", 'si')):
+            a = rp.addAction(txt)
+            a.setCheckable(True)
+            a.setChecked(self.lienzo.np.get('recuadros', 'suaves') == val)
+            a.triggered.connect(lambda _c=False, v=val: (self.lienzo.set_nav_params({'recuadros': v}), self._guardar_ajustes()))
         a = mas.addAction("Ventana completa del mapa (con todos los botones)")
         a.triggered.connect(lambda: self.modo_sencillo(False))
         a = mas.addAction("Enlazar con otro ordenador\u2026")

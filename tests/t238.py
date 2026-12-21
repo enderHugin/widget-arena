@@ -3,7 +3,7 @@
 # El sitio del raton es el mismo % del mapa, los bordes del mapa en los bordes de la pantalla, el zoom del centro (como mucho
 # 100 %) y el de la periferia, la curva C1-C3 y tension, solo los widgets o todas las pantallas, suavidad, entrar en un widget
 # (al 100 %, quieto) y salir, la rueda, Tab, el dialogo en vivo con Cancelar y la pantalla completa.
-import sys, os, json, time
+import sys, os, json, time, math
 D = sys.argv[1]
 cfg = os.path.join(D, 'pantalla_1.json')
 with open(cfg, 'w') as f:
@@ -99,7 +99,7 @@ W, H = lz.width(), lz.height()
 ok((W, H) == (1920, 1080), 'el mapa ocupa la pantalla de 1920x1080')
 ok(not win._bar2.isVisible() and not win.estado.isVisible(), 'en pantalla completa solo se ve el mapa')
 ok(abs(lz.mundo.width() - 5760) < 1 and abs(lz.mundo.height() - 4320) < 1, 'el mapa completo: 5760x4320')
-lz.set_nav_params({'zona': 'pantallas', 'centro': 1.0, 'periferia': 0.15, 'suave': 0.0})
+lz.set_nav_params({'zona': 'pantallas', 'centro': 1.0, 'periferia': 0.15, 'suave': 0.0, 'auto': False})  # (pararse encima: t242)
 lz.set_lupa(True)
 
 
@@ -114,35 +114,50 @@ ir(W * 0.25, H * 0.75)
 P = lz._proy()
 B = lz.dominio()
 ok(B == lz.mundo, 'el navegador recorre todas las pantallas')
-c00, c11 = P.pt(B.left(), B.top()), P.pt(B.right(), B.bottom())
-ok(abs(c00[0]) < 0.5 and abs(c00[1]) < 0.5 and abs(c11[0] - W) < 0.5 and abs(c11[1] - H) < 0.5, 'las esquinas del mapa, en las esquinas de la pantalla')
-u = (W * 0.25 - W * wa.MAPA_NAV_MARGEN) / (W * (1 - 2 * wa.MAPA_NAV_MARGEN))
-ok(abs(P.fx - (B.left() + u * B.width())) < 0.5, 'el raton al 25 %% del ancho: el foco al 25 %% del mapa (x=%.0f)' % P.fx)
+# [PACK242] la lupa es redonda: el mapa entero a la vista y, alrededor del raton, un circulo que aumenta
+a, ox, oy = lz._base()
+c00, c11 = (ox + a * B.left(), oy + a * B.top()), (ox + a * B.right(), oy + a * B.bottom())
+ok(c00[0] >= 0 and c00[1] >= 0 and c11[0] <= W and c11[1] <= H and (c11[0] - c00[0] > W - 30 or c11[1] - c00[1] > H - 30),
+   'el mapa entero cabe en la pantalla, sin deformar (%.0fx%.0f)' % (c11[0] - c00[0], c11[1] - c00[1]))
+q = P.pt(B.right(), B.top())
+ok(abs(q[0] - c11[0]) < 0.5 and abs(q[1] - c00[1]) < 0.5, 'lejos de la lupa, todo en su sitio del mapa entero')
 fx, fy = P.fx, P.fy
 X, Y = P.pt(fx, fy)
-ok(abs(X - W * 0.25) < 0.5 and abs(Y - H * 0.75) < 0.5, 'y ese punto del mapa queda justo bajo el raton')
-z = (P.pt(fx + 10, fy)[0] - P.pt(fx - 10, fy)[0]) / 20
-ok(abs(z - 1.0) < 0.02, 'bajo el raton, al 100 %% (%.2f)' % z)
-ze = (P.pt(B.right(), fy)[0] - P.pt(B.right() - 10, fy)[0]) / 10
-ok(abs(ze - 0.15) < 0.02, 'en el borde, al zoom de la periferia (%.2f)' % ze)
+ok(abs(X - W * 0.25) < 0.5 and abs(Y - H * 0.75) < 0.5, 'lo que hay bajo el raton (en el mapa entero) se queda bajo el raton')
+z = (P.pt(fx + 2, fy)[0] - P.pt(fx - 2, fy)[0]) / 4
+zy = (P.pt(fx, fy + 2)[1] - P.pt(fx, fy - 2)[1]) / 4
+ok(abs(z - 1.0) < 0.02 and abs(zy - 1.0) < 0.02, 'bajo el raton, al 100 %% (%.2f, %.2f)' % (z, zy))
+R = lz.radio_lupa()
+ok(abs(R - 0.36 * H) < 0.5, 'la lupa: un circulo de radio %.0f px' % R)
+ds = []
+for ang in range(0, 360, 30):
+    t_ = math.radians(ang)
+    X2, Y2 = P.pt(fx + 0.5 * R / a * math.cos(t_), fy + 0.5 * R / a * math.sin(t_))
+    ds.append(math.hypot(X2 - X, Y2 - Y))
+ok(max(ds) - min(ds) < 0.5, 'redonda: a la misma distancia, lo mismo en todas direcciones (%.1f-%.1f)' % (min(ds), max(ds)))
+for k_ in (1.0001, 1.3):
+    X2, Y2 = P.pt(fx + k_ * R / a, fy)
+    ok(abs(X2 - (ox + a * (fx + k_ * R / a))) < 0.5, 'fuera del circulo, nada cambia (%.2f R)' % k_)
+ze = (P.pt(fx + 0.99 * R / a, fy)[0] - P.pt(fx + 0.98 * R / a, fy)[0]) / (0.01 * R / a)
+ok(abs(ze - 0.15) < 0.02, 'en el borde de la lupa, al zoom del borde (%.2f)' % ze)
+vals = [math.hypot(*(lambda p_: (p_[0] - X, p_[1] - Y))(P.pt(fx + r_ / a, fy))) for r_ in range(0, int(1.3 * R), 4)]
+ok(all(b >= a_ - 1e-6 for a_, b in zip(vals, vals[1:])), 'sin retrocesos: nada se cruza')
 shot(win, 'n1_raton_25_75.png')
-ir(W * 0.9, H * 0.1)
+ir(W * 0.78, H * 0.1)
 P = lz._proy()
-it = next(w for w in lz.items if w['id'] == 'w10')           # en la 3.a pantalla, arriba a la derecha del mapa
-rr = P.rect(it['r'])
-ok(P.fx > 3840 and P.fy < 1080, 'al llevar el raton arriba a la derecha, el foco va a la 3.a pantalla (%.0f, %.0f)' % (P.fx, P.fy))
-shot(win, 'n2_raton_90_10.png')
-# el zoom del centro como mucho 100 %, y la periferia hasta 0 %
+ok(P.fx > 3840 and P.fy < 1080, 'con el raton arriba a la derecha, la lupa esta en la 3.a pantalla (%.0f, %.0f)' % (P.fx, P.fy))
+shot(win, 'n2_raton_78_10.png')
+# el zoom del centro como mucho 100 %, y el del borde hasta 0 %
 lz.set_nav_params({'centro': 0.5})
 esperar(lambda: not lz._timer.isActive(), 3)
 P = lz._proy()
-z = (P.pt(P.fx + 10, P.fy)[0] - P.pt(P.fx - 10, P.fy)[0]) / 20
+z = (P.pt(P.fx + 2, P.fy)[0] - P.pt(P.fx - 2, P.fy)[0]) / 4
 ok(abs(z - 0.5) < 0.02, 'zoom del centro al 50 %% (%.2f)' % z)
 lz.set_nav_params({'centro': 1.0, 'periferia': 0.0})
 esperar(lambda: not lz._timer.isActive(), 3)
 P = lz._proy()
-ze = (P.pt(B.left() + 10, P.fy)[0] - P.pt(B.left(), P.fy)[0]) / 10
-ok(ze < 0.01, 'periferia al 0 %%: lo mas lejano casi desaparece (%.3f)' % ze)
+ze = (P.pt(P.fx - 0.98 * R / a, P.fy)[0] - P.pt(P.fx - 0.99 * R / a, P.fy)[0]) / (0.01 * R / a)
+ok(ze < 0.01, 'borde al 0 %%: lo del borde de la lupa casi desaparece (%.3f)' % ze)
 lz.set_nav_params({'periferia': 0.15})
 # solo donde hay widgets
 lz.set_nav_params({'zona': 'widgets'})
@@ -150,8 +165,8 @@ esperar(lambda: not lz._timer.isActive(), 3)
 Bw = lz.dominio()
 ok(Bw.width() * Bw.height() < 0.8 * lz.mundo.width() * lz.mundo.height() and all(Bw.contains(QRectF(*w['r'])) for w in wids) and lz.mundo.contains(Bw),
    'solo donde hay widgets: un mapa mas peque\u00f1o (%.0fx%.0f) con todos ellos' % (Bw.width(), Bw.height()))
-P = lz._proy()
-ok(abs(P.pt(Bw.left(), Bw.top())[0]) < 0.5 and abs(P.pt(Bw.right(), Bw.bottom())[1] - H) < 0.5, 'y tambien llena la pantalla')
+a2 = lz._base()[0]
+ok(a2 > a and (a2 * Bw.width() > W - 30 or a2 * Bw.height() > H - 30), 'y se ve mas grande, llenando la pantalla')
 # suavidad: el foco no salta, se desliza
 lz.set_nav_params({'suave': 0.12})
 ir(W * 0.5, H * 0.5)
