@@ -172,7 +172,7 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
   Las imágenes de otro equipo solo se piden (suscripción) mientras se le está mirando en el mapa.
 - **`mesa`:**
   - `pantallas`: `r` y `a` (rectángulo y área útil) en el espacio de la mesa; `l` y `la` en coordenadas de Qt; `dpr`, `n` y `p` (la principal). Están ordenadas de izquierda a derecha.
-  - `widgets`, de abajo arriba: `id`, `nombre`, `r`, `l`, `p` (su pantalla), `top`, `z`, `padre` y `tienda`.
+  - `widgets`, de abajo arriba: `id`, `nombre`, `r`, `l`, `p` (su pantalla), `top`, `z`, `padre`, `tienda` y, desde el pack 249, `col` (el color de la nota, `#rrggbb`: el de sus cables en el mapa).
   - En Windows, `r` va en píxeles reales, como los coloca Windows (`nativo: true`). En macOS y Linux, en los puntos del sistema.
 - **Colocación de una copia** (`disp_lugar`):
   - Pantalla: la del mismo número si aquí hay tantas como allí; si no, la del mapa.
@@ -184,6 +184,9 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
   - Base: el mapa (`zona`) entero encajado en la pantalla sin deformar, con 14 px de margen: `X = ox + a·x`, `Y = oy + a·y`.
   - Alrededor del ratón, un círculo de radio `R = tam · min(ancho, alto)`. Un punto a distancia `r < R` del ratón (en la base) se lleva a `lado(r)` en la misma dirección. `lado` es el mismo de cada eje del pack 238 con `L = S = R`, zoom del centro `centro/a` y del borde `periferia/a` (como mucho 0,995). Fuera del círculo, nada cambia.
   - Pararse encima: si el ratón va a menos de 90 px/s durante 0,38 s sobre un widget (y la lupa ya está en su sitio), se entra en él. El widget sale a su zoom (`zl` o el 100 %, lo que quepa), con el punto que había bajo el ratón otra vez bajo el ratón, sin salirse de la pantalla. Se sale al pasar 24 px fuera de él.
+  - Desde el pack 249, `periferia` es el zoom del mapa fuera de la lupa (1 = tamaño real): `a = max(encaje, periferia · z100)`. En el eje en el que `a · B` no cabe (con sus 14 px de margen), el mapa se desplaza con el ratón: con el ratón en la fracción `u` de la pantalla (quitando un 2,5 % a cada lado), el borde izquierdo del mapa queda en `14 + u · (ancho − 28 − a · B)`. Dentro del círculo, `lado` tiene de zoom del centro `centro/a` y de valle `MAPA_VALLE = 0,35` (del zoom del mapa).
+  - Con los widgets de otro equipo (pack 249), pararse encima son 0,15 s y se entra y se sale sin animación.
+  - Los cables (pack 249): de cada widget a su `padre`, la curva en S de los del escritorio entre sus centros, con el color de cada nota avivado (`col`).
 
 ## La sincronización (desde el pack 240)
 - **Cada widget tiene un equipo «de casa»**, el que lo tiene en su set activo. Solo allí se coloca: su sitio, `enabled`, `parent_id` y `collapsed` no viajan como cambio. En los demás equipos, su copia vive en el mapa y se usa con `EspejoWindow`, una ventana que no entra en el set.

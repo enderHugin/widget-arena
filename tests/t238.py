@@ -139,7 +139,7 @@ for k_ in (1.0001, 1.3):
     X2, Y2 = P.pt(fx + k_ * R / a, fy)
     ok(abs(X2 - (ox + a * (fx + k_ * R / a))) < 0.5, 'fuera del circulo, nada cambia (%.2f R)' % k_)
 ze = (P.pt(fx + 0.99 * R / a, fy)[0] - P.pt(fx + 0.98 * R / a, fy)[0]) / (0.01 * R / a)
-ok(abs(ze - 0.15) < 0.02, 'en el borde de la lupa, al zoom del borde (%.2f)' % ze)
+ok(abs(ze - wa.MAPA_VALLE * a) < 0.02, 'justo antes del borde de la lupa, algo por debajo del zoom del mapa, para que quepa (%.2f) [PACK249]' % ze)
 vals = [math.hypot(*(lambda p_: (p_[0] - X, p_[1] - Y))(P.pt(fx + r_ / a, fy))) for r_ in range(0, int(1.3 * R), 4)]
 ok(all(b >= a_ - 1e-6 for a_, b in zip(vals, vals[1:])), 'sin retrocesos: nada se cruza')
 shot(win, 'n1_raton_25_75.png')
@@ -155,9 +155,7 @@ z = (P.pt(P.fx + 2, P.fy)[0] - P.pt(P.fx - 2, P.fy)[0]) / 4
 ok(abs(z - 0.5) < 0.02, 'zoom del centro al 50 %% (%.2f)' % z)
 lz.set_nav_params({'centro': 1.0, 'periferia': 0.0})
 esperar(lambda: not lz._timer.isActive(), 3)
-P = lz._proy()
-ze = (P.pt(P.fx - 0.98 * R / a, P.fy)[0] - P.pt(P.fx - 0.99 * R / a, P.fy)[0]) / (0.01 * R / a)
-ok(ze < 0.01, 'borde al 0 %%: lo del borde de la lupa casi desaparece (%.3f)' % ze)
+ok(abs(lz._base()[0] - a) < 1e-9, 'borde al 0 %%: el mapa, entero (el zoom del borde es el del mapa) [PACK249]')
 lz.set_nav_params({'periferia': 0.15})
 # solo donde hay widgets
 lz.set_nav_params({'zona': 'widgets'})
@@ -247,7 +245,7 @@ for _ in range(12):
 ok(lz.np['centro'] == 1.0, 'sin pasar del 100 %')
 app.sendEvent(lz, QWheelEvent(QPointF(500, 500), lz.mapToGlobal(QPointF(500, 500)), QPoint(0, 0), QPoint(0, -120), Qt.NoButton, Qt.ShiftModifier, Qt.NoScrollPhase, False))
 ok(abs(lz.np['periferia'] - max(0.0, p0 - 0.05)) < 1e-6, 'con Mayusculas, la de la periferia (%.2f -> %.2f)' % (p0, lz.np['periferia']))
-ok(lz.aviso is not None and 'periferia' in lz.aviso[0], 'y lo dice un momento arriba')
+ok(lz.aviso is not None and 'mapa' in lz.aviso[0], 'y lo dice un momento arriba (%s)' % lz.aviso[0])
 
 # ---- 5) el dialogo, en vivo, y Cancelar
 antes = dict(lz.np)

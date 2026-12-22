@@ -348,6 +348,7 @@
       cx.closePath();
     }
     cx.fill('nonzero');
+    cables(D, Pj);
     // widgets (de abajo arriba)
     const hit = [];
     for (const w of D.ws) {
@@ -380,6 +381,42 @@
     if (!Object.keys(D.e.imgs).length && D.ws.length) {
       cx.fillStyle = '#9aa0ad'; cx.font = '14px system-ui'; cx.textAlign = 'center';
       cx.fillText(D.e.info.online ? 'Pidiendo cómo se ve cada widget…' : 'Ese ordenador está apagado: se ve lo último que mandó', W / 2, H - 16);
+    }
+  }
+  // los cables de cada widget a su padre, como en el escritorio (la curva en S y los colores de las dos notas, avivados), debajo
+  function avivar(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    let r = 160, g = 160, b = 164;
+    if (m) { const n = parseInt(m[1], 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0, s = mx ? d / mx : 0, v = mx;
+    if (d) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    if (s > 0.08) s = Math.min(1, Math.max(s * 2, 0.55));
+    v = Math.min(1, Math.max(v, 0.9));
+    const f = k => { const t = (k + h) % 6; return v - v * s * Math.max(0, Math.min(t, 4 - t, 1)); };
+    return 'rgba(' + Math.round(f(5) * 255) + ',' + Math.round(f(3) * 255) + ',' + Math.round(f(1) * 255) + ',0.88)';
+  }
+  function cables(D, Pj) {
+    const por = {};
+    D.ws.forEach(w => { por[w.id] = w; });
+    cx.lineCap = 'round'; cx.lineJoin = 'round';
+    for (const w of D.ws) {
+      const pa = w.padre && por[w.padre];
+      if (!pa || pa === w) continue;
+      const ax = pa.r[0] + pa.r[2] / 2, ay = pa.r[1] + pa.r[3] / 2, bx = w.r[0] + w.r[2] / 2, by = w.r[1] + w.r[3] / 2;
+      const c1x = ax + (bx - ax) / 2, c2x = c1x, n = 24, pts = [];
+      for (let k = 0; k <= n; k++) {
+        const t = k / n, m = 1 - t;
+        pts.push(Pj.pt(m * m * m * ax + 3 * m * m * t * c1x + 3 * m * t * t * c2x + t * t * t * bx,
+                       m * m * m * ay + 3 * m * m * t * ay + 3 * m * t * t * by + t * t * t * by));
+      }
+      const g = cx.createLinearGradient(pts[0][0], pts[0][1], pts[n][0], pts[n][1]);
+      g.addColorStop(0.3, avivar(pa.col)); g.addColorStop(0.7, avivar(w.col));
+      cx.strokeStyle = g; cx.lineWidth = 2;
+      cx.beginPath();
+      pts.forEach((q, i) => i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]));
+      cx.stroke();
     }
   }
   function bajo(x, y) {

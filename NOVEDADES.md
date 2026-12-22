@@ -1,3 +1,12 @@
+## Pack 249 · 2026-12-22
+- **La lupa del mapa: el «Zoom del borde» es ahora el del mapa entero.**
+  - 100 % es el tamaño real. Si el mapa no cabe en la pantalla, se sale de ella, y al mover el ratón lo vas recorriendo: con el ratón en un borde de la pantalla ves ese borde del mapa.
+  - Antes, subir ese zoom encogía lo que se veía dentro de la lupa.
+  - Si lo pones más bajo de lo que hace falta para ver el mapa entero, se ve entero. Con Mayúsculas y la rueda del ratón también se cambia.
+- **Los widgets de otro PC se usan ahí mismo.** Al pararte encima ya están listos para escribir o hacer clic, sin animación, y al irte se cierran igual. La segunda vez salen antes, porque su copia se queda preparada.
+- **Con la lupa, pasar el ratón por un widget ya no le pone un recuadro ni su nombre encima.** En el mapa normal, con sus botones, siguen.
+- **Cables en el mapa y en la página del móvil**, entre cada widget y su padre, con los colores de las dos notas, como en el escritorio. Con la lupa se curvan como lo demás.
+
 ## Pack 248 · 2026-12-22
 - **Linux (Xfce): las notas ya no se quedan «siempre encima» sin estarlo.**
   - Al abrir el mapa de widgets, sobre todo en el modo sencillo (a pantalla completa), Xfce se llevaba todas las notas a la capa del mapa. Al cerrarlo se quedaban ahí, por encima de las demás ventanas. Activar y desactivar «Siempre encima» lo arreglaba solo hasta la vez siguiente.
