@@ -937,6 +937,29 @@ def _xcb():
         lib.xcb_flush.argtypes = [ctypes.c_void_p]
         lib.xcb_poll_for_event.restype = ctypes.c_void_p
         lib.xcb_poll_for_event.argtypes = [ctypes.c_void_p]
+        _V, _U32 = ctypes.c_void_p, ctypes.c_uint32                      # [PACK248] propiedades, orden de las ventanas y puntero
+
+        class _ScreenIt(ctypes.Structure):
+            _fields_ = [('data', ctypes.c_void_p), ('rem', ctypes.c_int), ('index', ctypes.c_int)]
+        lib.xcb_get_setup.restype = _V
+        lib.xcb_get_setup.argtypes = [_V]
+        lib.xcb_setup_roots_iterator.restype = _ScreenIt
+        lib.xcb_setup_roots_iterator.argtypes = [_V]
+        for _f, _a in (('xcb_query_pointer', [_V, _U32]), ('xcb_intern_atom', [_V, ctypes.c_uint8, ctypes.c_uint16, ctypes.c_char_p]),
+                       ('xcb_get_property', [_V, ctypes.c_uint8, _U32, _U32, _U32, _U32, _U32]),
+                       ('xcb_change_property', [_V, ctypes.c_uint8, _U32, _U32, _U32, ctypes.c_uint8, _U32, _V]),
+                       ('xcb_configure_window', [_V, _U32, ctypes.c_uint16, _V]), ('xcb_get_window_attributes', [_V, _U32]),
+                       ('xcb_get_input_focus', [_V]), ('xcb_send_event', [_V, ctypes.c_uint8, _U32, _U32, ctypes.c_char_p])):
+            getattr(lib, _f).restype = _Cookie
+            getattr(lib, _f).argtypes = _a
+        for _f in ('xcb_query_pointer_reply', 'xcb_intern_atom_reply', 'xcb_get_property_reply', 'xcb_get_window_attributes_reply',
+                   'xcb_get_input_focus_reply'):
+            getattr(lib, _f).restype = _V
+            getattr(lib, _f).argtypes = [_V, _Cookie, _V]
+        lib.xcb_get_property_value.restype = _V
+        lib.xcb_get_property_value.argtypes = [_V]
+        lib.xcb_get_property_value_length.restype = ctypes.c_int
+        lib.xcb_get_property_value_length.argtypes = [_V]
         libc = ctypes.CDLL(None)
         libc.free.argtypes = [ctypes.c_void_p]
         con = lib.xcb_connect(None, None)
@@ -951,7 +974,11 @@ def _xcb():
         except Exception as e:
             print("[xcb] sin la extension SHAPE: %s" % e)
             shp = None
-        _XCB = {'lib': lib, 'libc': libc, 'con': con, 'shape': shp}
+        _XCB = {'lib': lib, 'libc': libc, 'con': con, 'shape': shp, 'atomos': {}}
+        try:                                                             # [PACK248]
+            _XCB['raiz'] = ctypes.c_uint32.from_address(lib.xcb_setup_roots_iterator(lib.xcb_get_setup(con)).data).value
+        except Exception as e:
+            print("[xcb] sin la ventana raiz: %s" % e)
     except Exception as e:
         print("[xcb] no se pudo abrir la conexion propia: %s" % e)
     return _XCB
@@ -1018,6 +1045,235 @@ def _x11_forma_entrada(w):
     except Exception as e:
         print("[forma] no se pudo fijar la zona que recoge el raton: %s" % e)
         return False
+
+
+
+# ==== [PACK248] X11: el orden de las ventanas, como en Windows ====
+# En Xfce (xfwm4), una ventana de herramientas (las notas, los cables...) cuya "ventana padre" no es una ventana de verdad se trata como
+# "transitoria de todo su grupo": se pone siempre por encima de las ventanas normales del mismo programa y COGE SU CAPA. Al abrir el mapa
+# de widgets (una ventana normal) a pantalla completa, todas las notas pasaban a la capa de pantalla completa y se quedaban ahi al cerrarlo:
+# encima de todo, como si estuvieran en "siempre encima" (activarlo y desactivarlo lo arreglaba, porque la ventana se crea de nuevo). Con el
+# mapa a la vista, las notas lo tapaban. Y los cables no se podian poner "justo debajo" de una nota: el gestor no hace caso a eso con las
+# transitorias. Sin grupo, cada ventana va por su cuenta.
+class _XcbReply(ctypes.Structure):
+    _fields_ = [('response_type', ctypes.c_uint8), ('b1', ctypes.c_uint8), ('sequence', ctypes.c_uint16), ('length', ctypes.c_uint32)]
+
+
+class _XcbQP(ctypes.Structure):
+    _fields_ = [('response_type', ctypes.c_uint8), ('same_screen', ctypes.c_uint8), ('sequence', ctypes.c_uint16), ('length', ctypes.c_uint32),
+                ('root', ctypes.c_uint32), ('child', ctypes.c_uint32)]
+
+
+class _XcbAtom(ctypes.Structure):
+    _fields_ = [('response_type', ctypes.c_uint8), ('pad0', ctypes.c_uint8), ('sequence', ctypes.c_uint16), ('length', ctypes.c_uint32),
+                ('atom', ctypes.c_uint32)]
+
+
+class _XcbAttr(ctypes.Structure):
+    _fields_ = [('response_type', ctypes.c_uint8), ('backing_store', ctypes.c_uint8), ('sequence', ctypes.c_uint16), ('length', ctypes.c_uint32),
+                ('visual', ctypes.c_uint32), ('_class', ctypes.c_uint16), ('bit_gravity', ctypes.c_uint8), ('win_gravity', ctypes.c_uint8),
+                ('backing_planes', ctypes.c_uint32), ('backing_pixel', ctypes.c_uint32), ('save_under', ctypes.c_uint8),
+                ('map_is_installed', ctypes.c_uint8), ('map_state', ctypes.c_uint8), ('override_redirect', ctypes.c_uint8)]
+
+
+_X11_INTENTOS = {}
+
+
+def _xcb_listo():
+    """La conexion xcb propia con lo del [PACK248], o None."""
+    x = _xcb()
+    if not x or not x.get('raiz'):
+        return None
+    lib, libc, con = x['lib'], x['libc'], x['con']
+    while True:                                         # errores de antes (una ventana que ya no esta...): se tiran
+        ev = lib.xcb_poll_for_event(con)
+        if not ev:
+            break
+        libc.free(ev)
+    return x
+
+
+def _xcb_atomo(x, nombre):
+    a = x['atomos'].get(nombre)
+    if a is None:
+        b = nombre.encode('ascii')
+        r = x['lib'].xcb_intern_atom_reply(x['con'], x['lib'].xcb_intern_atom(x['con'], 0, len(b), b), None)
+        a = ctypes.cast(r, ctypes.POINTER(_XcbAtom)).contents.atom if r else 0
+        if r:
+            x['libc'].free(r)
+        x['atomos'][nombre] = a
+    return a
+
+
+def _xcb_prop(x, xid, atomo, tipo=0, largo=4096):
+    lib = x['lib']
+    r = lib.xcb_get_property_reply(x['con'], lib.xcb_get_property(x['con'], 0, xid, atomo, tipo, 0, largo), None)
+    if not r:
+        return None
+    try:
+        n = lib.xcb_get_property_value_length(r)
+        return ctypes.string_at(lib.xcb_get_property_value(r), n) if n > 0 else b''
+    finally:
+        x['libc'].free(r)
+
+
+def _xid(w):
+    """La ventana nativa de verdad (la de windowHandle(): tras volver a crearla, winId() del widget puede seguir dando la vieja)."""
+    try:
+        wh = w.windowHandle()
+        return int(wh.winId() if wh is not None else w.winId()) & 0xffffffff
+    except (RuntimeError, AttributeError):
+        return 0
+
+
+def _x11_sin_grupo(w):
+    """[PACK248] Quita a la ventana su grupo (WM_HINTS) justo ANTES de que se muestre (desde su showEvent, que Qt manda antes de pedirlo).
+    Se espera a que el servidor lo tenga (ida y vuelta): asi el gestor de ventanas ya la ve sin grupo al recibirla."""
+    if sys.platform in ('win32', 'darwin'):
+        return False
+    try:
+        if not _es_x11() or w.windowHandle() is None:
+            return False
+        x = _xcb_listo()
+        if not x:
+            return False
+        xid = _xid(w)
+        d = _xcb_prop(x, xid, 35, 35, 9)                 # WM_HINTS
+        if not d or len(d) < 36:
+            return False
+        import struct
+        v = list(struct.unpack('=9I', d[:36]))
+        if not (v[0] & 64):                              # WindowGroupHint
+            return True
+        v[0] &= ~64
+        v[8] = 0
+        buf = (ctypes.c_uint32 * 9)(*v)
+        x['lib'].xcb_change_property(x['con'], 0, xid, 35, 35, 32, 9, buf)
+        r = x['lib'].xcb_get_input_focus_reply(x['con'], x['lib'].xcb_get_input_focus(x['con']), None)
+        if r:
+            x['libc'].free(r)
+        return True
+    except Exception as e:
+        print("[grupo] no se pudo quitar el grupo de la ventana: %s" % e)
+        return False
+
+
+def _x11_pila():
+    """Las ventanas que lleva el gestor de ventanas, de abajo arriba (_NET_CLIENT_LIST_STACKING). None si no se sabe."""
+    try:
+        x = _xcb_listo()
+        if not x:
+            return None
+        d = _xcb_prop(x, x['raiz'], _xcb_atomo(x, '_NET_CLIENT_LIST_STACKING'), 33, 16384)
+        if not d:
+            return None
+        import struct
+        return list(struct.unpack('=%dI' % (len(d) // 4), d[:len(d) // 4 * 4]))
+    except Exception:
+        return None
+
+
+def _x11_visible(xid):
+    try:
+        x = _xcb_listo()
+        r = x['lib'].xcb_get_window_attributes_reply(x['con'], x['lib'].xcb_get_window_attributes(x['con'], xid), None)
+        if not r:
+            return False
+        try:
+            return ctypes.cast(r, ctypes.POINTER(_XcbAttr)).contents.map_state == 2
+        finally:
+            x['libc'].free(r)
+    except Exception:
+        return False
+
+
+def _x11_apilar(xid, hermana, modo):
+    """Pide al gestor de ventanas poner 'xid' justo encima (modo 0) o justo debajo (modo 1) de 'hermana' (0: arriba / abajo de su capa).
+    Como dice el ICCCM (4.1.5): con un ConfigureRequest a la raiz, porque el gestor ha metido cada ventana en un marco suyo y 'hermana'
+    ya no es de verdad su hermana (pedirlo a la ventana directamente da error y no hace nada)."""
+    x = _xcb_listo()
+    if not x:
+        return False
+    import struct
+    ev = struct.pack('=BBHIIIhhHHHH', 23, modo, 0, x['raiz'], xid, hermana or 0, 0, 0, 0, 0, 0, 64 | (32 if hermana else 0)) + b'\0' * 4
+    x['lib'].xcb_send_event(x['con'], 0, x['raiz'], (1 << 20) | (1 << 19), ev)      # SubstructureRedirect | SubstructureNotify
+    x['lib'].xcb_flush(x['con'])
+    return True
+
+
+def _x11_colocar(xid, ancla, encima, pila=None, entre=()):
+    """Pone la ventana 'xid' justo encima (o justo debajo) de 'ancla'. True si ya estaba (entre las dos solo puede haber las de 'entre');
+    False si se ha pedido ahora (el gestor lo hace enseguida) o si aun no se puede (la ventana es nueva y el gestor aun no la tiene)."""
+    L = pila if pila is not None else _x11_pila()
+    if not L or xid not in L or ancla not in L or xid == ancla:
+        return False
+    i, j = L.index(xid), L.index(ancla)
+    medio = L[j + 1:i] if encima else L[i + 1:j]
+    if (i > j if encima else i < j) and all(m in entre for m in medio):
+        _X11_INTENTOS.pop(xid, None)
+        return True
+    n = _X11_INTENTOS.get(xid, 0) + 1
+    _X11_INTENTOS[xid] = n
+    if len(_X11_INTENTOS) > 64:
+        _X11_INTENTOS.clear()
+    if n > 8 and n % 10:
+        return False                                     # (un gestor que no hace caso: se vuelve a pedir de vez en cuando)
+    if encima:
+        hermana, modo = ancla, 0
+    else:                                                # justo ENCIMA de la que la nota tiene debajo: en Xfce, "justo debajo de" no vale
+        resto = [v for v in L if v != xid]               # con las ventanas "transitorias del grupo" (las de herramientas lo son)
+        k = resto.index(ancla)
+        hermana, modo = (resto[k - 1], 0) if k > 0 else (ancla, 1)
+    if n > 2 and n % 2 == 1:
+        _x11_apilar(xid, 0, 1)                           # el gestor no sube la ultima que subio: abajo primero, y luego a su sitio
+    _x11_apilar(xid, hermana, modo)
+    return False
+
+
+def _x11_banda(xid, arriba):
+    """Pone o quita _NET_WM_STATE_ABOVE ("siempre encima") a una ventana que el gestor ya lleva, con el mensaje del estandar. Si se hiciera
+    cambiando las banderas de Qt, Qt crearia otra ventana nativa al volver a mostrarla (y con ella volveria el grupo). True si ya estaba."""
+    try:
+        x = _xcb_listo()
+        if not x:
+            return True
+        import struct
+        st, ab = _xcb_atomo(x, '_NET_WM_STATE'), _xcb_atomo(x, '_NET_WM_STATE_ABOVE')
+        d = _xcb_prop(x, xid, st, 4, 64) or b''
+        tiene = ab in struct.unpack('=%dI' % (len(d) // 4), d[:len(d) // 4 * 4])
+        if tiene == bool(arriba):
+            return True
+        ev = struct.pack('=BBHII5I', 33, 32, 0, xid, st, 1 if arriba else 0, ab, 0, 2, 0)
+        x['lib'].xcb_send_event(x['con'], 0, x['raiz'], (1 << 20) | (1 << 19), ev)
+        x['lib'].xcb_flush(x['con'])
+        return False
+    except Exception:
+        return True
+
+
+def _x11_bajo_raton(ids):
+    """La ventana de 'ids' que esta de verdad bajo el raton (respeta el orden y lo que recoge el raton cada ventana), 0 si es otra cosa
+    (otra aplicacion, el escritorio...), None si no se sabe."""
+    try:
+        x = _xcb_listo()
+        if not x:
+            return None
+        lib, w = x['lib'], x['raiz']
+        for _ in range(8):
+            r = lib.xcb_query_pointer_reply(x['con'], lib.xcb_query_pointer(x['con'], w), None)
+            if not r:
+                return None
+            q = ctypes.cast(r, ctypes.POINTER(_XcbQP)).contents
+            mismo, hijo = q.same_screen, q.child
+            x['libc'].free(r)
+            if not mismo or not hijo:
+                return 0
+            if hijo in ids:
+                return hijo
+            w = hijo
+        return 0
+    except Exception:
+        return None
 
 
 def _anota_ventana(que, quien):
@@ -1758,6 +2014,7 @@ class CrownWindow(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         if sys.platform != 'win32':
+            _x11_sin_grupo(self)                                                       # [PACK248]
             QTimer.singleShot(0, lambda: _x11_reaplicar_transparente(self))          # [PACK245] (la ventana nativa nueva se crea justo despues)
 
     def __init__(self, manager):
@@ -5924,6 +6181,7 @@ class StickerWindow(QMainWindow):
             self._screen_hook_obj = wh
             wh.screenChanged.connect(self._on_screen_changed)
         if sys.platform not in ('win32', 'darwin'):
+            _x11_sin_grupo(self)                                              # [PACK248] (antes de que se muestre de verdad)
             QTimer.singleShot(0, lambda: _x11_forma_entrada(self))          # [PACK245] (la ventana nativa puede ser nueva)
 
     def _on_screen_changed(self, screen):
@@ -6766,7 +7024,11 @@ class StickerWindow(QMainWindow):
             self._dragging_children_start = [w.pos() for w in self._dragging_children_windows]
             try:                                             # [PACK236] siempre encima: sus hijos normales, a la vista con el
                 if int(self.manager.get_cable_param('_tree_z')) == 0:
-                    self.manager._tree_raise_normals(self)
+                    if _es_x11() and self.always_on_top:
+                        self.manager._orden_win = self           # [PACK248] en X11, al soltar (ver orden_tras_clic)
+                        self.manager._orden_al_soltar = True
+                    else:
+                        self.manager._tree_raise_normals(self)
             except Exception as e_tn:
                 log_warn(self.widget_id, "Hijos normales al frente: %s" % e_tn)
             self.manager._split_diag = None                  # [PACK211] arrastre nuevo
@@ -12050,6 +12312,7 @@ class ConnectorOverlay(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         if sys.platform != 'win32':
+            _x11_sin_grupo(self)                                                       # [PACK248]
             QTimer.singleShot(0, lambda: _x11_reaplicar_transparente(self))          # [PACK245] (la ventana nativa nueva se crea justo despues)
 
     def __init__(self, manager):
@@ -13903,6 +14166,10 @@ class WidgetBrowserWindow(QMainWindow):
     """Navegador de widgets: arbol con miniaturas a la izquierda; a la derecha, las opciones del widget
     elegido, los ajustes globales (los mismos del menu tray) y los atajos de teclado."""
     THUMB = QSize(96, 64)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        _x11_sin_grupo(self)                   # [PACK248] (al subirla no se lleva consigo a todas las notas)
 
     def __init__(self, manager):
         super().__init__()
@@ -17487,7 +17754,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 247                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 248                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -27271,6 +27538,7 @@ class _ArrowOverlay(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         if sys.platform != 'win32':
+            _x11_sin_grupo(self)                                                       # [PACK248]
             QTimer.singleShot(0, lambda: _x11_reaplicar_transparente(self))          # [PACK245] (la ventana nativa nueva se crea justo despues)
 
     def __init__(self, layer):
@@ -28250,7 +28518,7 @@ class ConnectorOverlayGroup:
         try:
             if ov not in self.overlays.values() or ov.isVisible() or self._source_id or self._drag_id:
                 return
-            flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO | Qt.WindowStaysOnTopHint
+            flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO | (Qt.Widget if _es_x11() else Qt.WindowStaysOnTopHint)
             ov.setWindowFlags(flags)
             ov.setGeometry(ov.screen().geometry().x(), ov.screen().geometry().y(), 1, 1)
             ov.blank = True
@@ -32087,6 +32355,7 @@ class MapaWidgetsWindow(QWidget):
     # ---- abrir y cerrar
     def showEvent(self, e):
         super().showEvent(e)
+        _x11_sin_grupo(self)                   # [PACK248] (en Xfce, a pantalla completa se llevaba consigo a todas las notas)
         self._t_mesa.start(1000)
         self._t_cap.start(60)
         self._t_est.start(30000)
@@ -36499,12 +36768,22 @@ class WidgetManager(QObject):
         return "".join(c for c, f in (("C", Qt.ControlModifier), ("A", Qt.AltModifier),
                                       ("S", Qt.ShiftModifier), ("W", Qt.MetaModifier)) if m & f)
 
-    @staticmethod
-    def _native_root_at_cursor():
+    def _native_root_at_cursor(self):
         """[PACK70] HWND de la ventana raiz que Windows ve bajo el cursor (respeta el orden Z real y las ventanas de
-        otras aplicaciones; ignora las ventanas transparentes al raton). None si no se puede saber (no es Windows)."""
+        otras aplicaciones; ignora las ventanas transparentes al raton). None si no se puede saber (no es Windows).
+        [PACK248] En X11, la nota que de verdad esta bajo el raton (0 si encima hay otra cosa): antes una nota tapada por otra ventana
+        sacaba sus cables, su corona y sus flechas por encima de esa ventana al pasar el raton."""
         if sys.platform != "win32":
-            return None
+            if not _es_x11():
+                return None
+            ids = set()
+            for w in list(self.widgets.values()):
+                try:
+                    if w.isVisible():
+                        ids.add(_xid(w))
+                except RuntimeError:
+                    pass
+            return _x11_bajo_raton(ids)
         try:
             from ctypes import wintypes
             u = ctypes.windll.user32
@@ -36525,10 +36804,11 @@ class WidgetManager(QObject):
         """Id de la nota VISIBLE bajo el cursor (mascara de su forma y orden Z real: una nota tapada por otra ventana,
         p. ej. el navegador, no cuenta)."""
         self._prune_dead_windows()
+        cands = [(wid, w) for wid, w in self.widgets.items() if w.isVisible() and w.geometry().contains(pos)]
+        if not cands:
+            return None                  # [PACK248] (sin preguntar al sistema si no hay ninguna nota ahi)
         root = self._native_root_at_cursor()
-        for wid, w in self.widgets.items():
-            if not w.isVisible() or not w.geometry().contains(pos):
-                continue
+        for wid, w in cands:
             if root is not None:
                 try:
                     if int(w.winId()) != root:
@@ -38712,7 +38992,55 @@ class WidgetManager(QObject):
                     return
             except Exception as e:
                 log_warn("Manager", f"No se pudo ordenar el overlay con SetWindowPos: {e}")
+        if source_win is not None and _es_x11():
+            try:
+                hecho = self._x11_cables_bajo(source_win, ov)
+                if hecho is not None:
+                    if not hecho:
+                        QTimer.singleShot(40, self._cable_z_keep)       # el gestor de ventanas lo hace enseguida: se comprueba pronto
+                    return
+            except Exception as e:
+                log_warn("Manager", "No se pudieron ordenar los cables en X11: %s" % e)
         ov.lower()   # respaldo: al fondo de su banda, sin subir ninguna nota
+
+    def _x11_cables_bajo(self, source_win, ov):
+        """[PACK248] X11: la ventana de cables, justo debajo de la nota implicada mas baja (de su banda), y de las notas que esa tiene justo
+        debajo; nunca debajo de una ventana de otro programa que esas notas tienen detras. True si ya estaba, False si se ha pedido (o la
+        ventana aun es nueva para el gestor), None si no se puede saber (sin xcb)."""
+        L = _x11_pila()
+        if L is None:
+            return None
+        ovx = _xid(ov)
+        if ovx not in L:
+            return False
+        band = bool(source_win.always_on_top)
+        if not _x11_banda(ovx, band):
+            QTimer.singleShot(40, self._cable_z_keep)      # (cambia de capa: el orden se mira otra vez en cuanto el gestor la mueva)
+        rel = self._cable_related_ids(getattr(source_win, 'widget_id', None))
+        banda = {}
+        for k, w in list(self.widgets.items()):
+            try:
+                if w.isVisible() and bool(w.always_on_top) == band:
+                    banda[_xid(w)] = k
+            except RuntimeError:
+                pass
+        pos = {x: i for i, x in enumerate(L)}
+        inv = [x for x, k in banda.items() if (k in rel or k == source_win.widget_id) and x in pos]
+        if not inv:
+            return False
+        ancla = min(inv, key=pos.get)
+        propias = {_xid(o) for o in self.connector_overlay.overlays.values() if o.isVisible()}
+        if getattr(self, '_crown_win', None) is not None:
+            propias.add(_xid(self._crown_win))
+        i = pos[ancla] - 1
+        while i >= 0:
+            x = L[i]
+            if x in banda:
+                ancla = x
+            elif x not in propias and _x11_visible(x):
+                break                                   # una ventana de otro programa: los cables se quedan por ENCIMA de ella
+            i -= 1
+        return _x11_colocar(ovx, ancla, False, L, propias)
 
     def crown_sync(self, target_id, note_color, fade, base_op):
         """Coloca y pinta la corona (ventana propia) sobre la nota mas ancestral de 'target_id'."""
@@ -38806,6 +39134,17 @@ class WidgetManager(QObject):
                     return
             except Exception as e:
                 log_warn("Manager", f"No se pudo ordenar la corona con SetWindowPos: {e}")
+        if _es_x11():                                       # [PACK248] justo encima de su nota, no encima de todo
+            try:
+                L = _x11_pila()
+                if L is not None and _xid(cw) in L:
+                    _x11_banda(_xid(cw), bool(win.always_on_top))     # en la banda de su nota (sin volver a crear la ventana)
+                if L is not None:
+                    if not _x11_colocar(_xid(cw), _xid(win), True, L):
+                        QTimer.singleShot(40, self._crown_keep_z)
+                    return
+            except Exception as e:
+                log_warn("Manager", "No se pudo ordenar la corona en X11: %s" % e)
         if force_raise:
             cw.raise_()
 
@@ -38835,7 +39174,7 @@ class WidgetManager(QObject):
             self._cable_split_reset()                    # [PACK211]
         source_win = self.widgets.get(widget_id)
         flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO
-        if source_win is not None and source_win.always_on_top:
+        if source_win is not None and source_win.always_on_top and not _es_x11():          # [PACK248] (en X11, la banda la pone _x11_banda)
             flags |= Qt.WindowStaysOnTopHint
 
         grp.faint = bool(faint) and not is_drag
@@ -39355,7 +39694,7 @@ class WidgetManager(QObject):
 
     def _cable_z_keep(self):
         """Si el usuario sube / baja ventanas con los cables visibles, se recoloca el overlay bajo las notas implicadas."""
-        if sys.platform != 'win32':
+        if sys.platform != 'win32' and not _es_x11():
             self._cable_z_timer.stop()
             return
         grp = getattr(self, 'connector_overlay', None)

@@ -1,3 +1,12 @@
+## Pack 248 · 2026-12-22
+- **Linux (Xfce): las notas ya no se quedan «siempre encima» sin estarlo.**
+  - Al abrir el mapa de widgets, sobre todo en el modo sencillo (a pantalla completa), Xfce se llevaba todas las notas a la capa del mapa. Al cerrarlo se quedaban ahí, por encima de las demás ventanas. Activar y desactivar «Siempre encima» lo arreglaba solo hasta la vez siguiente.
+  - Con el mapa abierto, las notas además lo tapaban. Ahora el mapa se ve entero.
+- **Linux: los cables y la corona ya no salen por encima de otros programas.**
+  - Los cables van justo detrás de las notas que unen, y la corona justo encima de su nota, como en Windows.
+  - Pasar el ratón por donde hay una nota tapada por otra ventana ya no saca sus cables, su corona ni sus flechas.
+- **Linux: un widget «siempre encima» con hijos se arrastra entero.** Antes el arrastre se cortaba al primer paso y sus cables se quedaban a la vista. Ahora sus hijos se ponen delante al soltarlo.
+
 ## Pack 247 · 2026-12-22
 - **Tus widgets en el móvil (o en cualquier navegador).**
   - En el menú de Widget Arena, **Ver mis widgets en el móvil** enseña un QR. Escanéalo con el móvil y se abre una página con los widgets de tus ordenadores enlazados.
