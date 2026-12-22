@@ -1,3 +1,15 @@
+## Pack 247 · 2026-12-22
+- **Tus widgets en el móvil (o en cualquier navegador).**
+  - En el menú de Widget Arena, **Ver mis widgets en el móvil** enseña un QR. Escanéalo con el móvil y se abre una página con los widgets de tus ordenadores enlazados.
+  - Arriba eliges el ordenador (y, si tiene varias, una de sus pantallas). Con el dedo mueves la lupa redonda; tocando un widget, lo ves en grande.
+  - **Puedes escribir en tus notas desde el móvil.** El cambio llega a su ordenador en unos segundos, o en cuanto se encienda si está apagado. Allí la versión anterior queda en *Versiones anteriores*.
+  - La página recuerda tu grupo en ese móvil, así que la próxima vez basta con abrirla.
+- **Añadir dispositivos a distancia**, desde la página: *⋯ › Añadir otro dispositivo*.
+  - Otro móvil o una tableta: escanea el QR que enseña la página.
+  - Otro ordenador: la página te da un código corto; en ese ordenador, *Enlazar con otro ordenador*, y lo escribes.
+- No hace falta cuenta. Todo va cifrado con el código de tu grupo: el servidor por el que pasa no puede leer nada. Quien tenga tu QR o tu enlace puede ver y cambiar tus notas, así que no lo compartas.
+- Si este ordenador aún no estaba enlazado con ninguno, **Ver mis widgets en el móvil** crea su grupo.
+
 ## Pack 246 · 2026-12-22
 - **Linux (Xfce): las notas se arrastran a la primera.**
   - Al pulsar una nota que tiene familia, Widget Arena colocaba a su familia detrás en ese mismo instante. En Xfce, mover ventanas al frente les da el foco, así que la nota pulsada perdía el foco a mitad del clic y el arrastre se cancelaba: había que intentarlo dos o tres veces.

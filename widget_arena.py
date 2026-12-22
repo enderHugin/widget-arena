@@ -12696,6 +12696,7 @@ HOTKEY_COMMANDS = [
     ("open_browser", "Abrir el navegador de widgets", "Ctrl+Alt+B", True, False),
     ("open_map", "Abrir el mapa de widgets (y mis dispositivos)", "", True, False),          # [PACK237]
     ("ver_otro", "Ver mi otro ordenador", "", True, False),          # [PACK241]
+    ("ver_movil", "Ver mis widgets en el m\u00f3vil (QR)", "", True, False),          # [PACK247]
     ("toggle_all", "Mostrar / ocultar todos los widgets", "", False, False),
     ("add_widget", "Agregar nuevo widget (elegir uno de Mis widgets)", "", False, False),
     ("new_default", "Nuevo widget con el predeterminado", "", False, False),
@@ -13653,7 +13654,7 @@ class HotkeyManager(QObject):
                 m._osd("No hay ning\u00fan widget bajo el cursor ni usado antes")
                 return False
         table = {
-            "open_browser": m.show_browser, "toggle_all": m.toggle_all_visibility, "open_map": m.show_mapa, "ver_otro": m.ver_otro_ordenador,
+            "open_browser": m.show_browser, "toggle_all": m.toggle_all_visibility, "open_map": m.show_mapa, "ver_otro": m.ver_otro_ordenador, "ver_movil": m.show_ver_en_movil,
             "add_widget": m.show_template_chooser, "new_default": m.add_new_widget,
             "toggle_collapse_all": m.toggle_collapse_all, "reload_all": m.reload_all_widgets,
             "open_hotkeys": m.show_hotkeys, "cycle_sort": m.cycle_sort_mode,
@@ -17486,7 +17487,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 246                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 247                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -21245,7 +21246,7 @@ class DataHubWindow(QDialog):
         QTimer.singleShot(0, lambda: ([self.m.load_anything(p) for p in paths], self.refresh()))
 
 HOTKEY_GROUPS = {
-    "open_browser": "Aplicaci\u00f3n", "open_map": "Aplicaci\u00f3n", "ver_otro": "Aplicaci\u00f3n", "open_hotkeys": "Aplicaci\u00f3n", "toggle_console": "Aplicaci\u00f3n",
+    "open_browser": "Aplicaci\u00f3n", "open_map": "Aplicaci\u00f3n", "ver_otro": "Aplicaci\u00f3n", "ver_movil": "Aplicaci\u00f3n", "open_hotkeys": "Aplicaci\u00f3n", "toggle_console": "Aplicaci\u00f3n",
     "toggle_all": "Visibilidad y plegado", "show_all": "Visibilidad y plegado", "hide_all": "Visibilidad y plegado",
     "toggle_collapse_all": "Visibilidad y plegado", "collapse_all": "Visibilidad y plegado",
     "expand_all": "Visibilidad y plegado", "add_widget": "Crear y ordenar", "new_default": "Crear y ordenar",
@@ -29087,6 +29088,7 @@ class DispEnlace(QObject):
     _st = Signal(int, bool)
     en_linea = Signal()                  # [PACK240] cada vez que se conecta (la sincronizacion se suscribe y manda lo pendiente)
     otro_nuevo = Signal(str)             # [PACK241] aparece un equipo que no se conocia (al enlazar con un codigo corto, por ejemplo)
+    mirador_nuevo = Signal(str)          # [PACK247] alguien empieza a mirar este equipo (otro equipo o la pagina del movil)
     cita_lista = Signal(str)             # [PACK241] el codigo corto que este equipo ofrece (o '' si ya no vale)
     cita_hecha = Signal(bool, str)       # [PACK241] resultado de usar un codigo corto: (bien, texto para la persona)
     _cita_rx = Signal(bytes)
@@ -29393,6 +29395,7 @@ class DispEnlace(QObject):
                 if nuevo:
                     for v in self._img_pub.values():   # alguien empieza a mirar: todo se revisa pronto
                         v[1] = min(v[1], time.monotonic() - self.IMG_MIRADO)
+                    self.mirador_nuevo.emit(obj['de'])          # [PACK247]
             return
         nuevo = eq not in self.equipos
         e = self.equipos.setdefault(eq, {'info': {}, 'mesa': None, 'imgs': {}, 'rx': 0.0})
@@ -32264,6 +32267,7 @@ class SincroMotor(QObject):
         link.al_salir.append(self.borrar_lo_mio)
         link.en_linea.connect(self._en_linea)
         link.otro_nuevo.connect(lambda _eq: self._en_linea())          # [PACK241] el primer otro equipo: ahora si se manda todo
+        link.mirador_nuevo.connect(lambda _q: self._en_linea())       # [PACK247] o la pagina del movil, que tambien escribe en las notas
         if link.conectado():
             QTimer.singleShot(0, self._en_linea)
 
@@ -32373,7 +32377,7 @@ class SincroMotor(QObject):
         for sha in list(self._bajando):                 # lo que se estaba bajando, otra vez
             mq.subscribe([self._base() + 'a/' + sha + '/+'])
         yo = self.link.yo
-        if not self.link.equipos:                       # [PACK241] sin otros equipos en el grupo, no hace falta mandar nada todavia
+        if not (self.link.equipos or self.link.alguien_mira()):          # [PACK241] sin nadie mas en el grupo, no hace falta mandar nada [PACK247]
             self.cambiado.emit()
             return
         for wid, p in self.idx['propios'].items():      # lo de aqui que no se llego a publicar
@@ -32630,7 +32634,7 @@ class SincroMotor(QObject):
         self.idx['propios'][wid] = {'v': rec['v'], 'por': rec['por'], 'h': h, 't': rec['t'], 'activo': rec.get('activo', True),
                                     'pub': (self.idx['propios'].get(wid) or {}).get('pub', 0)}
         self.guardar()
-        if self.link.conectado() and self.link.equipos:
+        if self.link.conectado() and (self.link.equipos or self.link.alguien_mira()):          # [PACK247]
             self._enviar(yo, wid, rec)
         self.cambiado.emit()
 
@@ -32937,6 +32941,311 @@ class SincroVersionesDialog(QDialog):
             return
         self.mgr._osd("Versi\u00f3n %d recuperada" % self.vs[r][0], 2200)
         self.accept()
+
+
+# ==== [PACK247] Mis widgets en el movil (o en cualquier navegador): una pagina de la web del programa, enlazada con un QR ==========
+# La pagina (site/ver/) habla con tus equipos igual que ellos entre si: el mismo servidor de mensajes (por WebSocket), el mismo cifrado
+# con el codigo del grupo. Ve las mesas y las imagenes de los widgets, y escribe en las notas publicando una version nueva de su registro
+# de sincronizacion (la aplica el equipo de casa, que guarda la anterior en sus versiones). El QR lleva el codigo del grupo en la parte
+# de la direccion que va despues de "#", que el navegador no manda a ningun servidor.
+WEB_VER_URL = os.environ.get('WA_WEB_VER') or "https://enderhugin.github.io/widget-arena/ver/"
+
+
+def disp_web_enlace(codigo):
+    return WEB_VER_URL + '#' + disp_codigo_bonito(codigo)
+
+
+# ---- QR (modo byte, correccion M, versiones 1 a 10): lo mismo que site/ver/wa-nucleo.js
+_QR_ECC_M = [None, (1, 10), (1, 16), (1, 26), (2, 18), (2, 24), (4, 16), (4, 18), (4, 22), (5, 22), (5, 26)]
+_QR_TOTAL = [None, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346]
+_QR_ALIGN = [None, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]]
+
+
+def _qr_gf():
+    exp, log = [0] * 512, [0] * 256
+    x = 1
+    for i in range(255):
+        exp[i] = x
+        log[x] = i
+        x <<= 1
+        if x & 256:
+            x ^= 0x11D
+    for i in range(255, 512):
+        exp[i] = exp[i - 255]
+    return exp, log
+
+
+_QR_EXP, _QR_LOG = _qr_gf()
+
+
+def _qr_mul(a, b):
+    return _QR_EXP[_QR_LOG[a] + _QR_LOG[b]] if a and b else 0
+
+
+def _qr_divisor(n):
+    r = [1]
+    for i in range(n):
+        nr = [0] * (len(r) + 1)
+        for j, c in enumerate(r):
+            nr[j] ^= c
+            nr[j + 1] ^= _qr_mul(c, _QR_EXP[i])
+        r = nr
+    return r[1:]
+
+
+def _qr_resto(data, div):
+    res = [0] * len(div)
+    for b in data:
+        f = b ^ res.pop(0)
+        res.append(0)
+        for i, d in enumerate(div):
+            res[i] ^= _qr_mul(d, f)
+    return res
+
+
+def disp_qr(texto):
+    """La matriz (lista de filas de bool, True = negro) del QR de un texto (hasta unos 200 bytes)."""
+    datos = str(texto).encode('utf-8')
+    ver = 1
+    while ver <= 10:
+        nb, ec = _QR_ECC_M[ver]
+        if 4 + (8 if ver < 10 else 16) + len(datos) * 8 <= (_QR_TOTAL[ver] - nb * ec) * 8:
+            break
+        ver += 1
+    if ver > 10:
+        raise ValueError("demasiado largo para el QR")
+    nb, ec = _QR_ECC_M[ver]
+    ndata = _QR_TOTAL[ver] - nb * ec
+    bits = []
+
+    def pon(val, n):
+        bits.extend((val >> i) & 1 for i in range(n - 1, -1, -1))
+    pon(4, 4)
+    pon(len(datos), 8 if ver < 10 else 16)
+    for b in datos:
+        pon(b, 8)
+    pon(0, min(4, ndata * 8 - len(bits)))
+    while len(bits) % 8:
+        bits.append(0)
+    pad = 0xEC
+    while len(bits) < ndata * 8:
+        pon(pad, 8)
+        pad ^= 0xEC ^ 0x11
+    by = [int(''.join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8)]
+    cortos, lc, div = nb - ndata % nb, ndata // nb, _qr_divisor(ec)
+    bl, eb, o = [], [], 0
+    for i in range(nb):
+        l_ = lc + (0 if i < cortos else 1)
+        d = by[o:o + l_]
+        o += l_
+        bl.append(d)
+        eb.append(_qr_resto(d, div))
+    fin = [bl[j][i] for i in range(lc + 1) for j in range(nb) if i < len(bl[j])]
+    fin += [eb[j][i] for i in range(ec) for j in range(nb)]
+    n = 17 + 4 * ver
+    mod = [[False] * n for _ in range(n)]
+    fun = [[False] * n for _ in range(n)]
+
+    def put(x, y, d):
+        mod[y][x] = d
+        fun[y][x] = True
+    for i in range(n):
+        put(6, i, i % 2 == 0)
+        put(i, 6, i % 2 == 0)
+    for cx_, cy_ in ((3, 3), (n - 4, 3), (3, n - 4)):
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                x, y, d = cx_ + dx, cy_ + dy, max(abs(dx), abs(dy))
+                if 0 <= x < n and 0 <= y < n:
+                    put(x, y, d not in (2, 4))
+    al = _QR_ALIGN[ver]
+    for i in range(len(al)):
+        for j in range(len(al)):
+            if (i, j) in ((0, 0), (0, len(al) - 1), (len(al) - 1, 0)):
+                continue
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    put(al[i] + dx, al[j] + dy, max(abs(dx), abs(dy)) != 1)
+
+    def formato(mask):
+        d = mask                                       # correccion M = 00
+        rem = d
+        for _ in range(10):
+            rem = (rem << 1) ^ ((rem >> 9) * 0x537)
+        b = ((d << 10) | rem) ^ 0x5412
+        for i in range(6):
+            put(8, i, (b >> i) & 1 == 1)
+        put(8, 7, (b >> 6) & 1 == 1)
+        put(8, 8, (b >> 7) & 1 == 1)
+        put(7, 8, (b >> 8) & 1 == 1)
+        for i in range(9, 15):
+            put(14 - i, 8, (b >> i) & 1 == 1)
+        for i in range(8):
+            put(n - 1 - i, 8, (b >> i) & 1 == 1)
+        for i in range(8, 15):
+            put(8, n - 15 + i, (b >> i) & 1 == 1)
+        put(8, n - 8, True)
+    formato(0)
+    if ver >= 7:
+        rem = ver
+        for _ in range(12):
+            rem = (rem << 1) ^ ((rem >> 11) * 0x1F25)
+        b = (ver << 12) | rem
+        for i in range(18):
+            bit = (b >> i) & 1 == 1
+            a, c = n - 11 + i % 3, i // 3
+            put(a, c, bit)
+            put(c, a, bit)
+    i, tb = 0, len(fin) * 8
+    right = n - 1
+    while right >= 1:
+        if right == 6:
+            right = 5
+        for vert in range(n):
+            for j in range(2):
+                x = right - j
+                y = n - 1 - vert if ((right + 1) & 2) == 0 else vert
+                if not fun[y][x] and i < tb:
+                    mod[y][x] = (fin[i >> 3] >> (7 - (i & 7))) & 1 == 1
+                    i += 1
+        right -= 2
+
+    def inv(k, x, y):
+        return [(x + y) % 2 == 0, y % 2 == 0, x % 3 == 0, (x + y) % 3 == 0, (x // 3 + y // 2) % 2 == 0,
+                (x * y) % 2 + (x * y) % 3 == 0, ((x * y) % 2 + (x * y) % 3) % 2 == 0, ((x + y) % 2 + (x * y) % 3) % 2 == 0][k]
+
+    def enmascarar(k):
+        for y in range(n):
+            for x in range(n):
+                if not fun[y][x] and inv(k, x, y):
+                    mod[y][x] = not mod[y][x]
+
+    def penal():
+        p = 0
+        for pas in range(2):
+            for a in range(n):
+                run = 1
+                for b in range(1, n):
+                    c0 = mod[b][a] if pas else mod[a][b]
+                    c1 = mod[b - 1][a] if pas else mod[a][b - 1]
+                    if c0 == c1:
+                        run += 1
+                        if run == 5:
+                            p += 3
+                        elif run > 5:
+                            p += 1
+                    else:
+                        run = 1
+        for y in range(n - 1):
+            for x in range(n - 1):
+                c = mod[y][x]
+                if c == mod[y][x + 1] == mod[y + 1][x] == mod[y + 1][x + 1]:
+                    p += 3
+        pat = [True, False, True, True, True, False, True]
+        for a in range(n):
+            for b in range(n - 10):
+                for pas in (0, 1):
+                    def g(k):
+                        return mod[b + k][a] if pas else mod[a][b + k]
+                    if all(g(k) == pat[k] for k in range(7)):
+                        antes = not any(g(k) for k in range(7, 11))
+                        antes2 = b >= 4 and not any((mod[b - k][a] if pas else mod[a][b - k]) for k in range(1, 5))
+                        if antes or antes2:
+                            p += 40
+        osc = sum(1 for row in mod for c in row if c)
+        p += (abs(osc * 20 - n * n * 10) // (n * n)) * 10
+        return p
+    mejor, pm = 0, None
+    for k in range(8):
+        enmascarar(k)
+        formato(k)
+        pk = penal()
+        if pm is None or pk < pm:
+            pm, mejor = pk, k
+        enmascarar(k)
+    enmascarar(mejor)
+    formato(mejor)
+    return mod
+
+
+def disp_qr_pixmap(texto, lado=260):
+    """El QR como QPixmap (blanco con margen), con los modulos enteros (nitido)."""
+    m = disp_qr(texto)
+    n = len(m)
+    z = max(2, lado // (n + 8))
+    img = QImage((n + 8) * z, (n + 8) * z, QImage.Format_RGB32)
+    img.fill(QColor(255, 255, 255))
+    p = QPainter(img)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(0, 0, 0))
+    for y, fila in enumerate(m):
+        for x, c in enumerate(fila):
+            if c:
+                p.drawRect((x + 4) * z, (y + 4) * z, z, z)
+    p.end()
+    return QPixmap.fromImage(img)
+
+
+class VerEnMovilDialog(QDialog):
+    """[PACK247] Ver mis widgets en el movil: un QR que abre la pagina, ya enlazada con el grupo de este equipo (si no tiene grupo, lo crea)."""
+    def __init__(self, mgr, parent=None):
+        super().__init__(parent)
+        self.setStyleSheet(DIALOGO_CSS)
+        self.mgr = mgr
+        self.link = link = mgr.disp_link()
+        if not link.enlazado():
+            link.unirse(disp_codigo_nuevo())
+            QTimer.singleShot(200, mgr.disp_sync)
+        self.setWindowTitle("Ver mis widgets en el m\u00f3vil")
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+        t1 = QLabel("Escanea este QR con el m\u00f3vil. Se abre una p\u00e1gina con los widgets de tus ordenadores enlazados: puedes "
+                    "recorrerlos con la lupa y escribir en tus notas.")
+        t1.setWordWrap(True)
+        lay.addWidget(t1)
+        self.url = disp_web_enlace(link.cfg.get('codigo'))
+        self.l_qr = QLabel()
+        self.l_qr.setAlignment(Qt.AlignCenter)
+        self.l_qr.setPixmap(disp_qr_pixmap(self.url, 280))
+        lay.addWidget(self.l_qr)
+        self.l_url = QLabel(self.url)
+        self.l_url.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.l_url.setWordWrap(True)
+        self.l_url.setStyleSheet("color: #9aa0ad; font-size: 11px;")
+        lay.addWidget(self.l_url)
+        self.k_comp = QCheckBox("Ense\u00f1ar en la p\u00e1gina los widgets de este ordenador")
+        self.k_comp.setChecked(link.compartiendo())
+        self.k_comp.toggled.connect(link.set_compartir)
+        lay.addWidget(self.k_comp)
+        t2 = QLabel("Quien tenga este QR o el enlace puede ver y cambiar tus notas: no lo compartas. Va todo cifrado: el servidor "
+                    "por el que pasa no puede leer nada.")
+        t2.setWordWrap(True)
+        t2.setStyleSheet("color: #9aa0ad;")
+        lay.addWidget(t2)
+        fila = QHBoxLayout()
+        b_cp = QPushButton("Copiar el enlace")
+        b_cp.clicked.connect(self._copiar)
+        b_ab = QPushButton("Abrirla aqu\u00ed")
+        b_ab.setToolTip("Abre la p\u00e1gina en el navegador de este ordenador")
+        b_ab.clicked.connect(self._abrir)
+        b_ce = QPushButton("Cerrar")
+        b_ce.clicked.connect(self.accept)
+        fila.addWidget(b_cp)
+        fila.addWidget(b_ab)
+        fila.addStretch(1)
+        fila.addWidget(b_ce)
+        lay.addLayout(fila)
+
+    def _abrir(self):
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl(self.url))
+
+    def _copiar(self):
+        QApplication.clipboard().setText(self.url)
+        try:
+            self.mgr._osd("Enlace copiado", 1800)
+        except Exception:
+            pass
 
 
 # ==== [PACK237] fin =================================================================================================================
@@ -34472,6 +34781,10 @@ class WidgetManager(QObject):
         enl_action = QAction("Enlazar con otro ordenador...", self)
         enl_action.triggered.connect(lambda: self.show_enlazar())
         menu.addAction(enl_action)
+        movil_action = QAction("Ver mis widgets en el m\u00f3vil...", self)          # [PACK247]
+        movil_action.setToolTip("Un QR que abre en el m\u00f3vil una p\u00e1gina con tus widgets: recorrerlos con la lupa y escribir en tus notas")
+        movil_action.triggered.connect(lambda: self.show_ver_en_movil())
+        menu.addAction(movil_action)
         map_action = QAction("Mapa de widgets y mis dispositivos...", self)          # [PACK237]
         map_action.setToolTip("Tus pantallas y widgets en un mapa por el que moverte (con lupa), y los de tus otros equipos")
         map_action.triggered.connect(lambda: self.show_mapa())
@@ -34755,6 +35068,16 @@ class WidgetManager(QObject):
             par = getattr(self, '_mapa_win', None)
             d = self._enlazar_dlg = EnlazarDialog(self, par if (par is not None and par.isVisible()) else None)
             d.finished.connect(lambda _r: setattr(self, '_enlazar_dlg', None))
+        d.show()
+        bring_to_front(d)
+        return d
+
+    def show_ver_en_movil(self):
+        """[PACK247] El QR que abre en el movil la pagina con tus widgets (si este equipo no tiene grupo, lo crea)."""
+        d = getattr(self, '_movil_dlg', None)
+        if d is None:
+            d = self._movil_dlg = VerEnMovilDialog(self, None)
+            d.finished.connect(lambda _r: setattr(self, '_movil_dlg', None))
         d.show()
         bring_to_front(d)
         return d
@@ -35974,6 +36297,7 @@ class WidgetManager(QObject):
         menu.addMenu(wm)
         add("Ver mi otro ordenador", self.ver_otro_ordenador)          # [PACK241]
         add("Enlazar con otro ordenador...", self.show_enlazar)
+        add("Ver mis widgets en el m\u00f3vil...", self.show_ver_en_movil)          # [PACK247]
 
         sm = QMenu("Cambiar de set", menu)
         cur = self.current_profile_name

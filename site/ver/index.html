@@ -1,0 +1,557 @@
+<!-- index.html (site/ver) -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#181a1f">
+<title>Mis widgets · Widget Arena</title>
+<link rel="icon" href="../favicon.png">
+<style>
+  :root { --fondo: #181a1f; --panel: #23262d; --borde: #343844; --texto: #e8eaf0; --suave: #9aa0ad; --acento: #4aa3ff; --ok: #3fbf6f; --mal: #e5675c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fondo); color: var(--texto); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  button { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  button.prim { background: var(--acento); border-color: var(--acento); color: #07121f; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  input { font: inherit; color: var(--texto); background: #12141a; border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; width: 100%; }
+  #barra { position: fixed; left: 0; right: 0; top: 0; display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: linear-gradient(#181a1fee, #181a1f00); z-index: 5; flex-wrap: wrap; }
+  #barra[hidden] { display: none; }
+  #barra select { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 7px 8px; max-width: 46vw; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; }
+  .chip { padding: 5px 11px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+  .chip.si { background: var(--acento); border-color: var(--acento); color: #07121f; }
+  #estado { margin-left: auto; font-size: 13px; color: var(--suave); display: flex; align-items: center; gap: 6px; }
+  .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--mal); display: inline-block; }
+  .punto.on { background: var(--ok); }
+  #mapa { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #000c; padding: 8px 14px; border-radius: 10px; font-size: 14px; display: none; z-index: 9; max-width: 92vw; text-align: center; }
+  .capa { position: fixed; inset: 0; background: #0b0c10e6; display: none; z-index: 8; align-items: center; justify-content: center; padding: 14px; }
+  .capa.on { display: flex; }
+  .caja { background: var(--panel); border: 1px solid var(--borde); border-radius: 16px; padding: 18px; width: min(560px, 100%); max-height: 100%; overflow: auto; -webkit-user-select: text; user-select: text; touch-action: auto; }
+  .caja h2 { margin: 0 0 10px; font-size: 19px; }
+  .caja > p { margin: 8px 0; color: #cfd3dc; }
+  .hoja p { margin: 0 0 .35em; }
+  .fila { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  #vista .marco { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; max-height: 100%; }
+  #vista img { max-width: 94vw; max-height: 74vh; object-fit: contain; background: transparent; touch-action: auto; }
+  #vista .nombre { font-weight: 600; }
+  #editor .hoja { min-height: 38vh; max-height: 60vh; overflow: auto; border-radius: 12px; padding: 14px 16px; background: #fff9d6; color: #1f2737; outline: none;
+                 -webkit-user-select: text; user-select: text; touch-action: auto; font-size: 18px; }
+  #qr { background: #fff; padding: 12px; border-radius: 12px; display: block; margin: 8px auto; width: min(260px, 70vw); height: auto; image-rendering: pixelated; }
+  .codigo { font: 600 30px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 3px; text-align: center; margin: 10px 0; }
+  .peq { font-size: 13px; color: var(--suave); }
+  #inicio .caja { margin-top: 0; }
+  label.lin { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+  label.lin input[type=range] { flex: 1; }
+</style>
+</head>
+<body>
+<canvas id="mapa"></canvas>
+<div id="barra" hidden>
+  <select id="equipo" aria-label="Ordenador"></select>
+  <div class="chips" id="pantallas"></div>
+  <button id="b-mas" aria-label="Más opciones">⋯</button>
+  <span id="estado"><span class="punto" id="punto"></span><span id="estado-txt">Conectando…</span></span>
+</div>
+<div id="aviso"></div>
+
+<div class="capa" id="inicio">
+  <div class="caja">
+    <h2>Mis widgets</h2>
+    <p>Aquí ves los widgets de tus ordenadores, desde cualquier sitio, y puedes escribir en tus notas.</p>
+    <p>En tu ordenador, en el menú de Widget Arena (el icono junto al reloj), elige <b>Ver mis widgets en el móvil</b> y escanea el QR. O escribe aquí el código del grupo:</p>
+    <input id="i-codigo" placeholder="WA-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div class="fila"><button class="prim" id="b-entrar">Entrar</button></div>
+    <p class="peq" id="i-error"></p>
+    <p class="peq">Todo va cifrado de punta a punta con ese código: el servidor por el que pasa no puede leer nada. Quien tenga el código puede ver y cambiar tus notas, así que no lo compartas.</p>
+  </div>
+</div>
+
+<div class="capa" id="vista">
+  <div class="marco">
+    <div class="nombre" id="v-nombre"></div>
+    <img id="v-img" alt="">
+    <div class="fila"><button class="prim" id="v-escribir">✏️ Escribir</button><button id="v-cerrar">Cerrar</button></div>
+    <div class="peq" id="v-nota"></div>
+  </div>
+</div>
+
+<div class="capa" id="editor">
+  <div class="caja">
+    <h2 id="e-titulo">Escribir</h2>
+    <div class="hoja" id="e-hoja" contenteditable="true" spellcheck="true"></div>
+    <div class="fila"><button class="prim" id="e-guardar">Guardar</button><button id="e-cancelar">Cancelar</button></div>
+    <p class="peq">Se guarda en su ordenador (si está apagado, en cuanto se encienda). Allí, la versión anterior queda en <i>Versiones anteriores</i>.</p>
+  </div>
+</div>
+
+<div class="capa" id="menu">
+  <div class="caja">
+    <h2>Más opciones</h2>
+    <div class="fila"><button id="m-anadir">Añadir otro dispositivo</button><button id="m-lupa">La lupa</button></div>
+    <div class="fila"><button id="m-olvidar">Olvidar este grupo en este navegador</button><button id="m-cerrar">Cerrar</button></div>
+  </div>
+</div>
+
+<div class="capa" id="anadir">
+  <div class="caja">
+    <h2>Añadir otro dispositivo</h2>
+    <p><b>Un móvil o una tableta:</b> escanea este QR con él. Se abre esta página, ya enlazada.</p>
+    <canvas id="qr"></canvas>
+    <div class="fila"><button id="a-copiar">Copiar el enlace</button><button id="a-compartir">Compartir…</button></div>
+    <p style="margin-top:18px"><b>Otro ordenador:</b> en él, abre Widget Arena y, en su menú, <b>Enlazar con otro ordenador</b>. Escribe allí este código:</p>
+    <div class="codigo" id="a-codigo">—</div>
+    <div class="fila"><button id="a-cita">Darme un código</button></div>
+    <p class="peq" id="a-cita-txt">El código vale 10 minutos.</p>
+    <div class="fila"><button id="a-cerrar">Cerrar</button></div>
+  </div>
+</div>
+
+<div class="capa" id="lupa">
+  <div class="caja">
+    <h2>La lupa</h2>
+    <label class="lin">Tamaño <input type="range" id="l-tam" min="15" max="70"><span id="l-tam-v"></span></label>
+    <label class="lin">Aumento <input type="range" id="l-zoom" min="10" max="100"><span id="l-zoom-v"></span></label>
+    <p class="peq">Con el dedo, arrastra para mover la lupa (va un poco por encima del dedo, para que lo veas); toca un widget para abrirlo. Con ratón, la lupa sigue al ratón y un clic lo abre.</p>
+    <div class="fila"><button id="l-cerrar">Cerrar</button></div>
+  </div>
+</div>
+
+<script src="wa-nucleo.js"></script>
+<script>
+'use strict';
+(function () {
+  const $ = id => document.getElementById(id);
+  const P = new URLSearchParams(location.search);
+  const SERVIDOR = P.get('servidor') || 'wss://broker.hivemq.com:8884/mqtt';
+  const PREF = 'wa/v1/';
+  const guardado = (k, d) => { try { const v = localStorage.getItem('wa-ver-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const guardar = (k, v) => { try { localStorage.setItem('wa-ver-' + k, JSON.stringify(v)); } catch (e) {} };
+  const S = { codigo: null, k: null, mq: null, base: '', yo: guardado('yo', null), equipos: {}, sel: guardado('sel', null), pant: guardado('pant', -1),
+              tam: guardado('tam', 0.36), zoom: guardado('zoom', 0.5), F: null, abierto: null, cita: null, conocidos: new Set() };
+  if (!S.yo) { S.yo = 'web-' + WA.hex(WA.aleatorio(5)); guardar('yo', S.yo); }
+
+  function aviso(t, ms) {
+    const a = $('aviso'); a.textContent = t; a.style.display = 'block';
+    clearTimeout(aviso.t); aviso.t = setTimeout(() => { a.style.display = 'none'; }, ms || 3500);
+  }
+  const capa = (id, on) => $(id).classList.toggle('on', on);
+
+  // ------------------------------------------------------------------ el codigo: del QR (#...), de lo guardado o escrito
+  function empezar() {
+    let c = null;
+    if (location.hash.length > 1) {
+      c = WA.codigoForma(decodeURIComponent(location.hash.slice(1)));
+      history.replaceState(null, '', location.pathname + location.search);          // el codigo no se queda en la barra ni en el historial
+    }
+    c = c || WA.codigoForma(guardado('codigo', ''));
+    if (!c) { capa('inicio', true); return; }
+    entrar(c);
+  }
+  $('b-entrar').onclick = () => {
+    const c = WA.codigoForma($('i-codigo').value);
+    if (!c) { $('i-error').textContent = 'Ese código no está bien: tiene 20 letras o números después de «WA». Míralo otra vez.'; return; }
+    entrar(c);
+  };
+  $('i-codigo').addEventListener('keydown', e => { if (e.key === 'Enter') $('b-entrar').click(); });
+
+  function entrar(c) {
+    S.codigo = c; guardar('codigo', c);
+    S.k = WA.claves(c);
+    S.base = PREF + S.k.grupo + '/';
+    capa('inicio', false);
+    $('barra').hidden = false;
+    S.mq = new WA.Mqtt(SERVIDOR, llega, estado);
+    S.mq.subscribe([S.base + 'd/+/info', S.base + 'd/+/mesa', S.base + 'd/+/w/+']);
+    S.mq.start();
+    setInterval(mirar, 15000);
+    dibujar();
+  }
+  function estado(ok) {
+    $('punto').classList.toggle('on', ok);
+    $('estado-txt').textContent = ok ? 'Conectado' : 'Sin conexión…';
+    if (ok) { mirar(); if (S.cita && S.cita.vivo) publicarCita(); }
+  }
+
+  // ------------------------------------------------------------------ lo que llega
+  const cola = [];
+  let ocupado = false;
+  function llega(tema, datos, retenido) { cola.push([tema, datos.slice()]); if (!ocupado) procesar(); }
+  async function procesar() {
+    ocupado = true;
+    while (cola.length) {
+      const [tema, datos] = cola.shift();
+      try { await mensaje(tema, datos); } catch (e) { console.warn(tema, e); }
+    }
+    ocupado = false;
+  }
+  function eq(id) { return S.equipos[id] || (S.equipos[id] = { info: {}, mesa: null, imgs: {}, recs: {} }); }
+  async function mensaje(tema, datos) {
+    if (!tema.startsWith(S.base + 'd/')) return;
+    const p = tema.slice(S.base.length + 2).split('/'), id = p[0], tipo = p[1];
+    if (!id || id.startsWith('web-')) return;
+    if (!datos.length) {                                    // borrado
+      const e = S.equipos[id];
+      if (!e) return;
+      if (tipo === 'img' && p[2]) delete e.imgs[p[2]];
+      else if (tipo === 'mesa') e.mesa = null;
+      else if (tipo === 'info') delete S.equipos[id];
+      lista(); dibujar();
+      return;
+    }
+    const r = await WA.abrir(S.k, tema, datos);
+    if (!r) return;
+    const [obj, cuerpo] = r, e = eq(id);
+    if (tipo === 'info') {
+      e.info = Object.assign(e.info, obj);
+      if (S.cita && S.cita.vivo && !S.conocidos.has(id) && obj.online) citaCumplida(e);
+      S.conocidos.add(id);
+      lista();
+    } else if (tipo === 'mesa') {
+      e.mesa = obj; S.conocidos.add(id); lista();
+      if (id === S.sel) { pantallas(); dibujar(); }
+    } else if (tipo === 'img' && p[2]) {
+      const fmt = obj.fmt === 'png' ? 'image/png' : 'image/webp';
+      try {
+        const bmp = await createImageBitmap(new Blob([cuerpo], { type: fmt }));
+        const url = URL.createObjectURL(new Blob([cuerpo], { type: fmt }));
+        const ant = e.imgs[p[2]];
+        if (ant && ant.url) URL.revokeObjectURL(ant.url);
+        e.imgs[p[2]] = { h: obj.h, bmp, url };
+        if (S.abierto && S.abierto.eq === id && S.abierto.wid === p[2]) $('v-img').src = url;
+        dibujar();
+      } catch (err) { console.warn('imagen', err); }
+    } else if (tipo === 'w' && p[2]) {
+      const ant = e.recs[p[2]];
+      if (!ant || (obj.v || 0) > (ant.v || 0) || ((obj.v || 0) === (ant.v || 0) && String(obj.por || '') >= String(ant.por || ''))) e.recs[p[2]] = obj;
+      if (S.abierto && S.abierto.eq === id && S.abierto.wid === p[2]) { vistaBotones(); $('v-nombre').textContent = titulo(id, S.abierto.w); }
+    }
+  }
+
+  // ------------------------------------------------------------------ ordenadores y pantallas
+  function lista() {
+    const s = $('equipo'), ids = Object.keys(S.equipos).filter(i => S.equipos[i].mesa || S.equipos[i].info.nombre);
+    ids.sort((a, b) => nombre(a).localeCompare(nombre(b)));
+    if (!S.sel || !S.equipos[S.sel]) { const c = ids.find(i => S.equipos[i].mesa); if (c) elegir(c, true); }
+    s.innerHTML = '';
+    if (!ids.length) { const o = document.createElement('option'); o.textContent = 'Esperando a tus ordenadores…'; s.appendChild(o); return; }
+    for (const i of ids) {
+      const e = S.equipos[i], o = document.createElement('option');
+      o.value = i; o.textContent = (e.info.online ? '🟢 ' : '⚪ ') + nombre(i);
+      o.selected = i === S.sel;
+      s.appendChild(o);
+    }
+  }
+  const nombre = i => String((S.equipos[i] && (S.equipos[i].info.nombre || (S.equipos[i].mesa || {}).nombre)) || 'Ordenador').slice(0, 40);
+  $('equipo').onchange = e => elegir(e.target.value);
+  function elegir(i, auto) {
+    if (S.sel && S.sel !== i && S.mq) S.mq.unsubscribe([S.base + 'd/' + S.sel + '/img/+']);
+    if (S.sel !== i) S.pant = -1;
+    S.sel = i; guardar('sel', i);
+    if (S.mq) { S.mq.subscribe([S.base + 'd/' + i + '/img/+']); mirar(); }
+    S.F = null;
+    pantallas(); dibujar();
+  }
+  function mirar() {                                       // "te estoy mirando": manda sus imagenes (y sus notas) al dia
+    if (!S.mq || !S.mq.conectado || !S.sel) return;
+    const t = S.base + 'd/' + S.sel + '/mira';
+    WA.cerrar(S.k, t, { de: S.yo }).then(b => S.mq.publish(t, b, false));
+  }
+  function pantallas() {
+    const c = $('pantallas'); c.innerHTML = '';
+    const e = S.equipos[S.sel], ps = (e && e.mesa && e.mesa.pantallas) || [];
+    if (ps.length < 2) { S.pant = -1; return; }
+    if (S.pant >= ps.length) S.pant = -1;
+    const mk = (txt, val) => {
+      const b = document.createElement('button'); b.className = 'chip' + (S.pant === val ? ' si' : ''); b.textContent = txt;
+      b.onclick = () => { S.pant = val; guardar('pant', val); S.F = null; pantallas(); dibujar(); };
+      c.appendChild(b);
+    };
+    mk('Todas', -1);
+    ps.forEach((d, k) => mk(String(k + 1), k));
+  }
+
+  // ------------------------------------------------------------------ el mapa y la lupa redonda
+  const cv = $('mapa'), cx = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1, pinta = 0;
+  function tam() { dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; dibujar(); }
+  addEventListener('resize', tam);
+  function datos() {
+    const e = S.equipos[S.sel];
+    if (!e || !e.mesa) return null;
+    const ps = e.mesa.pantallas || [], solo = S.pant >= 0 && ps[S.pant] ? S.pant : -1;
+    const ws = (e.mesa.widgets || []).filter(w => solo < 0 || w.p === solo);
+    let B;
+    const une = (B, r) => !B ? [r[0], r[1], r[0] + r[2], r[1] + r[3]] : [Math.min(B[0], r[0]), Math.min(B[1], r[1]), Math.max(B[2], r[0] + r[2]), Math.max(B[3], r[1] + r[3])];
+    if (solo >= 0) B = une(B, ps[solo].r); else ps.forEach(d => { B = une(B, d.r); });
+    ws.forEach(w => { B = une(B, w.r); });                 // (un widget que sale de su pantalla tambien se ve entero)
+    if (!B) B = [0, 0, 1000, 700];
+    return { e, ps: solo >= 0 ? [ps[solo]] : ps, ws, B };
+  }
+  function proy(D) {
+    const pad = 12, top = 54, bw = Math.max(1, D.B[2] - D.B[0]), bh = Math.max(1, D.B[3] - D.B[1]);
+    const a = Math.min((W - 2 * pad) / bw, (H - top - pad) / bh);
+    const ox = (W - a * bw) / 2 - a * D.B[0], oy = top + (H - top - pad - a * bh) / 2 - a * D.B[1];
+    const R = Math.max(40, S.tam * Math.min(W, H)), F = S.F;
+    const Mc = Math.max(S.zoom, a) / a;                    // aumento en el centro (sobre el mapa entero)
+    let lado = null;
+    if (F && Mc > 1.001) {
+      let Pz = Math.min(0.995, Math.max(0.05, 0.6)), w = 2 * R * (1 - Pz) / (Mc - Pz);
+      if (w > R) { w = R; Pz = Math.max(0.02, 2 - Mc); }
+      const Sg = u => u - (u * u * u - u * u * u * u / 2);
+      lado = d => Pz * d + (Mc - Pz) * w * Sg(Math.min(d, w) / w);
+    }
+    const pt = (x, y) => {
+      let bx = ox + a * x, by = oy + a * y;
+      if (lado) {
+        const dx = bx - F[0], dy = by - F[1], d = Math.hypot(dx, dy);
+        if (d > 1e-6 && d < R) { const q = lado(d) / d; bx = F[0] + dx * q; by = F[1] + dy * q; }
+      }
+      return [bx, by];
+    };
+    const rect = r => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const fx of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) {
+        const q = pt(r[0] + r[2] * fx, r[1] + r[3] * fy);
+        x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]);
+      }
+      return [x0, y0, x1 - x0, y1 - y0];
+    };
+    return { a, ox, oy, R, F, lado, pt, rect };
+  }
+  function dibujar() { if (!pinta) pinta = requestAnimationFrame(() => { pinta = 0; pintar(); }); }
+  function pintar() {
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.fillStyle = '#181a1f'; cx.fillRect(0, 0, W, H);
+    const D = datos();
+    if (!D) {
+      cx.fillStyle = '#9aa0ad'; cx.font = '16px system-ui'; cx.textAlign = 'center';
+      cx.fillText(S.k ? (Object.keys(S.equipos).length ? 'Elige un ordenador arriba' : 'Esperando a tus ordenadores… (Widget Arena tiene que estar abierto en ellos)') : '', W / 2, H / 2);
+      return;
+    }
+    const Pj = proy(D);
+    D.Pj = Pj; S.D = D;
+    // pantallas: una mancha suave
+    cx.fillStyle = 'rgba(255,255,255,0.035)';
+    cx.beginPath();
+    for (const d of D.ps) {
+      const r = d.r, n = 10;
+      const pts = [];
+      for (let k = 0; k < n; k++) pts.push([r[0] + r[2] * k / n, r[1]]);
+      for (let k = 0; k < n; k++) pts.push([r[0] + r[2], r[1] + r[3] * k / n]);
+      for (let k = 0; k < n; k++) pts.push([r[0] + r[2] - r[2] * k / n, r[1] + r[3]]);
+      for (let k = 0; k < n; k++) pts.push([r[0], r[1] + r[3] - r[3] * k / n]);
+      pts.forEach((p, i) => { const q = Pj.pt(p[0], p[1]); i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); });
+      cx.closePath();
+    }
+    cx.fill('nonzero');
+    // widgets (de abajo arriba)
+    const hit = [];
+    for (const w of D.ws) {
+      const rr = Pj.rect(w.r);
+      if (rr[2] < 0.5 || rr[3] < 0.5) continue;
+      const im = D.e.imgs[w.id];
+      if (im && im.bmp) cx.drawImage(im.bmp, rr[0], rr[1], rr[2], rr[3]);
+      else {
+        cx.fillStyle = 'rgba(255,255,255,0.08)'; cx.strokeStyle = 'rgba(255,255,255,0.18)';
+        cx.beginPath(); cx.roundRect ? cx.roundRect(rr[0], rr[1], rr[2], rr[3], 6) : cx.rect(rr[0], rr[1], rr[2], rr[3]); cx.fill(); cx.stroke();
+      }
+      hit.push([w, rr]);
+    }
+    S.hit = hit;
+    // el nombre del que esta bajo el centro de la lupa
+    if (Pj.F) {
+      const h = bajo(Pj.F[0], Pj.F[1]);
+      if (h) {
+        const rr = h[1], t = titulo(S.sel, h[0]).slice(0, 40);
+        cx.font = '600 13px system-ui'; cx.textAlign = 'left';
+        const tw = cx.measureText(t).width + 14, x = Math.min(Math.max(4, rr[0]), W - tw - 4), y = Math.max(58, rr[1] - 26);
+        cx.fillStyle = 'rgba(0,0,0,0.65)'; cx.beginPath(); cx.roundRect ? cx.roundRect(x, y, tw, 22, 8) : cx.rect(x, y, tw, 22); cx.fill();
+        cx.fillStyle = '#fff'; cx.fillText(t, x + 7, y + 15);
+      }
+      if (Pj.lado) {
+        cx.strokeStyle = 'rgba(255,255,255,0.12)'; cx.lineWidth = 1;
+        cx.beginPath(); cx.arc(Pj.F[0], Pj.F[1], Pj.R, 0, Math.PI * 2); cx.stroke();
+      }
+    }
+    if (!Object.keys(D.e.imgs).length && D.ws.length) {
+      cx.fillStyle = '#9aa0ad'; cx.font = '14px system-ui'; cx.textAlign = 'center';
+      cx.fillText(D.e.info.online ? 'Pidiendo cómo se ve cada widget…' : 'Ese ordenador está apagado: se ve lo último que mandó', W / 2, H - 16);
+    }
+  }
+  function bajo(x, y) {
+    const h = S.hit || [];
+    for (let i = h.length - 1; i >= 0; i--) { const r = h[i][1]; if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) return h[i]; }
+    return null;
+  }
+
+  // ------------------------------------------------------------------ dedo y raton
+  let toque = null;
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    toque = { x: e.clientX, y: e.clientY, t: Date.now(), mov: false, tipo: e.pointerType };
+    if (e.pointerType === 'mouse') { S.F = [e.clientX, e.clientY]; dibujar(); }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && !toque) { S.F = [e.clientX, e.clientY]; dibujar(); return; }
+    if (!toque) return;
+    if (Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 8) toque.mov = true;
+    if (toque.mov || e.pointerType === 'mouse') {
+      S.F = [e.clientX, e.clientY - (e.pointerType === 'mouse' ? 0 : 70)];          // con el dedo, la lupa va un poco por encima
+      dibujar();
+    }
+  });
+  cv.addEventListener('pointerup', e => {
+    const t = toque; toque = null;
+    if (!t || t.mov || Date.now() - t.t > 600) return;
+    const h = bajo(e.clientX, e.clientY);
+    if (h) abrir(h[0]);
+  });
+  cv.addEventListener('pointercancel', () => { toque = null; });
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { /* la lupa se queda donde estaba */ } });
+
+  function titulo(id, w) {
+    const rec = (S.equipos[id] && S.equipos[id].recs[w.id]) || null, st = rec && rec.st;
+    if (st && st.custom_name) return String(st.custom_name).slice(0, 60);
+    const l1 = st && st.template_data && st.template_data.layer1;
+    if (l1 && l1.type === 'text' && l1.content) {
+      const t = (new DOMParser().parseFromString(l1.content, 'text/html').body.innerText || '').split('\n').map(x => x.trim()).find(x => x);
+      if (t) return t.slice(0, 60);
+    }
+    return String(w.nombre || '').slice(0, 60);
+  }
+
+  // ------------------------------------------------------------------ un widget abierto, y escribir en una nota
+  function abrir(w) {
+    S.abierto = { eq: S.sel, wid: w.id, w };
+    $('v-nombre').textContent = titulo(S.sel, w);
+    const im = S.equipos[S.sel].imgs[w.id];
+    $('v-img').src = im && im.url ? im.url : '';
+    vistaBotones();
+    capa('vista', true);
+  }
+  function editable(rec) {
+    if (!rec) return 'Preparando… (en unos segundos se podrá escribir)';
+    if (rec.tienda) return 'Este widget es de la tienda: no se cambia desde aquí.';
+    if (!rec.st) return 'Esta nota es demasiado grande para cambiarla desde aquí.';
+    const l1 = ((rec.st.template_data || {}).layer1) || {};
+    if (l1.type !== 'text') return 'Este widget no tiene texto que escribir.';
+    return '';
+  }
+  function vistaBotones() {
+    if (!S.abierto) return;
+    const rec = S.equipos[S.abierto.eq].recs[S.abierto.wid], por = editable(rec);
+    $('v-escribir').disabled = !!por;
+    $('v-nota').textContent = por;
+  }
+  $('v-cerrar').onclick = () => { S.abierto = null; capa('vista', false); };
+  $('v-escribir').onclick = () => {
+    const ab = S.abierto, rec = S.equipos[ab.eq].recs[ab.wid];
+    if (editable(rec)) return;
+    const l1 = rec.st.template_data.layer1, doc = new DOMParser().parseFromString(l1.content || '', 'text/html');
+    const hoja = $('e-hoja');
+    hoja.innerHTML = doc.body.innerHTML;
+    hoja.style.fontFamily = '"' + String(l1.font_family || 'system-ui').replace(/"/g, '') + '", system-ui, sans-serif';
+    hoja.style.color = l1.color || '#1f2737';
+    $('e-titulo').textContent = titulo(ab.eq, ab.w).slice(0, 50) || 'Escribir';
+    S.editando = { eq: ab.eq, wid: ab.wid, rec, doc };
+    capa('editor', true);
+    setTimeout(() => hoja.focus(), 50);
+  };
+  $('e-cancelar').onclick = () => { S.editando = null; capa('editor', false); };
+  $('e-guardar').onclick = async () => {
+    const ed = S.editando;
+    if (!ed) return;
+    ed.doc.body.innerHTML = $('e-hoja').innerHTML;
+    const html = '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd">\n' + ed.doc.documentElement.outerHTML;
+    const actual = S.equipos[ed.eq].recs[ed.wid] || ed.rec;
+    const rec = JSON.parse(JSON.stringify(actual));
+    rec.st.template_data.layer1.content = html;
+    rec.v = (actual.v || 0) + 1; rec.por = S.yo; rec.t = Math.floor(Date.now() / 1000); rec.h = 'web';
+    const tema = S.base + 'd/' + ed.eq + '/w/' + ed.wid;
+    const b = await WA.cerrar(S.k, tema, rec);
+    if (!S.mq.publish(tema, b, true)) { aviso('Sin conexión: no se ha guardado. Prueba otra vez en un momento.'); return; }
+    S.equipos[ed.eq].recs[ed.wid] = rec;
+    S.editando = null; capa('editor', false);
+    aviso(S.equipos[ed.eq].info.online ? 'Guardado. En unos segundos se verá en el ordenador.' : 'Guardado. Llegará al ordenador cuando se encienda.', 4500);
+  };
+
+  // ------------------------------------------------------------------ mas opciones
+  $('b-mas').onclick = () => capa('menu', true);
+  $('m-cerrar').onclick = () => capa('menu', false);
+  $('m-olvidar').onclick = () => {
+    if (!confirm('¿Olvidar el grupo en este navegador? Para volver, tendrás que escanear el QR otra vez.')) return;
+    ['codigo', 'sel', 'pant'].forEach(k => localStorage.removeItem('wa-ver-' + k));
+    location.reload();
+  };
+  $('m-lupa').onclick = () => {
+    capa('menu', false);
+    $('l-tam').value = Math.round(S.tam * 100); $('l-zoom').value = Math.round(S.zoom * 100);
+    const r = () => { $('l-tam-v').textContent = $('l-tam').value + ' %'; $('l-zoom-v').textContent = $('l-zoom').value + ' %'; };
+    r();
+    $('l-tam').oninput = () => { S.tam = $('l-tam').value / 100; guardar('tam', S.tam); r(); dibujar(); };
+    $('l-zoom').oninput = () => { S.zoom = $('l-zoom').value / 100; guardar('zoom', S.zoom); r(); dibujar(); };
+    capa('lupa', true);
+  };
+  $('l-cerrar').onclick = () => capa('lupa', false);
+  const enlace = () => location.origin + location.pathname + (location.search || '') + '#' + WA.codigoBonito(S.codigo);
+  $('m-anadir').onclick = () => {
+    capa('menu', false);
+    const m = WA.QR.generar(enlace()), n = m.length, q = 4, c = $('qr'), z = 8;
+    c.width = c.height = (n + 2 * q) * z;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x]) g.fillRect((x + q) * z, (y + q) * z, z, z);
+    $('a-compartir').hidden = !navigator.share;
+    capa('anadir', true);
+  };
+  $('a-cerrar').onclick = () => capa('anadir', false);
+  $('a-copiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(enlace()); aviso('Enlace copiado. Quien lo tenga puede ver tus widgets: mándatelo solo a ti.'); }
+    catch (e) { prompt('Copia este enlace:', enlace()); }
+  };
+  $('a-compartir').onclick = () => navigator.share({ title: 'Mis widgets', url: enlace() }).catch(() => {});
+
+  // ---- el codigo corto para otro ordenador (como "Enlazar con otro ordenador" en el programa)
+  $('a-cita').onclick = async () => {
+    $('a-cita').disabled = true; $('a-cita-txt').textContent = 'Preparando el código…';
+    try {
+      if (S.cita && S.cita.vivo) borrarCita();
+      const c = WA.citaNueva(), kc = await WA.citaClaves(c);
+      S.cita = { c, k: kc, hasta: Date.now() / 1000 + 600, vivo: true };
+      await publicarCita();
+      $('a-codigo').textContent = c.slice(0, 4) + ' ' + c.slice(4);
+      clearInterval(S.citaT);
+      S.citaT = setInterval(() => {
+        if (!S.cita || !S.cita.vivo) return clearInterval(S.citaT);
+        const quedan = Math.round(S.cita.hasta - Date.now() / 1000);
+        if (quedan <= 0) { borrarCita(); $('a-codigo').textContent = '—'; $('a-cita-txt').textContent = 'El código ha caducado. Pide otro si lo necesitas.'; return; }
+        $('a-cita-txt').textContent = 'Vale ' + Math.floor(quedan / 60) + ':' + String(quedan % 60).padStart(2, '0') + ' más. Cuando el otro ordenador se enlace, aparecerá arriba.';
+      }, 1000);
+    } catch (e) { $('a-cita-txt').textContent = 'No se ha podido preparar el código: ' + e.message; }
+    $('a-cita').disabled = false;
+  };
+  async function publicarCita() {
+    const ct = S.cita;
+    const b = await WA.cerrar(ct.k, ct.k.tema, { codigo: S.codigo, de: 'tu móvil', id: S.yo, hasta: Math.floor(ct.hasta) });
+    S.mq.publish(ct.k.tema, b, true);
+  }
+  function borrarCita() { if (S.cita && S.cita.vivo) { S.cita.vivo = false; S.mq.publish(S.cita.k.tema, new Uint8Array(0), true); } }
+  function citaCumplida(e) {
+    borrarCita();
+    $('a-codigo').textContent = '✓';
+    $('a-cita-txt').textContent = 'Enlazado con «' + String(e.info.nombre || 'otro ordenador').slice(0, 40) + '».';
+    aviso('Enlazado con «' + String(e.info.nombre || 'otro ordenador').slice(0, 40) + '».', 5000);
+  }
+  addEventListener('pagehide', () => { if (S.cita && S.cita.vivo) borrarCita(); });
+
+  window.WAVER = S;                                        // (para las pruebas)
+  tam();
+  empezar();
+})();
+</script>
+</body>
+</html>

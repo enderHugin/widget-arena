@@ -34,7 +34,7 @@ jobs:
       - name: Comprobaciones
         run: |
           for f in index.html sitemap.xml dl/install-windows.cmd dl/install-linux.sh dl/install-macos.zip dl/instalar-tim.cmd dl/instalar-widget-arena.desktop \
-                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip; do
+                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip ver/index.html ver/wa-nucleo.js; do
             test -f "_site/$f" || { echo "falta $f"; exit 1; }
           done
           python3 - <<'EOF'

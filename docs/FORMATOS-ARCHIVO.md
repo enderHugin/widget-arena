@@ -215,3 +215,18 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - **Quien escribe el código** se conecta aparte, lee ese mensaje y se une al grupo; si estaba en otro, sale de él. Si no lo encuentra en 15 s (`WA_CITA_ESPERA`), lo dice.
 - **Al terminar:** en cuanto aparece en el grupo un equipo nuevo, o cuando el código caduca, el mensaje se borra del servidor.
 - **Sin otro equipo en el grupo,** la sincronización guarda las versiones en local, pero no manda nada, tampoco imágenes. Al aparecer el primero, se manda todo.
+
+## La página «Mis widgets» (desde el pack 247)
+
+- Está en `site/ver/` y se publica en `<web>/ver/`. Son dos archivos: `index.html` y `wa-nucleo.js` (BLAKE2b, el cifrado del grupo, los mensajes, MQTT por WebSocket, scrypt y QR, sin dependencias).
+- **El enlace del QR** es `<web>/ver/#WA-XXXX-XXXX-XXXX-XXXX-XXXX`: el código del grupo va después de `#`, que el navegador no manda a ningún servidor. La página lo guarda en `localStorage` (`wa-ver-codigo`) y lo quita de la barra de direcciones.
+- **Servidor:** el mismo que los equipos, por WebSocket seguro: `wss://broker.hivemq.com:8884/mqtt`. Para pruebas, `?servidor=ws://…`.
+- **Identidad:** la página es `web-<10 hex>` (`wa-ver-yo`). No publica `info` ni `mesa`, así que no aparece como un equipo más.
+- **Lo que lee:**
+  - `d/+/info`, `d/+/mesa` y `d/+/w/+` (los registros de sincronización);
+  - `d/<equipo>/img/+` del equipo que se mira.
+- **Lo que escribe:**
+  - Cada 15 s, `d/<equipo>/mira` con `{"de": "web-…"}`, al equipo que mira. Mientras alguien mira, ese equipo publica sus imágenes y sus registros, aunque no haya otros equipos en el grupo.
+  - Al escribir en una nota, una versión nueva de su registro en `d/<casa>/w/<widget>` (retenido): `v` + 1, `por` = `web-…`, `t`, `h` = `"web"`, y `st.template_data.layer1.content` con el HTML nuevo. Las imágenes (`assets`) no cambian. La aplica el equipo de casa como cualquier cambio de otro equipo. Solo se ofrece en notas de texto con el estado dentro del registro (`st`, no `st_sha`) que no sean de la tienda.
+  - El código corto para otro ordenador, igual que `ofrecer_cita` del programa: `wa/v1/cita/<huella>`, retenido, con `{"codigo", "de", "id", "hasta"}`. Se borra al aparecer un equipo nuevo o a los 10 minutos.
+

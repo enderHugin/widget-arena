@@ -183,6 +183,8 @@ Es gratis y sin anuncios. Si te resulta útil, puedes apoyar el proyecto:
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Apoyar-ff5e5b?logo=ko-fi&logoColor=white&style=for-the-badge)](https://ko-fi.com/jaimeluisolguinmesina)
 
+**En el móvil:** en el menú de Widget Arena, *Ver mis widgets en el móvil* enseña un QR que abre `<web>/ver/`, una página para ver tus widgets con la lupa y escribir en tus notas. Va cifrada con el código de tu grupo y no hace falta cuenta.
+
 **Linux con Wayland** (GNOME o KDE en Debian 12, Ubuntu, Fedora…): Widget Arena se abre con XWayland (`QT_QPA_PLATFORM=xcb;wayland`), porque en Wayland un programa no puede colocar sus ventanas. Si XWayland no está, se abre con Wayland. Para forzar Wayland: `WIDGET_ARENA_WAYLAND=1`.
 
 ## Si algo no funciona: los registros
