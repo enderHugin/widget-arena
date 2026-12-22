@@ -1,3 +1,8 @@
+## Pack 246 · 2026-12-22
+- **Linux (Xfce): las notas se arrastran a la primera.**
+  - Al pulsar una nota que tiene familia, Widget Arena colocaba a su familia detrás en ese mismo instante. En Xfce, mover ventanas al frente les da el foco, así que la nota pulsada perdía el foco a mitad del clic y el arrastre se cancelaba: había que intentarlo dos o tres veces.
+  - Ahora la familia se coloca un momento después del clic, o al soltar si estás arrastrando.
+
 ## Pack 245 · 2026-12-22
 - **Linux con Xfce (y otros escritorios X11): se acabaron los cuelgues de 20 a 150 segundos.**
   - En Xfce, cuando un programa sube una de sus ventanas, el escritorio le da el foco. Widget Arena, al recibir el foco en una nota, ordena su familia: sube a los hijos y pone al padre encima del hijo. Cada una de esas subidas le daba el foco a otra nota, que volvía a ordenar la suya, y así miles de veces por segundo.

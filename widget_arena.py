@@ -880,6 +880,14 @@ _EV_CUENTA = {'entradas': 0, 'salidas': 0}                 # [PACK244] avisos de
 _VENTANAS_ULT = _pcoll.deque(maxlen=40)                     # [PACK244] (hora, que, quien): subidas y activaciones de ventanas
 
 
+def _boton_izquierdo():
+    """[PACK246] True si el boton izquierdo del raton esta pulsado (segun los eventos que Qt ya ha atendido)."""
+    try:
+        return bool(QGuiApplication.mouseButtons() & Qt.LeftButton)
+    except Exception:
+        return False
+
+
 def _es_x11():
     try:
         return QGuiApplication.platformName() == 'xcb'
@@ -6814,6 +6822,8 @@ class StickerWindow(QMainWindow):
             child_window._save_changes_to_manager()
 
     def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and getattr(self.manager, '_orden_al_soltar', False):          # [PACK246]
+            QTimer.singleShot(60, self.manager._orden_aplicar)
         if event.button() == Qt.LeftButton and getattr(self, '_arrow_drag', False):          # [PACK189]
             self._arrow_drag = False
             self.manager.arrow_drag_end(event.globalPosition().toPoint())
@@ -9351,8 +9361,11 @@ class StickerWindow(QMainWindow):
             if event.type() == QEvent.ActivationChange and self.isActiveWindow() and self.manager.activacion_propia(self):
                 return                                      # [PACK245] la provoco el propio programa al ordenar: no se reordena otra vez
             if event.type() == QEvent.ActivationChange and self.isActiveWindow():
-                self.manager.veil_raised(self, True)
-                self.manager._arrow_raise_due = True          # [PACK198] la ventana de flechas vuelve a ponerse encima
+                if _es_x11():
+                    self.manager.orden_tras_clic(self)         # [PACK246] en X11, no en mitad del clic (cancelaria el arrastre)
+                else:
+                    self.manager.veil_raised(self, True)
+                    self.manager._arrow_raise_due = True          # [PACK198] la ventana de flechas vuelve a ponerse encima
         except Exception:
             pass
 
@@ -17473,7 +17486,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 245                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 246                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -41570,6 +41583,48 @@ class WidgetManager(QObject):
             win.raise_()
         finally:
             self._tree_raising = False
+
+    ORDEN_TRAS_CLIC_MS = 450
+
+    def orden_tras_clic(self, win):
+        """[PACK246] En X11, una nota que el usuario activa (con un clic, normalmente) pone su familia en bloque detras de ella. Pero subir
+        ventanas le da el foco a cada una (Xfce), y si eso pasa mientras se pulsa la nota, la nota pierde el foco y el arrastre se cancela:
+        "no la cogia" a la primera. Asi que se hace un momento despues; y si el boton sigue pulsado (se esta arrastrando), al soltar."""
+        self._orden_win = win
+        t = getattr(self, '_orden_t', None)
+        if t is None:
+            t = self._orden_t = QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(self._orden_aplicar)
+        try:
+            ms = max(self.ORDEN_TRAS_CLIC_MS, QApplication.doubleClickInterval() + 50)
+        except Exception:
+            ms = self.ORDEN_TRAS_CLIC_MS
+        t.start(ms)                                         # (pasado el doble clic: entre los dos clics tampoco se toca el foco)
+
+    def _orden_aplicar(self):
+        win = getattr(self, '_orden_win', None)
+        if win is None:
+            return
+        try:
+            vivo = win.isVisible() and not getattr(win, '_is_closing', False)
+        except RuntimeError:
+            vivo = False
+        if not vivo:
+            self._orden_win = None
+            self._orden_al_soltar = False
+            return
+        if _boton_izquierdo():
+            self._orden_al_soltar = True                    # arrastrando: al soltar
+            return
+        self._orden_win = None
+        self._orden_al_soltar = False
+        if not win.isActiveWindow():
+            return                                          # entretanto se activo otra: ya se ordeno por ella
+        self._foco_querido = (win, time.monotonic())        # las activaciones que provoque este orden son del programa
+        self._foco_vueltas = 0
+        self.veil_raised(win, True)
+        self._arrow_raise_due = True
 
     def activacion_propia(self, win):
         """[PACK245] En X11 (Xfce y otros), subir una ventana le da el foco si el programa ya lo tenia. Asi, al ordenar una familia (subir los
