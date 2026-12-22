@@ -873,8 +873,143 @@ def _log(level, component, msg):
 def log_info(comp, msg): _log('INFO', comp, msg)
 
 import collections as _pcoll
+# [PACK245] Ventanas auxiliares (cables, corona, avisos...): no aceptan el foco. En X11 (p. ej. Xfce), subir una ventana que lo acepta
+# le da el foco: la nota en la que se escribia lo perdia. En Windows no cambia nada.
+_NO_FOCO = Qt.Widget if sys.platform == 'win32' else Qt.WindowDoesNotAcceptFocus
 _EV_CUENTA = {'entradas': 0, 'salidas': 0}                 # [PACK244] avisos de entrada/salida del raton en las notas
 _VENTANAS_ULT = _pcoll.deque(maxlen=40)                     # [PACK244] (hora, que, quien): subidas y activaciones de ventanas
+
+
+def _es_x11():
+    try:
+        return QGuiApplication.platformName() == 'xcb'
+    except Exception:
+        return False
+
+
+def _x11_reaplicar_transparente(w):
+    """[PACK245] En X11, Qt 6 olvida el "no recibe el raton" (WindowTransparentForInput) al volver a crear la ventana nativa tras cambiar
+    sus banderas: toda su superficie recoge el raton y los clics. La de los cables, a pantalla completa, tapaba asi todas las notas (los
+    clics no llegaban y el raton "entraba y salia" sin parar). Se reaplica al mostrarla, en cuanto existe la ventana nativa nueva (justo
+    despues del showEvent). En Windows no hace falta."""
+    if sys.platform == 'win32':
+        return
+    try:
+        if not w.isVisible():
+            return
+        wh = w.windowHandle()
+        if wh is not None and (wh.flags() & Qt.WindowTransparentForInput):
+            wh.setFlag(Qt.WindowTransparentForInput, False)
+            wh.setFlag(Qt.WindowTransparentForInput, True)
+    except Exception:
+        pass
+
+
+_XCB = None
+
+
+def _xcb():
+    """[PACK245] Conexion xcb propia (para el foco sin subir y la zona que recoge el raton). None/False si no hay X11 o algo falla."""
+    global _XCB
+    if _XCB is not None:
+        return _XCB
+    _XCB = False
+    try:
+        import ctypes
+        import ctypes.util
+        lib = ctypes.CDLL(ctypes.util.find_library('xcb') or 'libxcb.so.1')
+
+        class _Cookie(ctypes.Structure):
+            _fields_ = [('sequence', ctypes.c_uint)]
+        lib.xcb_connect.restype = ctypes.c_void_p
+        lib.xcb_connect.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
+        lib.xcb_connection_has_error.argtypes = [ctypes.c_void_p]
+        lib.xcb_set_input_focus.restype = _Cookie
+        lib.xcb_set_input_focus.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint32, ctypes.c_uint32]
+        lib.xcb_flush.argtypes = [ctypes.c_void_p]
+        lib.xcb_poll_for_event.restype = ctypes.c_void_p
+        lib.xcb_poll_for_event.argtypes = [ctypes.c_void_p]
+        libc = ctypes.CDLL(None)
+        libc.free.argtypes = [ctypes.c_void_p]
+        con = lib.xcb_connect(None, None)
+        if not con or lib.xcb_connection_has_error(con):
+            return _XCB
+        shp = None
+        try:
+            shp = ctypes.CDLL(ctypes.util.find_library('xcb-shape') or 'libxcb-shape.so.0')
+            shp.xcb_shape_rectangles.restype = _Cookie
+            shp.xcb_shape_rectangles.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint8, ctypes.c_uint8, ctypes.c_uint32,
+                                                 ctypes.c_int16, ctypes.c_int16, ctypes.c_uint32, ctypes.c_void_p]
+        except Exception as e:
+            print("[xcb] sin la extension SHAPE: %s" % e)
+            shp = None
+        _XCB = {'lib': lib, 'libc': libc, 'con': con, 'shape': shp}
+    except Exception as e:
+        print("[xcb] no se pudo abrir la conexion propia: %s" % e)
+    return _XCB
+
+
+def _x11_foco(winid):
+    """[PACK245] En X11, da el foco a una ventana SIN subirla (pedirselo al gestor de ventanas la sube, y eso deshace el orden de la familia).
+    Por la conexion xcb propia: si algo falla (la ventana ya no esta...), el error llega como un evento que se descarta."""
+    try:
+        x = _xcb()
+        if not x:
+            return False
+        lib, libc, con = x['lib'], x['libc'], x['con']
+        while True:                                     # errores de antes (p. ej. una ventana que ya no estaba): se tiran
+            ev = lib.xcb_poll_for_event(con)
+            if not ev:
+                break
+            libc.free(ev)
+        lib.xcb_set_input_focus(con, 2, int(winid) & 0xffffffff, 0)       # XCB_INPUT_FOCUS_PARENT, XCB_CURRENT_TIME
+        lib.xcb_flush(con)
+        return True
+    except Exception as e:
+        print("[foco] no se pudo dar el foco sin subir la ventana: %s" % e)
+        return False
+
+
+def _x11_forma_entrada(w):
+    """[PACK245] En X11, una nota solo recoge el raton por la parte que agarra (su zona _hit_win), como en Windows (HTTRANSPARENT): sus
+    margenes transparentes (la ventana es mas grande que la nota que se ve) ya no se tragan los clics ni el paso del raton de la nota de
+    debajo. Por la extension SHAPE, en una conexion xcb propia. Se recuerda lo ultimo aplicado a cada ventana nativa."""
+    if sys.platform in ('win32', 'darwin'):
+        return False
+    try:
+        if not _es_x11() or not w.isVisible():
+            return False
+        wh = w.windowHandle()
+        if wh is None:
+            return False
+        xid = int(wh.winId())
+        reg = getattr(w, '_hit_win', None)
+        dpr = float(w.devicePixelRatioF() or 1.0)
+        if reg is None:
+            rs = [(0, 0, int(round(w.width() * dpr)), int(round(w.height() * dpr)))]
+        else:
+            rs = []
+            for r in reg:
+                x0, y0 = int(r.x() * dpr), int(r.y() * dpr)
+                rs.append((x0, y0, max(1, int((r.x() + r.width()) * dpr + 0.999) - x0), max(1, int((r.y() + r.height()) * dpr + 0.999) - y0)))
+        clave = (xid, tuple(rs))
+        if getattr(w, '_x11_forma', None) == clave:
+            return True
+        x = _xcb()
+        if not x or not x.get('shape'):
+            return False
+        import ctypes
+
+        class _Rect(ctypes.Structure):
+            _fields_ = [('x', ctypes.c_int16), ('y', ctypes.c_int16), ('width', ctypes.c_uint16), ('height', ctypes.c_uint16)]
+        arr = (_Rect * max(1, len(rs)))(*[_Rect(*r) for r in rs])
+        x['shape'].xcb_shape_rectangles(x['con'], 0, 2, 0, xid & 0xffffffff, 0, 0, len(rs), arr)     # SET, INPUT, UNSORTED
+        x['lib'].xcb_flush(x['con'])
+        w._x11_forma = clave
+        return True
+    except Exception as e:
+        print("[forma] no se pudo fijar la zona que recoge el raton: %s" % e)
+        return False
 
 
 def _anota_ventana(que, quien):
@@ -1612,10 +1747,15 @@ class CrownWindow(QWidget):
     """Ventana propia (translucida, transparente al raton) que dibuja la corona. Se coloca en el orden Z justo ENCIMA
     de la nota raiz, mientras los cables siguen por debajo de todas las notas."""
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        if sys.platform != 'win32':
+            QTimer.singleShot(0, lambda: _x11_reaplicar_transparente(self))          # [PACK245] (la ventana nativa nueva se crea justo despues)
+
     def __init__(self, manager):
         super().__init__()
         self.manager = manager
-        self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput)
+        self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self._st = None
@@ -5573,11 +5713,13 @@ class StickerWindow(QMainWindow):
             # [PACK167] la zona que agarra ya NO recorta la ventana (eso quitaba las sutilezas de los widgets translucidos): se guarda y se consulta
             self._hit_win = QRegion(window_mask)
             self.clearMask()
+            _x11_forma_entrada(self)                    # [PACK245] en X11, solo esa zona recoge el raton
         
         except Exception as e:
             log_error(f"{self.widget_id} Mask", f"Fallo al crear la mascara: {e}")
             self._hit_win = None
             self.clearMask()
+            _x11_forma_entrada(self)
 
     def _l1_exact_hit(self):
         """[PACK173] Zona (coordenadas de la capa 1) que agarra un marco dibujado por el programa: su silueta exacta (aro + hueco), sin la sombra exterior
@@ -5773,6 +5915,8 @@ class StickerWindow(QMainWindow):
         if wh is not None and getattr(self, '_screen_hook_obj', None) is not wh:
             self._screen_hook_obj = wh
             wh.screenChanged.connect(self._on_screen_changed)
+        if sys.platform not in ('win32', 'darwin'):
+            QTimer.singleShot(0, lambda: _x11_forma_entrada(self))          # [PACK245] (la ventana nativa puede ser nueva)
 
     def _on_screen_changed(self, screen):
         try:
@@ -9204,6 +9348,8 @@ class StickerWindow(QMainWindow):
         try:
             if event.type() == QEvent.ActivationChange:
                 _anota_ventana('activa' if self.isActiveWindow() else 'deja de estar activa', self.widget_id)          # [PACK244]
+            if event.type() == QEvent.ActivationChange and self.isActiveWindow() and self.manager.activacion_propia(self):
+                return                                      # [PACK245] la provoco el propio programa al ordenar: no se reordena otra vez
             if event.type() == QEvent.ActivationChange and self.isActiveWindow():
                 self.manager.veil_raised(self, True)
                 self.manager._arrow_raise_due = True          # [PACK198] la ventana de flechas vuelve a ponerse encima
@@ -9212,6 +9358,7 @@ class StickerWindow(QMainWindow):
 
     def raise_(self):
         _anota_ventana('sube', self.widget_id)                  # [PACK244]
+        self._subida_propia_t = time.monotonic()                # [PACK245] (en X11, subirla le puede dar el foco: no es el usuario)
         super().raise_()
         try:
             self.manager.veil_raised(self)
@@ -11887,12 +12034,17 @@ def _user32_cached():
 
 
 class ConnectorOverlay(QWidget):
+    def showEvent(self, e):
+        super().showEvent(e)
+        if sys.platform != 'win32':
+            QTimer.singleShot(0, lambda: _x11_reaplicar_transparente(self))          # [PACK245] (la ventana nativa nueva se crea justo despues)
+
     def __init__(self, manager):
         super().__init__()
         self.manager = manager
         self.source_id = None
         self.drag_id = None
-        self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput)
+        self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)   # mostrarse nunca debe activar/reordenar nada
         self._last_req = 0.0
@@ -17321,7 +17473,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 244                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 245                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -24446,7 +24598,7 @@ class GestureHud(QLabel):
 
     def __init__(self):
         super().__init__()
-        self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput)
+        self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | _NO_FOCO)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -27102,8 +27254,13 @@ def _paint_arrow_raw(p, p0, p1, st, label='', reverse_lane=False, _op=None, _dpr
 class _ArrowOverlay(QWidget):
     """Una ventana transparente a los clics por pantalla donde se pintan las flechas."""
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        if sys.platform != 'win32':
+            QTimer.singleShot(0, lambda: _x11_reaplicar_transparente(self))          # [PACK245] (la ventana nativa nueva se crea justo despues)
+
     def __init__(self, layer):
-        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput)
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO)
         self.layer = layer
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
@@ -27284,7 +27441,7 @@ class ArrowLayer(QObject):
                         dirty = dirty.united(n_[0])
             ov.bounds = newb
             aot = any(getattr(m.widgets.get(it['src']), 'always_on_top', False) or getattr(m.widgets.get(it['dst']), 'always_on_top', False) for it in mine)
-            flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | (Qt.WindowStaysOnTopHint if aot else Qt.Widget)
+            flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO | (Qt.WindowStaysOnTopHint if aot else Qt.Widget)
             if not full and not dirty.isEmpty() and ov.isVisible() and ov.windowFlags() == flags:
                 sh = self._rigid_shift(oldb, newb, ov, sg, _trprev, _trcur)
                 if sh is not None:                         # [PACK208] todo se ha desplazado igual: la ventana se desplaza, sin repintar
@@ -28079,7 +28236,7 @@ class ConnectorOverlayGroup:
         try:
             if ov not in self.overlays.values() or ov.isVisible() or self._source_id or self._drag_id:
                 return
-            flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowStaysOnTopHint
+            flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO | Qt.WindowStaysOnTopHint
             ov.setWindowFlags(flags)
             ov.setGeometry(ov.screen().geometry().x(), ov.screen().geometry().y(), 1, 1)
             ov.blank = True
@@ -38340,7 +38497,7 @@ class WidgetManager(QObject):
         if not is_drag:
             self._cable_split_reset()                    # [PACK211]
         source_win = self.widgets.get(widget_id)
-        flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput
+        flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | _NO_FOCO
         if source_win is not None and source_win.always_on_top:
             flags |= Qt.WindowStaysOnTopHint
 
@@ -41414,6 +41571,38 @@ class WidgetManager(QObject):
         finally:
             self._tree_raising = False
 
+    def activacion_propia(self, win):
+        """[PACK245] En X11 (Xfce y otros), subir una ventana le da el foco si el programa ya lo tenia. Asi, al ordenar una familia (subir los
+        hijos, o el padre sobre el hijo), el foco saltaba a la ultima ventana subida, esa activacion volvia a ordenar su familia, y asi miles
+        de veces por segundo: Widget Arena parecia colgado y las animaciones se quedaban a medias. Una activacion que llega poco despues de
+        que el programa subiera esa ventana (o le diera el foco) es del programa: solo se anota el orden, y el foco vuelve a la nota que eligio
+        el usuario, sin subirla. Devuelve True si es asi. Fuera de X11, nada cambia."""
+        if not _es_x11():
+            return False
+        now = time.monotonic()
+        if now - max(getattr(win, '_subida_propia_t', -9.0), getattr(win, '_foco_propio_t', -9.0)) > 0.6:
+            self._foco_querido = (win, now)                 # la eligio el usuario (un clic, Alt+Tab...)
+            self._foco_vueltas = 0
+            return False
+        self._zseq = getattr(self, '_zseq', 0) + 1          # el orden se anota (para el difuminado y las flechas)
+        win._zstamp = self._zseq
+        self._zord_cache = None
+        self.veil_schedule()
+        q = getattr(self, '_foco_querido', None)
+        if q is not None and q[0] is not win and now - q[1] < 1.5 and getattr(self, '_foco_vueltas', 0) < 6:
+            w = q[0]
+            try:
+                ok_ = w.isVisible() and not getattr(w, '_is_closing', False)
+            except RuntimeError:
+                ok_ = False
+            if ok_:
+                self._foco_vueltas = getattr(self, '_foco_vueltas', 0) + 1
+                w._foco_propio_t = now
+                if not _x11_foco(w.winId()):
+                    w._subida_propia_t = now                # sin xcb: se le pide al gestor (la sube), pero sin volver a ordenar
+                    w.activateWindow()
+        return True
+
     def veil_raised(self, win, activated=False):
         """Un widget paso al frente (se activo o se subio): se anota su orden, porque Qt no dice cual esta encima de cual."""
         self._zord_cache = None                             # [PACK206] el orden de las ventanas ha cambiado
@@ -41424,7 +41613,7 @@ class WidgetManager(QObject):
                 self._tree_raise(win)                       # [PACK138] el widget y sus descendientes pasan al frente como un bloque
             except Exception as e_tr:
                 log_warn("Manager", "Arbol como bloque: %s" % e_tr)
-        if not getattr(self, '_tree_raising', False):
+        if not getattr(self, '_tree_raising', False) and not (activated and _es_x11()):          # [PACK245] (en X11, la que tiene el foco va arriba)
             try:
                 self._keep_children_below(win)              # [PACK147] un hijo nunca queda sobre su padre (tampoco tras tocarlo o editarlo)
             except Exception as e_kb:
@@ -43390,7 +43579,7 @@ class WidgetManager(QObject):
         lbl = getattr(self, '_osd_lbl', None)
         if lbl is None:
             lbl = self._osd_lbl = QLabel()
-            lbl.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput)
+            lbl.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | _NO_FOCO)
             lbl.setAttribute(Qt.WA_ShowWithoutActivating)
             lbl.setAttribute(Qt.WA_TranslucentBackground)
             lbl.setAlignment(Qt.AlignCenter)

@@ -87,7 +87,8 @@ if shutil.which('weston') and shutil.which('Xwayland') and os.path.isdir('/tmp/.
         for n in sorted(os.listdir('/tmp/.X11-unix'), reverse=True):
             disp = ':' + n.lstrip('X')
             break
-        e2 = dict(env, XDG_SESSION_TYPE='wayland', WAYLAND_DISPLAY=sock, DISPLAY=disp, WIDGET_ARENA_DATA=datos, WIDGET_ARENA_NO_BOOTSTRAP='1')
+        e2 = dict(env, XDG_SESSION_TYPE='wayland', WAYLAND_DISPLAY=sock, DISPLAY=disp, WIDGET_ARENA_DATA=datos, WIDGET_ARENA_NO_BOOTSTRAP='1',
+                  QTWEBENGINE_DISABLE_SANDBOX='1', WA_OFFLINE='1', WA_NO_FONT_PROMPT='1')
         r = subprocess.run([sys.executable, sonda], env=e2, capture_output=True, text=True, timeout=60)
         plat = re.findall(r'PLATAFORMA (\w+)', r.stdout)
         ok(plat and plat[0] in ('xcb', 'wayland'), 'en una sesion Wayland de prueba se abre (con %s)' % (plat[0] if plat else r.stdout[-400:] + r.stderr[-400:]))

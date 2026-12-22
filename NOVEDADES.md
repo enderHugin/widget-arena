@@ -1,3 +1,13 @@
+## Pack 245 · 2026-12-22
+- **Linux con Xfce (y otros escritorios X11): se acabaron los cuelgues de 20 a 150 segundos.**
+  - En Xfce, cuando un programa sube una de sus ventanas, el escritorio le da el foco. Widget Arena, al recibir el foco en una nota, ordena su familia: sube a los hijos y pone al padre encima del hijo. Cada una de esas subidas le daba el foco a otra nota, que volvía a ordenar la suya, y así miles de veces por segundo.
+  - Por eso parecía que «pedía el foco», tardaba muchísimo en reaccionar y las animaciones se quedaban a medias.
+  - Ahora Widget Arena distingue los cambios de foco que provoca él mismo de los tuyos, y no vuelve a ordenar por ellos.
+- **En Linux, los clics llegan a la nota que ves.**
+  - La ventana invisible donde se dibujan los cables se tragaba el ratón y los clics de toda la pantalla. Ya no.
+  - Los bordes transparentes de una nota (su ventana es algo más grande que la nota que se ve) tapaban a la de debajo. Ahora el clic pasa a la de debajo, como en Windows.
+- **En Linux, la nota en la que haces clic queda delante de su familia, con el foco**, para que puedas escribir en ella. En Xfce, el escritorio pone siempre delante la ventana que tiene el foco, así que mientras escribes en una hija, esta no puede quedar detrás de su madre.
+
 ## Pack 244 · 2026-12-22
 - **Pasar el ratón por encima de las notas ya no frena Widget Arena**, sobre todo en ordenadores viejos.
   - Al pasar el ratón, la nota y su familia se resaltan. Antes se calculaba en el acto, cada vez que el ratón entraba o salía, y en un portátil viejo eso cuesta bastante.
