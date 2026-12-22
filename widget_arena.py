@@ -17754,7 +17754,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 249                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 250                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -29118,7 +29118,8 @@ def disp_mesa_local(mgr, con_ocultos=False):
             col = None
         ws.append({'id': wid, 'nombre': mgr._get_widget_display_name(wid, st)[:80], 'r': r, 'l': [g.x(), g.y(), g.width(), g.height()],
                    'p': k, 'top': bool(getattr(w, 'always_on_top', False)), 'z': z, 'padre': st.get('parent_id') or None,
-                   'tienda': bool(tienda_de(td)), 'col': col})
+                   'tienda': bool(tienda_de(td)), 'col': col, 'plegado': bool(st.get('collapsed')),
+                   'indep': bool(st.get('pos_independent'))})          # [PACK250]
     try:
         set_name = str(getattr(mgr, 'current_profile_name', '') or '')
     except Exception:
@@ -30280,7 +30281,8 @@ class MapaLienzo(QWidget):
                 zl = None
             items.append({'id': str(d.get('id')), 'nombre': str(d.get('nombre') or d.get('id')), 'r': r, 'top': bool(d.get('top')), 'zl': zl,
                           'z': int(d.get('z') or 0), 'tienda': bool(d.get('tienda')), 'p': nuevo_i.get(int(d.get('p') or 0), 0),
-                          'padre': str(d['padre']) if d.get('padre') else None, 'col': str(d.get('col') or '')[:32]})          # [PACK249]
+                          'padre': str(d['padre']) if d.get('padre') else None, 'col': str(d.get('col') or '')[:32],          # [PACK249]
+                          'plegado': bool(d.get('plegado')), 'indep': bool(d.get('indep'))})          # [PACK250]
         items.sort(key=lambda it: it['z'])
         self._p_all, self._it_all = pant, items
         if self.solo is not None and not (0 <= self.solo < len(pant)):
@@ -31941,7 +31943,7 @@ class MapaWidgetsWindow(QWidget):
         self._espejo_t.timeout.connect(self._espejo_guardar)
         self.lienzo.dentro_listo.connect(self._abrir_espejo)
         self.lienzo.dentro_cambiado.connect(self._dentro)
-        self.lienzo.bloquear_salida = lambda: self._espejo is not None and bool(getattr(self._espejo, '_inline_editing', False))
+        self.lienzo.bloquear_salida = lambda: self._espejo is not None and (bool(getattr(self._espejo, '_inline_editing', False)) or self._espejo_ocupado())
         self._sc_full = QShortcut(QKeySequence("F11"), self)
         self._sc_full.activated.connect(self.pantalla_completa)
         self.b_lupa.toggled.connect(self.lienzo.set_lupa)
@@ -32224,7 +32226,12 @@ class MapaWidgetsWindow(QWidget):
         self.estado.setText(quien + "     " + (self._msg or ayuda))
 
     # ---- menu de un widget del mapa y copias
-    def _menu(self, wid, gpos):
+    def _menu(self, wid, gpos, sin_copia=False):
+        if wid and not sin_copia and self.equipo is not None and self.lienzo.lupa:          # [PACK250] el menu del widget, como en su PC
+            it_ = self.lienzo.item(wid)
+            sy_ = self.mgr.disp_sync()
+            if it_ is not None and not it_.get('tienda') and sy_ is not None and sy_.replica_lista(self.equipo, wid):
+                return self._menu_en_espejo(wid, gpos)
         if self.sencillo:
             return self._menu_sencillo(wid, gpos)
         m = QMenu(self)
@@ -32480,7 +32487,8 @@ class MapaWidgetsWindow(QWidget):
             self._estado_txt()
             return
         try:
-            w = EspejoWindow(self.mgr, self.equipo, wid, st, self._espejo_cambia, self.lienzo.salir)
+            w = EspejoWindow(self.mgr, self.equipo, wid, st, self._espejo_cambia, self.lienzo.salir,
+                             al_menu=self._menu_espejo, al_mover=self._espejo_movido)          # [PACK250]
         except Exception as e:
             log_warn("Sincro", "no se pudo abrir la copia de %s: %s" % (wid, e))
             return
@@ -32494,6 +32502,97 @@ class MapaWidgetsWindow(QWidget):
         self._espejo_base = sy.estado(self.equipo, wid)
         self._msg = "Dentro de la copia de verdad: lo que cambies llega a \u00ab%s\u00bb. Esc o clic fuera para salir." % self.link.equipo_nombre(self.equipo)
         self._estado_txt()
+
+    # ---- [PACK250] como si estuvieras en su PC
+    def mandar_orden(self, casa, op, wid, datos):
+        """Pide al PC de casa de un widget que haga algo con el (ver _casa_ejecutar). Si esta apagado, lo hara al encenderse."""
+        link = self.link
+        nombre = link.equipo_nombre(casa)
+        info = (link.equipos.get(casa) or {}).get('info') or {}
+        try:
+            pack = int(info.get('pack') or 0)
+        except (TypeError, ValueError):
+            pack = 0
+        if pack and pack < 250:
+            self.mgr._osd("«%s» tiene que actualizar Widget Arena para hacer esto desde aquí" % nombre, 4000)
+            return False
+        o = {'op': op, 'w': wid, 'a': datos or {}, 'de': link.yo, 't': int(time.time()), 'id': _dsecrets.token_hex(8)}
+        try:
+            tam = len(json.dumps(o, ensure_ascii=False, default=str))
+        except Exception:
+            tam = 1 << 30
+        if tam > 120 * 1024:
+            self.mgr._osd("Es demasiado grande para mandarlo a «%s»" % nombre, 3500)
+            return False
+        if not link.conectado() or not link._pub(link.tema(casa, 'o', o['id']), o, b'', retain=True):
+            self.mgr._osd("Sin conexión: no se ha podido mandar a «%s»" % nombre, 3500)
+            return False
+        if op == 'eliminar' and self._espejo is not None and self._espejo._espejo == (casa, wid):
+            self.lienzo.salir()
+        self.mgr._osd(("Hecho en «%s»" if link.equipo_en_linea(casa) else "«%s» lo hará al encenderse") % nombre, 1800)
+        return True
+
+    def _estados_casa(self, espejo):
+        """Los widgets de su PC (los de su mesa) para el menu; el abierto, con su copia de verdad."""
+        casa, wid = espejo._espejo
+        est = {}
+        for it in self.lienzo._it_all:
+            est[it['id']] = {'template_data': {}, 'custom_name': it.get('nombre'), 'parent_id': it.get('padre'), 'enabled': True,
+                             'always_on_top': bool(it.get('top')), 'collapsed': bool(it.get('plegado')), 'pos_independent': bool(it.get('indep'))}
+        st = est.setdefault(wid, {'enabled': True})
+        st.pop('custom_name', None)
+        st.update({k: v for k, v in espejo._st_extra.items() if v is not None})
+        st['template_data'] = espejo.current_template_data
+        return est
+
+    def _menu_espejo(self, espejo, gpos):
+        """El clic derecho de la copia: el menu de siempre del widget, como en su PC, y al final lo del mapa."""
+        casa, wid = espejo._espejo
+        h = _GestorHuesped(self.mgr, self, casa, wid, espejo, self._estados_casa(espejo))
+        espejo._huesped = h
+        try:
+            menu = WidgetManager.build_widget_context_menu(h, wid)
+        except Exception as e:
+            log_warn("Sincro", "no se pudo hacer el menu de %s: %s" % (wid, e))
+            menu = QMenu(espejo)
+        menu.addSeparator()
+        info = menu.addAction("Es un widget de «%s»: lo que hagas pasa allí" % self.link.equipo_nombre(casa))
+        info.setEnabled(False)
+        mm = menu.addMenu("Mapa")
+        a = mm.addAction("Volver al mapa")
+        a.triggered.connect(self.lienzo.salir)
+        a = mm.addAction("Ajustar la lupa\u2026")
+        a.triggered.connect(self.ajustar_lupa)
+        a = mm.addAction("Salir del mapa (Esc)")
+        a.triggered.connect(self.close)
+        menu.exec(gpos)
+
+    def _espejo_ocupado(self):
+        """[PACK250] Hay un dialogo o una ventana de una opcion de su menu en uso: la copia sigue abierta aunque el raton pase por el mapa."""
+        if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
+            return True
+        aw = QApplication.activeWindow()
+        return aw is not None and aw is not self and aw is not self._espejo
+
+    def _espejo_movido(self, w, dx, dy):
+        casa, wid = w._espejo
+        self.mandar_orden(casa, 'mover', wid, {'dx': int(dx), 'dy': int(dy)})
+        d = self.lienzo.dentro
+        if d is not None and d.get('id') == wid:          # la copia esta ahora alli: ese es su sitio en el mapa
+            tl = self.lienzo.mapFromGlobal(w.pos())
+            d['rt'] = QRectF(tl.x(), tl.y(), d['rt'].width(), d['rt'].height())
+            self.lienzo.update()
+
+    def _menu_en_espejo(self, wid, gpos, n=15):
+        """Clic derecho en un widget de otro PC en el mapa: se abre su copia y su menu (si no se puede, el del mapa)."""
+        e = self._espejo
+        if e is not None and e._espejo[1] == wid:
+            return self._menu_espejo(e, gpos)
+        if n == 15:
+            self.lienzo.entrar(wid)
+        if n <= 0:
+            return self._menu(wid, gpos, sin_copia=True)
+        QTimer.singleShot(40, lambda: self._menu_en_espejo(wid, gpos, n - 1))
 
     def _espejo_cambia(self, w):
         if w is self._espejo:
@@ -32739,7 +32838,7 @@ class SincroMotor(QObject):
         mq = self.link.mq
         if mq is None or self.link.k is None:
             return
-        mq.subscribe([self._base() + 'd/+/w/+', self._base() + 'pa'])
+        mq.subscribe([self._base() + 'd/+/w/+', self._base() + 'pa', self._base() + 'd/' + self.link.yo + '/o/+'])          # [PACK250] ordenes
         for sha in list(self._bajando):                 # lo que se estaba bajando, otra vez
             mq.subscribe([self._base() + 'a/' + sha + '/+'])
         yo = self.link.yo
@@ -32775,6 +32874,12 @@ class SincroMotor(QObject):
             o, _c = self._abrir(tema, datos)
             if isinstance(o, dict) and isinstance(o.get('sha'), str) and self.tengo_asset(o['sha']):
                 self._encolar_asset(o['sha'], forzar=True)
+            return True
+        if resto[0] == 'd' and len(resto) == 4 and resto[2] == 'o':          # [PACK250] una orden para un widget de aqui
+            if datos and resto[1] == self.link.yo and _sincro_nombre_ok(resto[3]):
+                o, _c = self._abrir(tema, datos)
+                if isinstance(o, dict):
+                    QTimer.singleShot(0, lambda t=tema, i=resto[3], o=o: self._orden_llega(t, i, o))
             return True
         if resto[0] == 'd' and len(resto) == 4 and resto[2] == 'w':
             if datos:
@@ -33103,6 +33208,22 @@ class SincroMotor(QObject):
         except Exception as e:
             log_warn("Sincro", "al guardar tras aplicar un cambio: %s" % e)
 
+    def _orden_llega(self, tema, oid, o):
+        """[PACK250] Una orden de otro PC para un widget de aqui: se hace una vez (aunque llegue otra vez) y se borra del servidor."""
+        hechas = self.idx.setdefault('ordenes', [])
+        if oid not in hechas:
+            hechas.append(oid)
+            del hechas[:-300]
+            self.guardar()
+            try:
+                r = _casa_ejecutar(self.mgr, o)
+            except Exception as e:
+                r = "error: %s" % e
+            log_info("Sincro", "orden de %s: %s %s -> %s" % (o.get('de'), o.get('op'), o.get('w'), r))
+        mq = self.link.mq
+        if mq is not None and mq.conectado:
+            mq.publish(tema, b'', True)
+
     # ---- cambiar desde aqui un widget de otro equipo
     def replica_lista(self, casa, wid):
         r = (self.idx['replica'].get(casa) or {}).get(wid)
@@ -33177,9 +33298,11 @@ class EspejoWindow(StickerWindow):
     (escribir, marcar casillas, cambiar su aspecto...). No es de este equipo: no esta en el set ni se guarda aqui como widget; cada
     cambio va a la sincronizacion (al_cambiar) y de alli a su equipo de casa. No se mueve: su sitio lo pone su casa."""
 
-    def __init__(self, mgr, casa, wid, st, al_cambiar, al_salir):
+    def __init__(self, mgr, casa, wid, st, al_cambiar, al_salir, al_menu=None, al_mover=None):
         self._espejo = (casa, wid)
         self._al_cambiar, self._al_salir = al_cambiar, al_salir
+        self._al_menu, self._al_mover = al_menu, al_mover          # [PACK250] su menu completo y moverla (en su PC)
+        self._huesped = None
         self._pos_fija = None
         self._st_extra = {k: st[k] for k in ('custom_name', 'template_name') if k in st}
         st = dict(st)
@@ -33206,6 +33329,9 @@ class EspejoWindow(StickerWindow):
 
     def _save_changes_to_manager(self):
         super()._save_changes_to_manager()          # (su historial; el set de este equipo no lo tiene, asi que no lo guarda)
+        h = self._huesped
+        if h is not None:                           # [PACK250] su estado en el gestor de su menu es el de la ventana (como en el de verdad)
+            h._enlazar()
         try:
             self._al_cambiar(self)
         except Exception as e:
@@ -33220,6 +33346,14 @@ class EspejoWindow(StickerWindow):
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
         if self._pos_fija is not None and self.pos() != self._pos_fija:
+            if self._al_mover is not None:          # [PACK250] moverla es moverla en su PC (con la familia que la sigue)
+                d = self.pos() - self._pos_fija
+                self._pos_fija = self.pos()
+                try:
+                    self._al_mover(self, d.x(), d.y())
+                except Exception as e:
+                    log_warn("Sincro", "al mover la copia: %s" % e)
+                return
             QTimer.singleShot(0, lambda: self.move(self._pos_fija))          # no se mueve: vuelve a su sitio
 
     def keyPressEvent(self, event):
@@ -33230,6 +33364,12 @@ class EspejoWindow(StickerWindow):
         event.ignore()                              # sin atajos de widget (borrar, ocultar...): es una copia
 
     def contextMenuEvent(self, event):
+        if self._al_menu is not None:               # [PACK250] el menu de siempre, con todas sus opciones
+            try:
+                self._al_menu(self, event.globalPos())
+                return
+            except Exception as e:
+                log_warn("Sincro", "menu de la copia: %s" % e)
         m = QMenu(self)
         a = m.addAction("Volver al mapa")
         a.triggered.connect(self._al_salir)
@@ -33254,6 +33394,262 @@ class EspejoWindow(StickerWindow):
             self._pet.stop()
         self._is_closing = True
         event.accept()
+
+
+# ==== [PACK250] El menu de un widget de otro PC, como si estuvieras alli ====
+# El menu de clic derecho es el de siempre (WidgetManager.build_widget_context_menu), pero construido sobre un "gestor huesped" que tiene
+# los widgets de ese PC (los de su mesa: nombre, padre, siempre encima, plegado...) y, del abierto, su copia de verdad (EspejoWindow).
+# - Lo que cambia el widget (texto, aspecto, capas, nombre...) se hace aqui, en su copia, con los dialogos de aqui, y llega a su PC por la
+#   sincronizacion de siempre.
+# - Lo que cambia su sitio o la familia se le pide a su PC con una orden (_CASA_POR_METODO): cifrada como lo demas, retenida en
+#   wa/v1/<grupo>/d/<casa>/o/<id> hasta que ese PC la hace (si esta apagado, al encenderse) y la borra.
+def _casa_arg(a, k, i, nombre, defecto=None):
+    if nombre in k:
+        return k[nombre]
+    return a[i] if len(a) > i else defecto
+
+
+_CASA_POR_METODO = {
+    'toggle_widget_enabled': lambda a, k: ('mostrar', a[0], {'on': _casa_arg(a, k, 1, 'force_state')}),
+    '_toggle_widget_always_on_top': lambda a, k: ('encima', a[0], {'on': bool(_casa_arg(a, k, 1, 'checked', True))}),
+    'toggle_collapsed': lambda a, k: ('plegar', a[0], {}),
+    'set_position_independent': lambda a, k: ('independiente', a[0], {'on': bool(_casa_arg(a, k, 1, 'value', True))}),
+    'unlink_parent': lambda a, k: ('desvincular', a[0], {}),
+    'set_parent_link': lambda a, k: ('enlazar', _casa_arg(a, k, 0, 'child_id'), {'padre': _casa_arg(a, k, 1, 'parent_id')}),
+    'remove_widget': lambda a, k: ('eliminar', a[0], {}),
+    'clone_widget': lambda a, k: ('clonar', a[0], {'independiente': bool(_casa_arg(a, k, 1, 'independent', False))}),
+    'clone_tree': lambda a, k: ('clonar_arbol', a[0], {}),
+    'create_child_note': lambda a, k: ('hijo', a[0], {'independiente': bool(_casa_arg(a, k, 1, 'independent', False)),
+                                                       'exacto': bool(_casa_arg(a, k, 2, 'exact', False))}),
+    'create_child_by_type': lambda a, k: ('hijo', a[0], {'independiente': bool(_casa_arg(a, k, 1, 'with_win', False))}),
+    'add_arrow': lambda a, k: ('flecha', a[0], {'a': _casa_arg(a, k, 1, 'dst'), 'etiqueta': str(_casa_arg(a, k, 2, 'label', '') or '')[:200]}),
+    'arrows_clear_of': lambda a, k: ('sin_flechas', a[0], {}),
+    'set_widget_as_default': lambda a, k: ('predeterminado', a[0], {'n': int(_casa_arg(a, k, 1, 'slot', 1) or 1)}),
+    '_cancel_timer_for_widget': lambda a, k: ('sin_temporizador', a[0], {}),
+}
+_CASA_NO = {          # lo que solo tiene sentido delante de ese PC: lo dice, sin hacer nada
+    'show_browser': "abrir el navegador de widgets", 'move_tree_dialog': "mover el \u00e1rbol a otro set", 'arrow_pick_start': "elegir con el rat\u00f3n el destino de una flecha",
+    'edit_widget_arrows': "abrir la lista de sus flechas", '_choose_link_target': "elegir con el rat\u00f3n con qui\u00e9n enlazar",
+    '_choose_arrow_target': "elegir con el rat\u00f3n el destino de una flecha", 'arrow_label_dialog': "cambiar las etiquetas de sus flechas",
+    'arrow_invert': "cambiar el sentido de sus flechas", 'arrow_remove': "borrar una de sus flechas",
+}
+_CASA_NADA = ('build_tray_menu', '_hist_begin', '_hist_end', '_sync_windows_to_state', '_refresh_connector_overlay', '_apply_collapse_visibility',
+              'veil_schedule', 'veil_raised', '_arrow_raise_due', 'run_deferred_now', '_focus_any_note')
+_CASA_REAL = ('_osd', '_clip_tree_data', 'disp_link', 'disp_sync')
+
+
+class _EstadoHuesped(dict):
+    """Los widgets de ese PC; lo demas (los ajustes) es lo de aqui. Nunca deja ver un widget de aqui."""
+    def __init__(self, widgets, real):
+        super().__init__(widgets)
+        self._real = real
+
+    def _ajuste(self, k):
+        v = self._real.get(k) if isinstance(self._real, dict) else None
+        return None if (isinstance(v, dict) and 'template_data' in v) else v
+
+    def get(self, k, d=None):
+        if dict.__contains__(self, k):
+            return dict.__getitem__(self, k)
+        v = self._ajuste(k)
+        return d if v is None else v
+
+    def __missing__(self, k):
+        v = self._ajuste(k)
+        if v is None:
+            raise KeyError(k)
+        return v
+
+
+class _VentanasHuesped(dict):
+    """Las ventanas: solo la copia abierta; pero 'esta?' es si para todos los widgets de ese PC (para los menus de enlazar)."""
+    def __init__(self, ventanas, ids):
+        super().__init__(ventanas)
+        self._ids = set(ids)
+
+    def __contains__(self, k):
+        return dict.__contains__(self, k) or k in self._ids
+
+
+class _GestorHuesped(QObject):
+    """[PACK250] El gestor de widgets de ese PC, visto desde la copia de uno de sus widgets (ver arriba)."""
+    def __init__(self, mgr, mapa, casa, wid, espejo, estados):
+        super().__init__(espejo)
+        self._mgr, self._mapa, self._casa, self._wid, self._espejo = mgr, mapa, casa, wid, espejo
+        self.global_state = _EstadoHuesped(estados, mgr.global_state)
+        self.widgets = _VentanasHuesped({wid: espejo}, estados.keys())
+        self._enlazar()
+
+    def __getattr__(self, name):
+        if name.startswith('__') or name.startswith('_GestorHuesped'):
+            raise AttributeError(name)
+        if name in _CASA_POR_METODO:
+            return lambda *a, **k: self._orden(name, a, k)
+        if name in _CASA_NO:
+            return lambda *a, **k: self._no(name)
+        if name in _CASA_NADA:
+            return lambda *a, **k: None
+        mgr = self.__dict__.get('_mgr')
+        if mgr is None:
+            raise AttributeError(name)
+        if name in _CASA_REAL:
+            return getattr(mgr, name)
+        import inspect as _ins
+        import types as _ty
+        try:
+            ca = _ins.getattr_static(WidgetManager, name)
+        except AttributeError:
+            return getattr(mgr, name)
+        if isinstance(ca, (staticmethod, classmethod, property)):
+            return getattr(mgr, name)
+        if _ins.isfunction(ca):
+            return _ty.MethodType(ca, self)
+        return getattr(mgr, name)
+
+    # ---- la copia abierta
+    def _enlazar(self):
+        st = dict.get(self.global_state, self._wid)
+        if isinstance(st, dict):
+            st['template_data'] = self._espejo.current_template_data
+
+    def save_global_state(self, *a, **k):
+        """Lo que una opcion ha cambiado en el widget: a su copia, y de alli a su PC (sincronizacion)."""
+        st = dict.get(self.global_state, self._wid)
+        e = self._espejo
+        if not isinstance(st, dict) or getattr(e, '_is_closing', False):
+            return
+        td = st.get('template_data')
+        if isinstance(td, dict) and td is not e.current_template_data:
+            e.load_template_data(copy.deepcopy(td))
+            self._enlazar()
+        for k_ in ('custom_name', 'template_name'):
+            if k_ in st and st[k_] is not None:
+                e._st_extra[k_] = st[k_]
+        try:
+            e._al_cambiar(e)
+        except Exception as ex:
+            log_warn("Sincro", "al cambiar la copia: %s" % ex)
+
+    def update_widget_state(self, widget_id, td):
+        st = dict.get(self.global_state, widget_id)
+        if isinstance(st, dict):
+            st['template_data'] = td
+
+    # ---- lo que se hace alli
+    def _orden(self, metodo, a, k):
+        try:
+            op, wid, datos = _CASA_POR_METODO[metodo](a, k)
+        except Exception as ex:
+            log_warn("Sincro", "orden %s: %s" % (metodo, ex))
+            return None
+        self._mapa.mandar_orden(self._casa, op, wid, datos)
+        return None
+
+    def _no(self, metodo):
+        self._mgr._osd("Desde aqu\u00ed no se puede %s: hazlo en \u00ab%s\u00bb" % (_CASA_NO.get(metodo, "hacer eso"),
+                                                                                     self._mgr.disp_link().equipo_nombre(self._casa)), 3500)
+
+    def _set_timer_for_widget(self, widget_id):
+        dlg = TimerSetDialog(None, '', self._mgr.dialog_parent)
+        if dlg.exec():
+            if dlg.remove_requested:
+                self._mapa.mandar_orden(self._casa, 'sin_temporizador', widget_id, {})
+            else:
+                self._mapa.mandar_orden(self._casa, 'temporizador', widget_id,
+                                        {'t': float(dlg.get_target_datetime().timestamp()), 'msg': str(dlg.get_message() or '')[:500]})
+
+    def paste_tree(self, *a, **k):
+        d = self._mgr._clip_tree_data()
+        if d is None:
+            self._mgr._osd("No hay ning\u00fan \u00e1rbol copiado en el portapapeles")
+            return 0
+        self._mapa.mandar_orden(self._casa, 'pegar_arbol', self._wid, {'datos': d})
+        return 0
+
+    def _completar(self, ids):
+        """El contenido de verdad de esos widgets (de su ultima version sincronizada), para copiarlos o exportarlos desde aqui."""
+        sy = self._mgr.disp_sync()
+        for w in ids:
+            st = dict.get(self.global_state, w)
+            if w == self._wid or not isinstance(st, dict) or st.get('template_data') or sy is None:
+                continue
+            try:
+                m = sy.materializar(sy.estado(self._casa, w))
+                if m is not None:
+                    st['template_data'] = m['template_data']
+            except Exception:
+                pass
+
+    def copy_tree(self, widget_id, *a, **k):
+        self._completar([widget_id] + self.get_descendants(widget_id))
+        return WidgetManager.copy_tree(self, widget_id, *a, **k)
+
+    def export_tree(self, widget_id, *a, **k):
+        self._completar([widget_id] + self.get_descendants(widget_id))
+        return WidgetManager.export_tree(self, widget_id, *a, **k)
+
+
+def _casa_ejecutar(mgr, o):
+    """[PACK250] Hace aqui (la casa del widget) lo que se pidio desde otro PC. Devuelve un texto para el registro."""
+    op, wid, a = o.get('op'), o.get('w'), o.get('a') or {}
+    if not isinstance(a, dict) or not _sincro_nombre_ok(wid or ''):
+        return "orden mal formada"
+    if op == 'pegar_arbol':
+        n = mgr.paste_tree(_datos=a.get('datos'))
+        return "pegados %s widgets" % n
+    if wid not in mgr.widgets or not isinstance(mgr.global_state.get(wid), dict):
+        return "ese widget ya no est\u00e1"
+    w = mgr.widgets[wid]
+    if op == 'mostrar':
+        on = a.get('on')
+        mgr.toggle_widget_enabled(wid, force_state=None if on is None else bool(on))
+    elif op == 'encima':
+        mgr._toggle_widget_always_on_top(wid, bool(a.get('on')))
+    elif op == 'plegar':
+        mgr.toggle_collapsed(wid)
+    elif op == 'independiente':
+        mgr.set_position_independent(wid, bool(a.get('on')))
+    elif op == 'desvincular':
+        mgr.unlink_parent(wid)
+    elif op == 'enlazar':
+        p = a.get('padre')
+        if not _sincro_nombre_ok(p or '') or p not in mgr.global_state:
+            return "el otro widget ya no est\u00e1"
+        mgr.set_parent_link(child_id=wid, parent_id=p)
+    elif op == 'eliminar':
+        mgr.remove_widget(wid)
+    elif op == 'clonar':
+        mgr.clone_widget(wid, independent=bool(a.get('independiente')))
+    elif op == 'clonar_arbol':
+        mgr.clone_tree(wid)
+    elif op == 'hijo':
+        mgr.create_child_note(wid, independent=bool(a.get('independiente')), exact=bool(a.get('exacto')))
+    elif op == 'flecha':
+        d = a.get('a')
+        if not _sincro_nombre_ok(d or '') or d not in mgr.global_state:
+            return "el otro widget ya no est\u00e1"
+        mgr.add_arrow(wid, d, str(a.get('etiqueta') or '')[:200])
+    elif op == 'sin_flechas':
+        mgr.arrows_clear_of(wid)
+    elif op == 'predeterminado':
+        mgr.set_widget_as_default(wid, 2 if int(a.get('n') or 1) == 2 else 1)
+    elif op == 'temporizador':
+        w._start_timer_at(datetime.datetime.fromtimestamp(float(a['t'])), str(a.get('msg') or '')[:500])
+    elif op == 'sin_temporizador':
+        w._cancel_timer()
+    elif op == 'mover':
+        dx, dy = int(a.get('dx', 0)), int(a.get('dy', 0))
+        if abs(dx) > 20000 or abs(dy) > 20000:
+            return "movimiento fuera de rango"
+        for x in [wid] + list(mgr.get_position_followers(wid)):
+            v = mgr.widgets.get(x)
+            if v is not None:
+                v.move(v.pos() + QPoint(dx, dy))
+        mgr._sync_windows_to_state()
+        mgr.save_global_state()
+    else:
+        return "orden desconocida: %s" % op
+    return "hecho"
 
 
 class SincroVersionesDialog(QDialog):
@@ -41914,9 +42310,10 @@ class WidgetManager(QObject):
             return None
         return d if isinstance(d, dict) and WidgetManager._only_notes(d) else None
 
-    def paste_tree(self, *_a):
-        """Anade al perfil activo el arbol que hay en el portapapeles (ids nuevos, jerarquia conservada). Devuelve cuantos widgets anadio."""
-        d = self._clip_tree_data()
+    def paste_tree(self, *_a, _datos=None):
+        """Anade al perfil activo el arbol que hay en el portapapeles (ids nuevos, jerarquia conservada). Devuelve cuantos widgets anadio.
+        [PACK250] _datos: el arbol, cuando llega desde otro PC (no se toca el portapapeles de aqui)."""
+        d = _datos if isinstance(_datos, dict) else self._clip_tree_data()
         if d is None:
             self._osd("No hay ning\u00fan \u00e1rbol copiado en el portapapeles")
             return 0

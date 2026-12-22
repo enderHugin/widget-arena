@@ -172,7 +172,7 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
   Las imágenes de otro equipo solo se piden (suscripción) mientras se le está mirando en el mapa.
 - **`mesa`:**
   - `pantallas`: `r` y `a` (rectángulo y área útil) en el espacio de la mesa; `l` y `la` en coordenadas de Qt; `dpr`, `n` y `p` (la principal). Están ordenadas de izquierda a derecha.
-  - `widgets`, de abajo arriba: `id`, `nombre`, `r`, `l`, `p` (su pantalla), `top`, `z`, `padre`, `tienda` y, desde el pack 249, `col` (el color de la nota, `#rrggbb`: el de sus cables en el mapa).
+  - `widgets`, de abajo arriba: `id`, `nombre`, `r`, `l`, `p` (su pantalla), `top`, `z`, `padre`, `tienda`, desde el pack 249 `col` (el color de la nota, `#rrggbb`: el de sus cables en el mapa) y desde el pack 250 `plegado` e `indep` (sus hijos plegados; su posición independiente de la de su padre).
   - En Windows, `r` va en píxeles reales, como los coloca Windows (`nativo: true`). En macOS y Linux, en los puntos del sistema.
 - **Colocación de una copia** (`disp_lugar`):
   - Pantalla: la del mismo número si aquí hay tantas como allí; si no, la del mapa.
@@ -187,6 +187,18 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
   - Desde el pack 249, `periferia` es el zoom del mapa fuera de la lupa (1 = tamaño real): `a = max(encaje, periferia · z100)`. En el eje en el que `a · B` no cabe (con sus 14 px de margen), el mapa se desplaza con el ratón: con el ratón en la fracción `u` de la pantalla (quitando un 2,5 % a cada lado), el borde izquierdo del mapa queda en `14 + u · (ancho − 28 − a · B)`. Dentro del círculo, `lado` tiene de zoom del centro `centro/a` y de valle `MAPA_VALLE = 0,35` (del zoom del mapa).
   - Con los widgets de otro equipo (pack 249), pararse encima son 0,15 s y se entra y se sale sin animación.
   - Los cables (pack 249): de cada widget a su `padre`, la curva en S de los del escritorio entre sus centros, con el color de cada nota avivado (`col`).
+
+## Órdenes a la casa de un widget (desde el pack 250)
+- El menú de clic derecho de la copia de un widget de otro equipo es el de siempre, construido sobre un gestor «huésped» con los widgets de su mesa. Lo que cambia el contenido del widget va por la sincronización. Lo que cambia su sitio o su familia es una orden a su casa.
+- **Tema**, retenido: `wa/v1/<grupo>/d/<casa>/o/<id>`, cifrado como lo demás. Cuerpo: `{op, w, a, de, t, id}`, con `id` de 16 cifras hexadecimales, aleatorio. Como mucho 120 KB.
+- La casa la hace una sola vez (guarda las últimas 300 `id` hechas en su índice) y la borra del servidor (mensaje vacío retenido). Si está apagada, la hace al encenderse.
+- **`op` y `a`:**
+  - `mostrar` `{on: true|false|null}`, `encima` `{on}`, `plegar` `{}`, `independiente` `{on}`, `desvincular` `{}`, `enlazar` `{padre}` (`w` pasa a ser hijo de `padre`), `eliminar` `{}`.
+  - `clonar` `{independiente}`, `clonar_arbol` `{}`, `hijo` `{independiente, exacto}`, `flecha` `{a, etiqueta}`, `sin_flechas` `{}`, `predeterminado` `{n: 1|2}`.
+  - `temporizador` `{t: segundos desde 1970, msg}`, `sin_temporizador` `{}`.
+  - `mover` `{dx, dy}`: en píxeles lógicos; se mueven `w` y los que le siguen al arrastrarlo.
+  - `pegar_arbol` `{datos}`: el árbol tal como queda en el portapapeles al copiarlo.
+- Un equipo con un pack anterior al 250 no las entiende: quien las pide mira el `pack` de su `info` y no las manda.
 
 ## La sincronización (desde el pack 240)
 - **Cada widget tiene un equipo «de casa»**, el que lo tiene en su set activo. Solo allí se coloca: su sitio, `enabled`, `parent_id` y `collapsed` no viajan como cambio. En los demás equipos, su copia vive en el mapa y se usa con `EspejoWindow`, una ventana que no entra en el set.

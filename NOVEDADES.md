@@ -1,3 +1,14 @@
+## Pack 250 · 2026-12-22
+- **Clic derecho en un widget de otro PC: todas las opciones, como si estuvieras allí.**
+  - Sale el menú de siempre, completo.
+  - Lo que cambia el widget (texto, aspecto, capas, nombre, plantilla…) se hace aquí, con las ventanas de aquí, y llega a su ordenador como cualquier cambio.
+  - Lo que cambia su sitio o su familia se hace en su ordenador: ocultar, siempre encima, plegar los hijos, enlazar, crear un hijo, clonar, eliminar, flechas, temporizador, usarlo como predeterminado y pegar un árbol. Si ese ordenador está apagado, lo hace al encenderse.
+  - Clic derecho sobre un widget del otro PC en el mapa: se abre y sale su menú. Al final del menú está lo del mapa (volver, ajustar la lupa, salir).
+  - Para eliminar, se pregunta aquí. Hay pocas cosas que solo se pueden hacer delante de ese ordenador (el navegador de widgets, mover el árbol a otro set, elegir con el ratón el destino de una flecha); si las eliges, te lo dice.
+- **Arrastrar un widget del otro PC lo mueve allí**, con la familia que lo sigue, como en su escritorio. Antes volvía a su sitio.
+- Mientras usas una ventana que has abierto desde ese menú (colores, texto…), el widget no se cierra aunque el ratón pase por el mapa.
+- Para todo esto, el otro PC necesita también el Pack 250. Si no lo tiene, te lo dice.
+
 ## Pack 249 · 2026-12-22
 - **La lupa del mapa: el «Zoom del borde» es ahora el del mapa entero.**
   - 100 % es el tamaño real. Si el mapa no cabe en la pantalla, se sale de ella, y al mover el ratón lo vas recorriendo: con el ratón en un borde de la pantalla ves ese borde del mapa.
