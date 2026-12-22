@@ -90,6 +90,8 @@ win.resize(1920, 1080)
 settle(10)
 lz = win.lienzo
 win.equipo = 'pc-grande'                        # (asi no se refresca con la mesa de este equipo: se usa la del PC grande)
+win.lienzo.al_clic_foto = win.lienzo.sin_entrar = None          # [PACK253] (se prueba el entrar del mapa; los de otro PC se usan ahi mismo: t253)
+win.lienzo.dentro_listo.disconnect()             # (ni copia que abrir: ese PC es de mentira)
 lz.set_datos(mesa, lambda wid: imgs.get(wid), encuadrar=True)
 win.pantalla_completa(True)
 settle(10)

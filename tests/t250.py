@@ -168,6 +168,7 @@ from PySide6.QtCore import QEvent
 del ordenes[:]
 esp._pos_fija = esp.pos()
 esp.move(esp.pos() + QPoint(15, 10))
+esp._is_window_dragging = True                  # [PACK253] (arrastrada de verdad: solo eso la mueve en su PC)
 settle(2)
 c_ = QPointF(esp.width() / 2.0, esp.height() / 2.0)
 esp.mouseReleaseEvent(QMouseEvent(QEvent.MouseButtonRelease, c_, esp.mapToGlobal(c_), Qt.LeftButton, Qt.NoButton, Qt.NoModifier))

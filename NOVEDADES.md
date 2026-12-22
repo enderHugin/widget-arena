@@ -1,3 +1,13 @@
+## Pack 253 · 2026-12-22
+- **Los widgets de tu otro PC, vivos en el mapa y usados ahí mismo.** Ya no hay una foto que se cambia por la copia al pararte encima: cada widget de ese PC que se ve en el mapa es su copia de verdad desde el principio, con sus animaciones y su texto tal como están.
+  - Se usan como en su escritorio: clic para escribir, sus botones, arrastrar (lo mueve en ese PC, con su familia), doble clic (lo oculta allí, con la misma pregunta) y clic derecho (su menú completo).
+  - Al pararte encima de uno, el mapa se queda quieto para que el widget no se mueva bajo el ratón. Al salir del widget, el mapa vuelve a seguir al ratón.
+  - La rueda encima de un widget es la del widget. Si el widget no la usa, es el zoom del mapa.
+  - Lo que cambies llega a ese PC como siempre (si está apagado, al encenderse).
+  - Si llega una versión nueva de un widget desde su PC, su copia en el mapa se pone al día sola.
+- Los widgets de la tienda se siguen viendo solo como foto (no se copian a otros ordenadores). Las páginas web se siguen abriendo como antes, en su ventana y a su tamaño.
+- Arreglado: al usar la copia de un widget de otro PC, a veces se pedía a ese PC moverlo aunque no lo hubieras arrastrado.
+
 ## Pack 252 · 2026-12-22
 - **Cables del mapa de widgets: como en el escritorio.** No se ven dentro de sus dos widgets (o se ven con la «opacidad dentro» que tengas puesta) y, bajo otros widgets transparentes, se ven difuminados, con el difuminado que tengas puesto. Antes pasaban por encima de todo, nítidos.
 - **Linux (Xfce y otros): los cables ya no se asoman por delante un momento.** La ventana de los cables no se pinta hasta que el gestor de ventanas la ha puesto detrás de sus widgets. Si el gestor no la coloca, al poco se pinta igualmente.

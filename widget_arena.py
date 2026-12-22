@@ -17755,7 +17755,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 252                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 253                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -30255,6 +30255,15 @@ class MapaLienzo(QWidget):
         self.directo = False           # [PACK249] (los widgets de otro PC) se usan ahi mismo: se entra sin animacion y enseguida
         self.cparams = {}              # [PACK252] los ajustes de los cables de este equipo (opacidad dentro, difuminado), para el mapa
         self.tapado = None             # [PACK251] el widget cuya copia de verdad esta encima: su foto no se dibuja
+        self.vivo = None               # [PACK253] f(wid, crear=False) -> la copia viva de un widget de otro PC (se usa ahi mismo)
+        self.vivo_menu = None          # [PACK253] f(copia, gpos): su menu de clic derecho
+        self.vivo_colocar = None       # [PACK253] f(copia, rect): la copia, donde se ve en la pantalla (para sus menus y avisos)
+        self.sin_entrar = None         # [PACK253] f(wid) -> True: pararse encima no entra en el (se usa ahi mismo)
+        self.al_clic_foto = None       # [PACK253] f(wid) -> True: el clic en su foto ya esta atendido (aqui no se puede usar: lo dice)
+        self._vb = None                # [PACK253] el widget vivo en el que esta el raton (la lupa, quieta)
+        self._ag = None                # [PACK253] el que tiene un boton pulsado: recibe el raton hasta soltarlo (como en Qt)
+        self._bajo = []                # [PACK253] sus partes bajo el raton (para Enter/Leave)
+        self._vfoco = None             # [PACK253] (copia, editor) donde se esta escribiendo: el teclado va alli
 
     # ---- datos
     def set_datos(self, mesa, fuente, encuadrar=False):
@@ -30607,6 +30616,10 @@ class MapaLienzo(QWidget):
         if self.zf != 1.0:
             self.s *= self.zf
             self.zf = 1.0
+        if not on:                                      # [PACK253] sin lupa, los widgets no se usan desde el mapa
+            self._soltar_foco()
+            self._entrar_salir(None)
+            self._vb = self._ag = None
         if on:
             W, H = self._wh()
             self.cur_s = QPointF(self.raton) if self.raton is not None else QPointF(W / 2.0, H / 2.0)
@@ -30694,8 +30707,14 @@ class MapaLienzo(QWidget):
         if self.cur_s is not None and abs(self.cur_s.x() - self.raton.x()) + abs(self.cur_s.y() - self.raton.y()) > 3:
             self._t_quieto.start(50 if self.directo else 120)          # la lupa aun se esta colocando
             return
+        h_ = self._vivo_en(self.raton)                  # [PACK253] uno vivo: la lupa se queda quieta y se usa ahi mismo
+        if h_ is not None:
+            if self._vb is None:
+                self._vivo_fijar(*h_)
+                self._entrar_salir(h_[2], self.raton)
+            return
         it = self._en(self.raton)
-        if it is not None:
+        if it is not None and not (self.sin_entrar is not None and self.sin_entrar(it['id'])):
             self.entrar(it['id'])
 
     def _zoom_pasos(self, pasos, pos, periferia=False):
@@ -30817,7 +30836,7 @@ class MapaLienzo(QWidget):
                 elif not d.get('listo'):
                     d['listo'] = True
                     QTimer.singleShot(0, self._avisar_dentro)
-        if self.lv > 0.002 and (self.dentro is None or self.dentro['obj'] == 0.0):
+        if self.lv > 0.002 and (self.dentro is None or self.dentro['obj'] == 0.0) and self._vb is None and self._ag is None:          # [PACK253]
             tgt = self.raton if self.raton is not None else self.cur_s
             if tgt is not None:
                 if self.cur_s is None:
@@ -31002,6 +31021,11 @@ class MapaLienzo(QWidget):
                 else:
                     nh_ = rr.width() / asp
                     rr = QRectF(rr.left(), rr.center().y() - nh_ / 2.0, rr.width(), nh_)
+            ag_ = self._ag
+            if ag_ is not None and ag_['wid'] == it['id'] and _qt_vale(ag_['w']):          # [PACK253] arrastrandolo: donde va
+                d_ = ag_['w'].pos() - ag_['p0']
+                if d_.x() or d_.y():
+                    rr = rr.translated(d_.x() * ag_['kx'], d_.y() * ag_['ky'])
             if rr.width() < 0.5 or rr.height() < 0.5 or not rr.intersects(vis):
                 continue
             if dentro is not None and dentro['id'] == it['id']:
@@ -31296,6 +31320,255 @@ class MapaLienzo(QWidget):
             pass
         return time.monotonic()
 
+    # ---- [PACK253] los widgets vivos de otro PC: el raton y el teclado van a su copia, como Qt se los daria si estuviera en pantalla
+    def _vivo_en(self, pos, crear=False):
+        """(item, rect, copia) del widget vivo bajo el raton, o None."""
+        if not self.lupa or self.vivo is None or pos is None or (self.dentro is not None and self.dentro['obj'] == 1.0):
+            return None
+        for it, rr in reversed(self._pint):
+            if rr.contains(pos):
+                w = self.vivo(it['id'], crear)
+                return (it, rr, w) if w is not None else None
+        return None
+
+    def _rr_de(self, wid):
+        return next((rr for it, rr in reversed(self._pint) if it['id'] == wid), None)
+
+    def _a_copia(self, w, pos, rr=None):
+        """Del lienzo a la copia: (punto en la copia, punto en la pantalla). Con un boton pulsado, como si la copia estuviera quieta
+        donde estaba al pulsar (arrastrarla la mueve de verdad: lo que se arrastra en el mapa, a su escala)."""
+        ag = self._ag
+        if ag is not None and ag['w'] is w:
+            g = QPointF(ag['A'].x() + (pos.x() - ag['rr'].x()) / ag['kx'], ag['A'].y() + (pos.y() - ag['rr'].y()) / ag['ky'])
+            return g - QPointF(w.mapToGlobal(QPoint(0, 0))), g
+        rr = rr if rr is not None else self._rr_de(w._espejo[1])
+        if rr is None or rr.width() <= 0 or rr.height() <= 0:
+            return None, None
+        loc = QPointF((pos.x() - rr.x()) * w.width() / rr.width(), (pos.y() - rr.y()) * w.height() / rr.height())
+        return loc, QPointF(w.mapToGlobal(QPoint(0, 0))) + loc
+
+    def _mandar(self, w, tipo, pos, boton, botones, mods, rr=None):
+        """Un evento del raton a la parte de la copia que esta debajo (o a la que tiene el boton pulsado). Si nadie lo usa, sube a
+        la de fuera (Qt lo hace solo)."""
+        loc, g = self._a_copia(w, pos, rr)
+        if loc is None:
+            return None
+        ag = self._ag
+        if ag is not None and ag['w'] is w and _qt_vale(ag['obj']):
+            obj = ag['obj']
+        else:
+            obj = w.childAt(loc.toPoint()) or w
+            if tipo == QEvent.MouseMove and botones == Qt.NoButton:          # sin boton, solo a quien sigue el raton (como en Qt)
+                while obj is not w and not obj.hasMouseTracking():
+                    obj = obj.parentWidget() or w
+                if not obj.hasMouseTracking():
+                    return None
+        o = QPointF(obj.mapTo(w, QPoint(0, 0))) if obj is not w else QPointF(0, 0)
+        ev = _QMouseEvent(tipo, loc - o, loc, g, boton, botones, mods)
+        QApplication.sendEvent(obj, ev)
+        return obj
+
+    def _entrar_salir(self, w, pos=None):
+        """Enter/Leave a las partes de la copia al pasar el raton de una a otra (no esta en pantalla: Qt no lo hace)."""
+        nuevo = []
+        loc = g = None
+        if w is not None and pos is not None and _qt_vale(w):
+            loc, g = self._a_copia(w, pos)
+            if loc is not None:
+                c = w.childAt(loc.toPoint()) or w
+                while c is not None:
+                    nuevo.append(c)
+                    if c is w:
+                        break
+                    c = c.parentWidget()
+        viejo = [c for c in self._bajo if _qt_vale(c)]
+        for c in viejo:
+            if not any(c is n for n in nuevo):
+                QApplication.sendEvent(c, QEvent(QEvent.Leave))
+        for c in reversed(nuevo):
+            if not any(c is v_ for v_ in viejo):
+                o = QPointF(c.mapTo(w, QPoint(0, 0))) if c is not w else QPointF(0, 0)
+                QApplication.sendEvent(c, _QEnterEvent(loc - o, loc, g))
+        self._bajo = nuevo
+        vf = self._vfoco
+        if vf is not None and vf[0] is w and _qt_vale(vf[1]) and vf[1].isVisible() and w.focusWidget() is not vf[1]:
+            vf[1].setFocus()                            # (al entrar, la copia se queda el foco: el texto que se escribe sigue siendolo)
+        cur = nuevo[0].cursor() if nuevo else None
+        if cur is not None and cur.shape() != Qt.ArrowCursor:
+            self.setCursor(cur)
+        else:
+            self.unsetCursor()
+
+    def _vivo_fijar(self, it, rr, w):
+        """El raton se queda en este widget: la lupa, quieta (el widget no se mueve bajo el raton)."""
+        self._vb = it['id']
+        self._t_quieto.stop()
+        if self.vivo_colocar is not None:
+            self.vivo_colocar(w, rr)
+
+    def _vivo_fuera(self):
+        self._entrar_salir(None)
+        self._vb = None
+        self.unsetCursor()
+        self._arrancar()                                # la lupa vuelve a seguir al raton
+
+    def _vivo_mov(self, e):
+        """El raton sobre un widget vivo. True: es suyo (el mapa no hace nada mas)."""
+        pos = e.position()
+        ag = self._ag
+        if ag is not None:
+            if not _qt_vale(ag['w']):
+                self._ag = None
+                return False
+            self._mandar(ag['w'], QEvent.MouseMove, pos, Qt.NoButton, e.buttons(), e.modifiers())
+            self.update()
+            QTimer.singleShot(25, self.update)          # (se mueve un poco despues: su arrastre junta los movimientos)
+            return True
+        hit = self._vivo_en(pos)
+        if hit is None:
+            if self._vb is not None:
+                self._vivo_fuera()
+            return False
+        it, rr, w = hit
+        if self._vb is not None and self._vb != it['id']:
+            self._entrar_salir(None)
+            self._vivo_fijar(it, rr, w)                 # de uno a otro, con la lupa quieta
+        elif self._vb is None:
+            t = time.monotonic()
+            u = self._ult_mov
+            rapido = u is not None and 0 < t - u[0] < 0.1 and _dmath.hypot(pos.x() - u[1].x(), pos.y() - u[1].y()) / (t - u[0]) > 90
+            self._ult_mov = (t, QPointF(pos))
+            if rapido:                                  # de paso: la lupa sigue al raton (al pararse, se queda)
+                self._t_quieto.start(120)
+                self._arrancar()
+            else:
+                self._vivo_fijar(it, rr, w)
+        self._entrar_salir(w, pos)
+        self._mandar(w, QEvent.MouseMove, pos, Qt.NoButton, e.buttons(), e.modifiers(), rr)
+        return True
+
+    def _vivo_press(self, e):
+        pos = e.position()
+        hit = self._vivo_en(pos, crear=True) if self._ag is None else (self.item(self._ag['wid']), self._ag['rr'], self._ag['w'])
+        if hit is None or hit[0] is None:
+            self._soltar_foco()                         # clic fuera: se deja de escribir (lo escrito se queda)
+            return False
+        it, rr, w = hit
+        if self._vfoco is not None and self._vfoco[0] is not w:
+            self._soltar_foco()
+        if self._vb != it['id']:
+            if self._vb is not None:
+                self._entrar_salir(None)
+            self._vivo_fijar(it, rr, w)
+            self._entrar_salir(w, pos)
+        if e.button() == Qt.RightButton:
+            if self.vivo_menu is not None:
+                self.vivo_menu(w, e.globalPosition().toPoint())
+            return True
+        if self._ag is None:
+            w._pos_fija = QPoint(w.pos())
+            self._ag = {'w': w, 'wid': it['id'], 'obj': None, 'rr': QRectF(rr), 'kx': rr.width() / max(1, w.width()),
+                        'ky': rr.height() / max(1, w.height()), 'A': QPointF(w.mapToGlobal(QPoint(0, 0))), 'p0': QPoint(w.pos())}
+            loc, _g = self._a_copia(w, pos)
+            self._ag['obj'] = (w.childAt(loc.toPoint()) if loc is not None else None) or w
+        self._mandar(w, QEvent.MouseButtonDblClick if e.type() == QEvent.MouseButtonDblClick else QEvent.MouseButtonPress,
+                     pos, e.button(), e.buttons(), e.modifiers())
+        vf = self._vfoco
+        if vf is not None and vf[0] is w and _qt_vale(w) and w.focusWidget() is not vf[1]:
+            self._soltar_foco()                         # clic en la copia fuera de su texto: se deja de escribir (como en su PC)
+        self._sync_foco(w)
+        self._sync_foco_luego(w)
+        self.update()
+        return True
+
+    def _sync_foco_luego(self, w):
+        for ms in (0, 40, 150):                         # (el texto se abre un momento despues del clic)
+            QTimer.singleShot(ms, lambda w_=w: self._sync_foco(w_) if (_qt_vale(w_) and self._ag is None) else None)
+
+    def _vivo_release(self, e):
+        ag = self._ag
+        if ag is None:
+            return False
+        w = ag['w']
+        if _qt_vale(w):
+            self._mandar(w, QEvent.MouseButtonRelease, e.position(), e.button(), e.buttons(), e.modifiers())
+        if e.buttons() == Qt.NoButton:
+            self._ag = None
+            if _qt_vale(w):
+                self._sync_foco(w)
+                self._sync_foco_luego(w)
+            hit = self._vivo_en(e.position())
+            if hit is None:
+                if self._vb is not None:
+                    self._vivo_fuera()
+            else:
+                if self._vb != hit[0]['id']:
+                    self._vivo_fijar(*hit)
+                self._entrar_salir(hit[2], e.position())
+        self.update()
+        return True
+
+    def _vivo_rueda(self, e):
+        ag = self._ag
+        if ag is not None:
+            w, rr = ag['w'], None
+        else:
+            hit = self._vivo_en(e.position())
+            if hit is None:
+                return False
+            w, rr = hit[2], hit[1]
+        if not _qt_vale(w):
+            return False
+        loc, g = self._a_copia(w, e.position(), rr)
+        if loc is None:
+            return False
+        c = w.childAt(loc.toPoint()) or w
+        while c is not None:                            # (una rueda que no es del raton de verdad no sube sola: se sube aqui)
+            o = QPointF(c.mapTo(w, QPoint(0, 0))) if c is not w else QPointF(0, 0)
+            ev = QWheelEvent(loc - o, g, e.pixelDelta(), e.angleDelta(), e.buttons(), e.modifiers(), e.phase(), e.inverted())
+            QApplication.sendEvent(c, ev)
+            if ev.isAccepted():
+                self._sync_foco(w)
+                return True
+            if c is w:
+                break
+            c = c.parentWidget()
+        return False                                    # nadie la usa: es la del mapa
+
+    def _sync_foco(self, w):
+        """Si en la copia se esta escribiendo (su foco es un editor de texto visible), el teclado va alli."""
+        vf = self._vfoco
+        if vf is not None and (not _qt_vale(vf[1]) or not vf[1].isVisible()):
+            self._vfoco = vf = None                     # (ya no se escribe alli)
+        fw = w.focusWidget() if _qt_vale(w) else None
+        if fw is not None and fw.isVisible() and isinstance(fw, (QTextEdit, QLineEdit)) and (vf is None or vf[1] is not fw):
+            if vf is not None:
+                self._soltar_foco()
+            self._vfoco = (w, fw)
+            QApplication.sendEvent(fw, _QFocusEvent(QEvent.FocusIn, Qt.MouseFocusReason))          # (su cursor parpadea; la copia no esta en pantalla)
+            self.setFocus(Qt.OtherFocusReason)
+
+    def _soltar_foco(self):
+        """Se deja de escribir en la copia (como al hacer clic fuera): lo escrito se queda."""
+        vf, self._vfoco = self._vfoco, None
+        if vf is not None and _qt_vale(vf[1]) and vf[1].isVisible():
+            QApplication.sendEvent(vf[1], _QFocusEvent(QEvent.FocusOut, Qt.MouseFocusReason))
+
+    def _vivo_tecla(self, e):
+        vf = self._vfoco
+        if vf is None:
+            return False
+        w, fw = vf
+        if not (_qt_vale(fw) and fw.isVisible()):
+            self._vfoco = None
+            return False
+        ev = QKeyEvent(e.type(), e.key(), e.modifiers(), e.nativeScanCode(), e.nativeVirtualKey(), e.nativeModifiers(), e.text(),
+                       e.isAutoRepeat(), e.count())
+        QApplication.sendEvent(fw, ev)
+        if _qt_vale(w):
+            self._sync_foco(w)
+        return True                                     # (escribiendo, las teclas son del texto)
+
     def _en(self, pos):
         d = self.dentro
         if d is not None and d['obj'] == 1.0:              # dentro de un widget, ese va por encima de todo
@@ -31318,6 +31591,8 @@ class MapaLienzo(QWidget):
         self.setFocus(Qt.MouseFocusReason)
         pos = e.position()
         self.raton = pos
+        if self.lupa and self.vivo is not None and self._vivo_press(e):          # [PACK253] el clic es del widget (su copia viva)
+            return
         if self.lupa:
             d = self.dentro
             if e.button() == Qt.LeftButton and d is not None and d['obj'] == 1.0:          # [PACK240] clic fuera del widget: salir
@@ -31327,6 +31602,8 @@ class MapaLienzo(QWidget):
                     return
             if e.button() == Qt.LeftButton:
                 it = self._en(pos)
+                if it is not None and self.al_clic_foto is not None and self.dentro is None and self.al_clic_foto(it['id']):
+                    return                              # [PACK253] (aqui no se puede usar: lo dice)
                 if it is not None and (self.dentro is None or self.dentro['id'] != it['id'] or self.dentro['obj'] == 0.0):
                     self.entrar(it['id'])
             elif e.button() == Qt.RightButton:
@@ -31351,6 +31628,8 @@ class MapaLienzo(QWidget):
     def mouseMoveEvent(self, e):
         pos = e.position()
         self.raton = pos
+        if self.lupa and (self._ag is not None or self.vivo is not None) and self._vivo_mov(e):          # [PACK253]
+            return
         if self.lupa:
             d = self.dentro
             if d is not None and d['obj'] == 1.0 and d['e'] > 0.85 and not (self.bloquear_salida is not None and self.bloquear_salida()):
@@ -31397,6 +31676,8 @@ class MapaLienzo(QWidget):
             self.update()
 
     def leaveEvent(self, e):
+        if self._vb is not None and self._ag is None:          # [PACK253]
+            self._vivo_fuera()
         if self.hover is not None:
             self.hover = None
             self.update()
@@ -31405,6 +31686,8 @@ class MapaLienzo(QWidget):
         super().leaveEvent(e)
 
     def mouseReleaseEvent(self, e):
+        if self._ag is not None and self._vivo_release(e):          # [PACK253]
+            return
         a, self._arr = self._arr, None
         self.unsetCursor()
         if a is None or a['mini']:
@@ -31432,7 +31715,11 @@ class MapaLienzo(QWidget):
             return
         pos = e.position()
         if self.lupa:
+            if self.vivo is not None and self._vivo_press(e):          # [PACK253]
+                return
             it = self._en(pos)
+            if it is not None and self.al_clic_foto is not None and self.dentro is None and self.al_clic_foto(it['id']):
+                return
             if it is not None and self.dentro is None:
                 self.entrar(it['id'])
             return
@@ -31452,6 +31739,9 @@ class MapaLienzo(QWidget):
 
     def wheelEvent(self, e):
         pd, ad = e.pixelDelta(), e.angleDelta()
+        if self.lupa and (self._ag is not None or self.vivo is not None) and self._vivo_rueda(e):          # [PACK253] la rueda del widget
+            e.accept()
+            return
         if self.lupa:
             pasos = (ad.y() or ad.x()) / 120.0
             if pasos:
@@ -31481,6 +31771,12 @@ class MapaLienzo(QWidget):
 
     def event(self, e):
         t = e.type()
+        if getattr(self, '_vfoco', None) is not None:          # [PACK253] escribiendo en un widget: sus teclas (tambien Tab y los atajos)
+            if t == QEvent.ShortcutOverride:
+                e.accept()
+                return True
+            if t == QEvent.KeyPress and e.key() in (Qt.Key_Tab, Qt.Key_Backtab) and self._vivo_tecla(e):
+                return True
         if t == QEvent.KeyPress and e.key() in (Qt.Key_Tab, Qt.Key_Backtab):
             self.siguiente(-1 if (e.key() == Qt.Key_Backtab or e.modifiers() & Qt.ShiftModifier) else 1)
             return True
@@ -31498,6 +31794,8 @@ class MapaLienzo(QWidget):
     _DIRS = {Qt.Key_Left: 'l', Qt.Key_Right: 'r', Qt.Key_Up: 'u', Qt.Key_Down: 'd'}
 
     def keyPressEvent(self, e):
+        if self._vivo_tecla(e):                         # [PACK253]
+            return
         k = e.key()
         self.rapido = bool(e.modifiers() & Qt.ShiftModifier)
         if k in self._DIRS:
@@ -31531,6 +31829,8 @@ class MapaLienzo(QWidget):
             super().keyPressEvent(e)
 
     def keyReleaseEvent(self, e):
+        if self._vivo_tecla(e):                         # [PACK253]
+            return
         k = e.key()
         if k in self._DIRS and not e.isAutoRepeat():
             self.teclas.discard(self._DIRS[k])
@@ -32147,6 +32447,18 @@ class MapaWidgetsWindow(QWidget):
         self.lienzo.dentro_listo.connect(self._abrir_espejo)
         self.lienzo.dentro_cambiado.connect(self._dentro)
         self.lienzo.bloquear_salida = lambda: self._espejo is not None and (bool(getattr(self._espejo, '_inline_editing', False)) or self._espejo_ocupado())
+        self._vivos, self._vivos_no = {}, {}           # [PACK253] las copias vivas de los widgets de otro PC (ver _vivos_paso)
+        self._t_vivos = QTimer(self)
+        self._t_vivos.setInterval(40)
+        self._t_vivos.timeout.connect(self._vivos_paso)
+        self._t_vivos_g = QTimer(self)
+        self._t_vivos_g.setSingleShot(True)
+        self._t_vivos_g.timeout.connect(self._vivos_guardar)
+        self.lienzo.vivo = self._vivo_para
+        self.lienzo.vivo_menu = self._menu_espejo
+        self.lienzo.vivo_colocar = self._vivo_colocar
+        self.lienzo.sin_entrar = lambda wid: self.equipo is not None and (self._vivos_no.get(wid) or ('',))[0] != 'web'
+        self.lienzo.al_clic_foto = self._clic_foto
         self._sc_full = QShortcut(QKeySequence("F11"), self)
         self._sc_full.activated.connect(self.pantalla_completa)
         self.b_lupa.toggled.connect(self.lienzo.set_lupa)
@@ -32218,6 +32530,8 @@ class MapaWidgetsWindow(QWidget):
     def ver_equipo(self, eq):
         if eq is not None and eq not in self.link.equipos:
             eq = None
+        if eq != self.equipo:
+            self._vivos_cerrar()                       # [PACK253]
         if self._mirando is not None and self._mirando != eq:
             self.link.mirar(self._mirando, False)
             self._mirando = None
@@ -32233,14 +32547,16 @@ class MapaWidgetsWindow(QWidget):
                 self.link.mirar(eq, True)
                 self._mirando = eq
             self.lienzo.vacio = "\u00ab%s\u00bb todav\u00eda no ha mandado sus pantallas y widgets.\nTiene que tener abierto Widget Arena (y \u00abCompartir\u00bb activado)." % self.link.equipo_nombre(eq)
-            self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self.link.imagen(e, wid), encuadrar=True)
+            self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self._fuente_otro(e, wid), encuadrar=True)
+            if self.isVisible():
+                self._t_vivos.start()                  # [PACK253]
         self._botones_pantalla()
         self._equipos()
         self.lienzo.setFocus()
 
     def _mesa_llega(self, eq):
         if eq == self.equipo:
-            self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self.link.imagen(e, wid))
+            self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self._fuente_otro(e, wid))
             self._botones_pantalla()
             self._estado_txt()
 
@@ -32424,6 +32740,8 @@ class MapaWidgetsWindow(QWidget):
             d = self.lienzo.dentro
             if d is not None and d['obj'] == 1.0:
                 ayuda = "Dentro de \u00ab%s\u00bb: saca el rat\u00f3n del widget o pulsa Esc para seguir recorriendo" % (self.lienzo.item(d['id']) or {}).get('nombre', '')
+            elif eq is not None:                        # [PACK253]
+                ayuda = "Los widgets se usan ah\u00ed mismo, como en su PC (al pararte encima, el mapa se queda quieto) \u00b7 rueda fuera de ellos: zoom \u00b7 Esc: salir"
             else:
                 ayuda = "Mueve el rat\u00f3n para recorrer el mapa \u00b7 clic en un widget: entrar \u00b7 rueda: zoom del centro (May\u00fas: periferia) \u00b7 Tab: el siguiente"
         self.estado.setText(quien + "     " + (self._msg or ayuda))
@@ -32434,6 +32752,9 @@ class MapaWidgetsWindow(QWidget):
             it_ = self.lienzo.item(wid)
             sy_ = self.mgr.disp_sync()
             if it_ is not None and not it_.get('tienda') and sy_ is not None and sy_.replica_lista(self.equipo, wid):
+                w_ = self._vivo_para(wid, True)          # [PACK253] el de su copia viva, ya
+                if w_ is not None:
+                    return self._menu_espejo(w_, gpos)
                 return self._menu_en_espejo(wid, gpos)
         if self.sencillo:
             return self._menu_sencillo(wid, gpos)
@@ -32500,6 +32821,7 @@ class MapaWidgetsWindow(QWidget):
         if sy is not None and not self._sync_conectado:
             self._sync_conectado = True
             sy.replica_nueva.connect(lambda casa, _w: self.lienzo.update() if casa == self.equipo else None)
+            sy.replica_nueva.connect(self._vivo_nueva)          # [PACK253]
 
     def _sync_lista(self, wid):
         sy = self.mgr.disp_sync()
@@ -32663,6 +32985,8 @@ class MapaWidgetsWindow(QWidget):
         self._t_mesa.start(1000)
         self._t_cap.start(60)
         self._t_est.start(30000)
+        if self.equipo is not None:
+            self._t_vivos.start()                      # [PACK253]
         if self.equipo is not None and self._mirando != self.equipo:
             self.link.mirar(self.equipo, True)
             self._mirando = self.equipo
@@ -32701,7 +33025,7 @@ class MapaWidgetsWindow(QWidget):
             return
         try:
             w = EspejoWindow(self.mgr, self.equipo, wid, st, self._espejo_cambia, self.lienzo.salir,
-                             al_menu=self._menu_espejo, al_mover=self._espejo_movido)          # [PACK250]
+                             al_menu=self._menu_espejo, al_mover=self._espejo_movido, al_ocultar=self._vivo_ocultar)          # [PACK250] [PACK253]
         except Exception as e:
             log_warn("Sincro", "no se pudo abrir la copia de %s: %s" % (wid, e))
             return
@@ -32743,6 +33067,8 @@ class MapaWidgetsWindow(QWidget):
             return False
         if op == 'eliminar' and self._espejo is not None and self._espejo._espejo == (casa, wid):
             self.lienzo.salir()
+        if casa == self.equipo and (op == 'eliminar' or (op == 'mostrar' and (datos or {}).get('on') is False)):
+            QTimer.singleShot(0, lambda w_=wid: self._quitar_del_mapa(w_))          # [PACK253] ya no esta en su escritorio
         self.mgr._osd(("Hecho en «%s»" if link.equipo_en_linea(casa) else "«%s» lo hará al encenderse") % nombre, 1800)
         return True
 
@@ -32773,8 +33099,14 @@ class MapaWidgetsWindow(QWidget):
         info = menu.addAction("Es un widget de «%s»: lo que hagas pasa allí" % self.link.equipo_nombre(casa))
         info.setEnabled(False)
         mm = menu.addMenu("Mapa")
-        a = mm.addAction("Volver al mapa")
-        a.triggered.connect(self.lienzo.salir)
+        if getattr(espejo, '_vivo', False):            # [PACK253] (vive en el mapa: no hay de donde volver)
+            a = mm.addAction("Versiones anteriores\u2026")
+            a.triggered.connect(lambda: self.versiones(wid))
+            a = mm.addAction("Poner una copia en este ordenador")
+            a.triggered.connect(lambda: self.traer(wid))
+        else:
+            a = mm.addAction("Volver al mapa")
+            a.triggered.connect(self.lienzo.salir)
         a = mm.addAction("Ajustar la lupa\u2026")
         a.triggered.connect(self.ajustar_lupa)
         a = mm.addAction("Salir del mapa (Esc)")
@@ -32807,6 +33139,330 @@ class MapaWidgetsWindow(QWidget):
         if n <= 0:
             return self._menu(wid, gpos, sin_copia=True)
         QTimer.singleShot(40, lambda: self._menu_en_espejo(wid, gpos, n - 1))
+
+    # ---- [PACK253] los widgets de otro PC, vivos en el mapa
+    VIVOS_MAX = 30                     # copias vivas a la vez (las que no se ven hace rato se cierran)
+
+    def _vivo_para(self, wid, crear=False):
+        """La copia viva de un widget de ese PC (con crear, se prepara ya si se puede), o None."""
+        if self.equipo is None:
+            return None
+        v = self._vivos.get(wid)
+        if v is not None and _qt_vale(v['w']):
+            return v['w']
+        if crear:
+            no = self._vivos_no.get(wid)
+            if no is None or no[0] not in ('web', 'tienda', 'quitado'):
+                return self._vivo_crear(wid)
+        return None
+
+    def _fuente_otro(self, eq, wid):
+        """Lo que se ve de un widget de otro PC: su copia viva tal como esta ahora; si aun no la hay, su foto."""
+        v = self._vivos.get(wid)
+        if v is not None and v['casa'] == eq and v.get('img') is not None:
+            return v['h'], v['img']
+        return self.link.imagen(eq, wid)
+
+    def _vivo_crear(self, wid):
+        eq = self.equipo
+        sy = self.mgr.disp_sync()
+        ahora = time.monotonic()
+        it = self.lienzo.item(wid) or {}
+        if it.get('tienda'):
+            self._vivos_no[wid] = ('tienda', ahora)
+            return None
+        if eq is None or sy is None or not sy.replica_lista(eq, wid):
+            self._vivos_no[wid] = ('falta', ahora)
+            return None
+        rec = sy.estado(eq, wid)
+        clave = (eq, wid, int((rec or {}).get('v') or 0), str((rec or {}).get('por') or ''))
+        cache = self.__dict__.setdefault('_espejos_listos', {})
+        st = copy.deepcopy(cache[clave]) if clave in cache else sy.materializar(rec)
+        if st is not None and clave not in cache:
+            if len(cache) > 40:
+                cache.clear()
+            cache[clave] = copy.deepcopy(st)
+        if st is None:
+            self._vivos_no[wid] = ('imagenes', ahora)
+            return None
+        if (((st.get('template_data') or {}).get('layer2') or {}).get('type')) == 'web':
+            self._vivos_no[wid] = ('web', ahora)        # (una pagina web no se pinta sin ventana: se abre como antes, a su tamano)
+            return None
+        try:
+            w = EspejoWindow(self.mgr, eq, wid, st, self._vivo_cambia, self.lienzo._soltar_foco, al_menu=self._menu_espejo,
+                             al_mover=self._vivo_movido, vivo=True, al_ocultar=self._vivo_ocultar)
+        except Exception as e:
+            log_warn("Sincro", "no se pudo preparar la copia viva de %s: %s" % (wid, e))
+            self._vivos_no[wid] = ('error', ahora + 60.0)
+            return None
+        rr = self.lienzo._rr_de(wid)
+        if rr is not None:
+            w.move(self.lienzo.mapToGlobal(rr.topLeft().toPoint()))
+        w.show()
+        self._vivo_sitio(w)
+        v = {'w': w, 'casa': eq, 'clave': clave, 'h_rec': (rec or {}).get('h'), 'img': None, 'h': None, 'n': 0, 'sucio': True,
+             't_img': 0.0, 'visto': ahora}
+        v['filtro'] = _VivoFiltro(v)
+        w.installEventFilter(v['filtro'])
+        self._vivos[wid] = v
+        self._vivos_no.pop(wid, None)
+        return w
+
+    def _vivo_quitar(self, wid, guardar=True):
+        lz = self.lienzo
+        v = self._vivos.get(wid)
+        if v is None:
+            return
+        w = v['w']
+        if lz._vfoco is not None and lz._vfoco[0] is w:
+            lz._soltar_foco()                           # (lo escrito se queda)
+        if guardar and v.get('cambio'):
+            self._vivo_guardar_uno(wid, v)
+        self._vivos.pop(wid, None)
+        if lz._ag is not None and lz._ag['w'] is w:
+            lz._ag = None
+        if lz._vb == wid:
+            lz._entrar_salir(None)
+            lz._vb = None
+        if _qt_vale(w):
+            try:
+                w.removeEventFilter(v['filtro'])
+            except Exception:
+                pass
+            w.close()
+            w.deleteLater()
+
+    def _vivos_cerrar(self):
+        if not hasattr(self, '_vivos'):
+            return
+        self.lienzo._soltar_foco()
+        self._vivos_guardar(forzar=True)
+        for wid in list(self._vivos):
+            self._vivo_quitar(wid)
+        self._vivos_no.clear()
+        self.lienzo._ag = self.lienzo._vb = None
+        self.lienzo._bajo = []
+
+    def _vivo_rehacer(self, wid):
+        """Ha llegado una version nueva de su PC: la copia se rehace (hasta su primera imagen, se ve la de antes: sin parpadeo)."""
+        v = self._vivos.get(wid)
+        img, h = (v.get('img'), v.get('h')) if v else (None, None)
+        self._vivo_quitar(wid, guardar=False)
+        self._vivo_crear(wid)
+        nv = self._vivos.get(wid)
+        if nv is not None and img is not None:
+            nv['img'], nv['h'] = img, h
+
+    def _vivo_nueva(self, casa, wid):
+        if casa != self.equipo:
+            return
+        no = self._vivos_no.get(wid)
+        if no is not None and no[0] != 'quitado':
+            self._vivos_no.pop(wid, None)               # (quiza ahora ya se puede)
+        v = self._vivos.get(wid)
+        if v is not None:
+            sy = self.mgr.disp_sync()
+            rec = sy.estado(casa, wid) if sy is not None else None
+            if rec is None or rec.get('h') != v.get('h_rec'):          # (lo que se guardo desde aqui ya lo tiene)
+                v['viejo'] = True
+
+    def _vivo_en_uso(self):
+        lz = self.lienzo
+        uso = set()
+        if lz._vb is not None:
+            uso.add(lz._vb)
+        if lz._ag is not None:
+            uso.add(lz._ag['wid'])
+        if lz._vfoco is not None and _qt_vale(lz._vfoco[0]):
+            uso.add(lz._vfoco[0]._espejo[1])
+        for wid, v in self._vivos.items():
+            if v.get('cambio') or getattr(v['w'], '_inline_editing', False):
+                uso.add(wid)
+        if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
+            uso.update(self._vivos)                     # (un dialogo o un menu abierto, quiza de uno de ellos: no se toca ninguno)
+        return uso
+
+    def _vivos_paso(self):
+        """Los widgets de ese PC, vivos en el mapa: cada uno es su copia de verdad, sin ventana en pantalla, con sus animaciones, sus
+        botones y su texto; en el mapa se ve su imagen de cada momento. Se preparan los que se ven, uno cada vez (el de debajo del
+        raton primero); se rehace la imagen de los que han cambiado; los que no se ven hace rato se cierran."""
+        lz = self.lienzo
+        if self.equipo is None or not self.isVisible():
+            self._t_vivos.stop()
+            return
+        ahora = time.monotonic()
+        vistos = {}
+        for it, rr in lz._pint:
+            vistos[it['id']] = (it, rr)
+        cand = []
+        for wid, (it, rr) in vistos.items():
+            if wid in self._vivos or it.get('tienda') or rr.width() < 14 or rr.height() < 10:
+                continue
+            no = self._vivos_no.get(wid)
+            if no is not None and (no[0] in ('web', 'tienda', 'quitado') or ahora - no[1] < 4.0):
+                continue
+            cand.append((0 if (lz.raton is not None and rr.contains(lz.raton)) else 1, -rr.width() * rr.height(), wid))
+        if cand:
+            cand.sort()
+            self._vivo_crear(cand[0][2])
+        t0 = time.perf_counter()
+        hubo = False
+        for wid, v in sorted(self._vivos.items(), key=lambda kv: (kv[0] != lz._vb, kv[1].get('t_img', 0.0))):
+            w = v['w']
+            if not _qt_vale(w):
+                self._vivos.pop(wid, None)
+                continue
+            if wid not in vistos:
+                continue
+            v['visto'] = ahora
+            ti = v.get('t_img', 0.0)
+            if not (v['sucio'] or ahora - ti > 3.0) or ahora - ti < 0.03:
+                continue
+            if v.get('img') is not None and time.perf_counter() - t0 > 0.008:
+                continue                                # (lo demas, en el siguiente paso)
+            v['sucio'] = False
+            img = disp_captura(w)
+            v['t_img'] = ahora
+            if img is not None:
+                v['n'] += 1
+                v['img'] = img
+                v['h'] = 'vivo:%x:%d' % (id(w) & 0xffffff, v['n'])
+                hubo = True
+        if hubo:
+            lz.update()
+        uso = self._vivo_en_uso()
+        for wid, v in list(self._vivos.items()):
+            if wid in uso:
+                continue
+            if v.get('viejo'):
+                self._vivo_rehacer(wid)
+            elif lz.item(wid) is None or (wid not in vistos and ahora - v.get('visto', 0.0) > 45.0):
+                self._vivo_quitar(wid)
+        if len(self._vivos) > self.VIVOS_MAX:
+            sobran = sorted((v.get('visto', 0.0), wid) for wid, v in self._vivos.items() if wid not in vistos and wid not in uso)
+            for _t, wid in sobran[:len(self._vivos) - self.VIVOS_MAX]:
+                self._vivo_quitar(wid)
+
+    def _vivo_colocar(self, w, rr):
+        """La copia, donde se ve en la pantalla: lo que abra (sus menus, sus avisos) sale junto a ella."""
+        if self.lienzo._ag is not None or not _qt_vale(w):
+            return
+        p = self.lienzo.mapToGlobal(rr.topLeft().toPoint())
+        if w.pos() != p:
+            w.move(p)
+        self._vivo_sitio(w)
+
+    @staticmethod
+    def _vivo_sitio(w):
+        """Donde esta ahora la copia es su sitio aqui (al rehacer su contenido no vuelve al de su PC; ese no cambia: lo pone su casa)."""
+        try:
+            g = w.current_template_data.setdefault('geometry', {})
+            g['x'], g['y'] = w.x(), w.y()
+        except Exception:
+            pass
+        w._pos_fija = QPoint(w.pos())
+
+    def _vivo_cambia(self, w):
+        for v in self._vivos.values():
+            if v['w'] is w:
+                v['cambio'] = True
+                self._t_vivos_g.start(1500)             # tras cada cambio (cuando se queda quieto un momento)
+                return
+
+    def _vivos_guardar(self, forzar=False):
+        pend = False
+        for wid, v in list(self._vivos.items()):
+            if not v.get('cambio'):
+                continue
+            if not forzar and getattr(v['w'], '_inline_editing', False):
+                pend = True                             # (aun se esta escribiendo: al terminar)
+                continue
+            self._vivo_guardar_uno(wid, v)
+        if pend:
+            self._t_vivos_g.start(1500)
+
+    def _vivo_guardar_uno(self, wid, v):
+        """Lo cambiado en una copia viva: guardado y enviado a su PC (y a los demas), con su foto de ahora."""
+        sy = self.mgr.disp_sync()
+        w = v['w']
+        v['cambio'] = False
+        if sy is None or not _qt_vale(w):
+            return False
+        casa = v['casa']
+        try:
+            hecho = sy.editar(casa, wid, w.estado_actual())
+        except Exception as e:
+            log_warn("Sincro", "no se pudo guardar el cambio de %s: %s" % (wid, e))
+            return False
+        rec = sy.estado(casa, wid)
+        if rec is not None:
+            v['h_rec'] = rec.get('h')
+            v['clave'] = (casa, wid, int(rec.get('v') or 0), str(rec.get('por') or ''))
+        v['viejo'] = False
+        if hecho:
+            self._publicar_foto(casa, wid, w)
+            self._msg = "Cambio guardado y enviado a \u00ab%s\u00bb." % self.link.equipo_nombre(casa)
+            self._estado_txt()
+        return hecho
+
+    def _publicar_foto(self, casa, wid, w):
+        try:
+            img = disp_captura(w)
+            if img is None:
+                return
+            h = disp_huella_img(img)
+            datos, fmt, iw, ih = disp_codificar(img)
+            e = self.link.equipos.get(casa)
+            if e is not None:
+                e['imgs'][wid] = {'h': h, 'datos': datos, 'meta': {'h': h, 'fmt': fmt}, 'img': None}
+            if self.link.conectado():
+                self.link._pub(self.link.tema(casa, 'img', wid), {'h': h, 'fmt': fmt, 'w': iw, 'h_': ih}, datos, retain=True)
+        except Exception as ex:
+            log_warn("Sincro", "imagen de la copia de %s: %s" % (wid, ex))
+
+    def _vivo_movido(self, w, dx, dy):
+        """Arrastrarla la mueve en su PC (con la familia que la sigue); en el mapa se queda donde se ha soltado."""
+        casa, wid = w._espejo
+        self.mandar_orden(casa, 'mover', wid, {'dx': int(dx), 'dy': int(dy)})
+        it = self.lienzo.item(wid)
+        if it is not None:
+            zl = it.get('zl') or 1.0
+            it['r'] = it['r'].translated(dx / zl, dy / zl)
+            self.lienzo.update()
+
+    def _vivo_ocultar(self, w):
+        casa, wid = w._espejo
+        self.mandar_orden(casa, 'mostrar', wid, {'on': False})
+
+    def _quitar_del_mapa(self, wid):
+        """Ya no esta en su escritorio (oculto o eliminado desde aqui): fuera del mapa, sin esperar a que lo diga su PC."""
+        self._vivo_quitar(wid, guardar=False)
+        self._vivos_no[wid] = ('quitado', time.monotonic())
+        lz = self.lienzo
+        lz._it_all = [i for i in lz._it_all if i['id'] != wid]
+        lz._filtrar()
+        lz.update()
+
+    def _clic_foto(self, wid):
+        """Clic en un widget de ese PC que no esta vivo: si aqui no se puede usar, se dice por que. True: atendido."""
+        if self.equipo is None:
+            return False
+        no = self._vivos_no.get(wid)
+        if no is not None and no[0] == 'web':
+            return False                                # (una pagina web se abre como antes, a su tamano)
+        it = self.lienzo.item(wid) or {}
+        if it.get('tienda'):
+            msg = "Este widget es de la tienda: no se copia a otros ordenadores, as\u00ed que aqu\u00ed solo se ve."
+        elif no is not None and no[0] == 'imagenes':
+            msg = "Faltan im\u00e1genes de este widget: de momento solo se puede mirar."
+        elif no is not None and no[0] == 'error':
+            msg = "Este widget no se ha podido preparar aqu\u00ed: de momento solo se puede mirar."
+        else:
+            msg = "La copia de este widget todav\u00eda no ha llegado del todo: de momento solo se puede mirar."
+        self._msg = msg
+        self._estado_txt()
+        self.lienzo._aviso(msg, 3.0)
+        return True
 
     def _tapar(self, wid, w):
         """[PACK251] La copia ya se ve: su foto deja de dibujarse debajo (si no, se veian las dos, una un poco movida)."""
@@ -32861,6 +33517,8 @@ class MapaWidgetsWindow(QWidget):
 
     def hideEvent(self, e):
         self._cerrar_espejo()
+        self._t_vivos.stop()
+        self._vivos_cerrar()                           # [PACK253] (lo cambiado, guardado y enviado)
         super().hideEvent(e)
         self._t_mesa.stop()
         self._t_cap.stop()
@@ -33515,23 +34173,55 @@ class SincroMotor(QObject):
                 'bajar': len(self._bajando) + len(self._por_bajar), 'pendientes': len(self._pend)}
 
 
+try:
+    from shiboken6 import isValid as _qt_vale          # [PACK253] (una copia rehecha o cerrada ya no se toca)
+except Exception:
+    def _qt_vale(o):
+        return o is not None
+from PySide6.QtGui import QMouseEvent as _QMouseEvent, QEnterEvent as _QEnterEvent, QFocusEvent as _QFocusEvent
+
+
+class _VivoFiltro(QObject):
+    """[PACK253] Una copia viva pide repintarse (UpdateRequest, de ella o de cualquier parte suya): su imagen del mapa se rehace."""
+    def __init__(self, v):
+        super().__init__()
+        self._v = v
+
+    def eventFilter(self, o, e):
+        if e.type() == QEvent.UpdateRequest:
+            self._v['sucio'] = True
+        return False
+
+
 class EspejoWindow(StickerWindow):
     """[PACK240] La copia de un widget de otro equipo, abierta encima del mapa al entrar en el con el navegador, para usarla de verdad
     (escribir, marcar casillas, cambiar su aspecto...). No es de este equipo: no esta en el set ni se guarda aqui como widget; cada
     cambio va a la sincronizacion (al_cambiar) y de alli a su equipo de casa. No se mueve: su sitio lo pone su casa."""
 
-    def __init__(self, mgr, casa, wid, st, al_cambiar, al_salir, al_menu=None, al_mover=None):
+    def __init__(self, mgr, casa, wid, st, al_cambiar, al_salir, al_menu=None, al_mover=None, vivo=False, al_ocultar=None):
         self._espejo = (casa, wid)
         self._al_cambiar, self._al_salir = al_cambiar, al_salir
         self._al_menu, self._al_mover = al_menu, al_mover          # [PACK250] su menu completo y moverla (en su PC)
+        self._al_ocultar = al_ocultar                               # [PACK253] ocultarla (en su PC)
+        self._vivo = bool(vivo)        # [PACK253] vive en el mapa: sin ventana en pantalla; el mapa la pinta y le pasa el raton y el teclado
         self._huesped = None
         self._pos_fija = None
         self._st_extra = {k: st[k] for k in ('custom_name', 'template_name') if k in st}
         st = dict(st)
-        st['always_on_top'] = True
+        st['always_on_top'] = not self._vivo
         st['enabled'] = True
         super().__init__(mgr, 'espejo:%s:%s' % (casa, wid), st)
-        self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+        if self._vivo:
+            self.setAttribute(Qt.WA_DontShowOnScreen, True)
+            self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+            if getattr(self, '_pet', None) is not None:              # (no se pasea por aqui: su sitio lo pone su PC)
+                try:
+                    self._pet.stop()
+                except Exception:
+                    pass
+                self._pet = None
+        else:
+            self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
 
     def estado_actual(self):
         self.terminar_edicion()
@@ -33566,7 +34256,14 @@ class EspejoWindow(StickerWindow):
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):
+        arrastrada = bool(getattr(self, '_is_window_dragging', False))          # [PACK253] solo un arrastre de verdad la mueve en su PC
         super().mouseReleaseEvent(event)
+        if self._pos_fija is not None and self.pos() != self._pos_fija and not arrastrada:
+            if self._vivo:                          # (la ha puesto en otro sitio el programa, no el usuario: alli no cambia nada)
+                self._pos_fija = QPoint(self.pos())
+                return
+            QTimer.singleShot(0, lambda: self.move(self._pos_fija))
+            return
         if self._pos_fija is not None and self.pos() != self._pos_fija:
             if self._al_mover is not None:          # [PACK250] moverla es moverla en su PC (con la familia que la sigue)
                 d = self.pos() - self._pos_fija
@@ -33584,6 +34281,14 @@ class EspejoWindow(StickerWindow):
             self._al_salir()
             return
         event.ignore()                              # sin atajos de widget (borrar, ocultar...): es una copia
+
+    def _confirm_hide(self, all_widgets=False):
+        """[PACK253] El doble clic la oculta, como en su PC: alli (con la misma pregunta)."""
+        if self._al_ocultar is None:
+            return
+        r = QMessageBox.question(self.manager.dialog_parent, "WidgetArena", "\u00bfOcultar widget?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if r == QMessageBox.Yes:
+            self._al_ocultar(self)
 
     def contextMenuEvent(self, event):
         if self._al_menu is not None:               # [PACK250] el menu de siempre, con todas sus opciones
