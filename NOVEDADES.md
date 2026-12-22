@@ -1,3 +1,11 @@
+## Pack 251 · 2026-12-22
+- **«Ver mi otro ordenador» ya no da un error al principio.**
+  - Mientras llega lo de tus ordenadores dice «Buscando tus otros ordenadores…» y, en cuanto llega, lo abre. Antes salía «Todavía no ha llegado nada» si lo pedías nada más abrir Widget Arena, aunque llegaba un momento después.
+  - Si tienes varios ordenadores, te deja elegir cuál ver: un botón grande por cada uno, con si está encendido o cuándo se le vio por última vez.
+  - El enlace con tus ordenadores se pone en marcha antes al abrir Widget Arena (en 2 segundos en vez de 7).
+- **Al pararte encima de un widget de otro PC ya no se ven dos widgets superpuestos.** Su copia de verdad, la que se puede usar, sustituye a su foto, y aparece sin robar el foco: para escribir en ella, haz clic.
+- **Si un widget de otro PC no se puede usar aquí, el mapa te dice por qué.** Los de la tienda no se copian a otros ordenadores, así que solo se ven. Y si su copia aún no ha llegado del todo, de momento solo se puede mirar. Antes, en el modo sencillo, no se decía nada.
+
 ## Pack 250 · 2026-12-22
 - **Clic derecho en un widget de otro PC: todas las opciones, como si estuvieras allí.**
   - Sale el menú de siempre, completo.

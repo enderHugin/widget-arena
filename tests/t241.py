@@ -163,7 +163,9 @@ os.environ.pop('WA_CITA_SEGUNDOS')
 
 # ---- 6) Ver mi otro ordenador
 ok(esperar(lambda: any((link.equipos[e].get('mesa') for e in link.equipos)), 15), 'A ya tiene la mesa de B')
-win = mgr.ver_otro_ordenador()
+mgr.ver_otro_ordenador()                         # [PACK251] espera a lo de tus ordenadores; con uno solo, lo abre
+ok(esperar(lambda: getattr(mgr, '_mapa_win', None) is not None and mgr._mapa_win.isVisible() and mgr._mapa_win.sencillo, 8), 'Ver mi otro ordenador abre el mapa sencillo')
+win = mgr._mapa_win
 esperar(lambda: False, 0.5)
 ok(win is not None and win.sencillo and win.equipo == sb['yo'], 'Ver mi otro ordenador abre el de B')
 ok(win.isFullScreen() and not win._bar1.isVisible() and not win._bar2.isVisible() and not win.estado.isVisible(), 'a pantalla completa y sin botones')

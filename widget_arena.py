@@ -17754,7 +17754,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 250                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 251                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -30252,6 +30252,7 @@ class MapaLienzo(QWidget):
         self._t_quieto.timeout.connect(self._quieto)
         self._ult_mov = None
         self.directo = False           # [PACK249] (los widgets de otro PC) se usan ahi mismo: se entra sin animacion y enseguida
+        self.tapado = None             # [PACK251] el widget cuya copia de verdad esta encima: su foto no se dibuja
 
     # ---- datos
     def set_datos(self, mesa, fuente, encuadrar=False):
@@ -31003,9 +31004,11 @@ class MapaLienzo(QWidget):
                 continue
             if dentro is not None and dentro['id'] == it['id']:
                 continue                                # (va encima, a su tamano)
+            if self.tapado is not None and it['id'] == self.tapado:
+                continue                                # [PACK251] su copia de verdad esta encima
             pint.append((it, rr))
             self._dibujar_item(p, f, it, rr)
-        if dentro is not None:                          # [PACK242] el widget en el que se ha entrado sale encima, sin apagar lo demas
+        if dentro is not None and dentro['id'] != self.tapado:          # [PACK242] el widget en el que se ha entrado sale encima, sin apagar lo demas
             itd = self.item(dentro['id'])
             rd = self.rect_dentro()
             if itd is not None and rd is not None:
@@ -31664,6 +31667,104 @@ class MapaLupaDialog(QDialog):
         self.lz.set_nav_params(np_)
         self.lz.set_lupa(on)
         super().reject()
+
+
+class ElegirOrdenadorDialog(QDialog):
+    """[PACK251] Ver mi otro ordenador: mientras llega lo de tus ordenadores, lo dice (sin dar un error); con uno, lo abre; con varios,
+    un boton grande por cada uno (encendido o no, y cuando se le vio)."""
+    ESPERA_TRAS_CONECTAR = 1.5       # lo que se tarda en recibir lo que tus ordenadores dejaron en el servidor
+    ESPERA_MAX = 25.0
+
+    def __init__(self, mgr):
+        super().__init__(None)
+        self.setStyleSheet(DIALOGO_CSS)
+        self.mgr = mgr
+        self.link = mgr.disp_link()
+        self.setWindowTitle("Ver mi otro ordenador")
+        self.setMinimumWidth(420)
+        self._t0 = time.monotonic()
+        self._t_con = None
+        self._abierto = False
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+        self.titulo = QLabel()
+        f = self.titulo.font()
+        f.setPointSizeF(f.pointSizeF() + 2.5)
+        f.setBold(True)
+        self.titulo.setFont(f)
+        self.titulo.setWordWrap(True)
+        lay.addWidget(self.titulo)
+        self.texto = QLabel()
+        self.texto.setWordWrap(True)
+        lay.addWidget(self.texto)
+        self.caja = QVBoxLayout()
+        self.caja.setSpacing(8)
+        lay.addLayout(self.caja)
+        pie = QHBoxLayout()
+        self.b_enlazar = QPushButton("Enlazar con otro ordenador\u2026")
+        self.b_enlazar.clicked.connect(lambda: (self.accept(), self.mgr.show_enlazar()))
+        pie.addWidget(self.b_enlazar)
+        pie.addStretch(1)
+        b = QPushButton("Cerrar")
+        b.clicked.connect(self.reject)
+        pie.addWidget(b)
+        lay.addLayout(pie)
+        self._botones = {}
+        self._t = QTimer(self)
+        self._t.timeout.connect(self._mirar)
+        self._t.start(250)
+        self.link.cambiado.connect(self._mirar)
+        self._mirar()
+
+    def _otros(self):
+        L = self.link
+        return [e for e in L.equipos if e != L.yo and (L.equipos[e].get('mesa') or L.equipos[e].get('info'))]
+
+    def _mirar(self):
+        if self._abierto:
+            return
+        L = self.link
+        now = time.monotonic()
+        if L.conectado() and self._t_con is None:
+            self._t_con = now
+        eqs = self._otros()
+        listo = self._t_con is not None and now - self._t_con >= self.ESPERA_TRAS_CONECTAR
+        if not listo and now - self._t0 < self.ESPERA_MAX:
+            self.titulo.setText("Buscando tus otros ordenadores\u2026")
+            self.texto.setText("Conectando\u2026" if self._t_con is None else "Mirando qu\u00e9 ordenadores tienes enlazados\u2026")
+            self.b_enlazar.setVisible(False)
+            return
+        if len(eqs) == 1 and not self._botones:
+            self._ver(eqs[0])
+            return
+        if not eqs:
+            self.titulo.setText("Todav\u00eda no ha llegado nada de tus otros ordenadores")
+            self.texto.setText(("Tienen que estar encendidos, con Widget Arena abierto y enlazados con este." if L.conectado() else
+                                "No se puede conectar con el servidor: mira si este ordenador tiene internet.") +
+                               " En cuanto llegue algo, saldr\u00e1 aqu\u00ed.")
+            self.b_enlazar.setVisible(True)
+            return
+        self.titulo.setText("\u00bfQu\u00e9 ordenador quieres ver?")
+        self.texto.setText("")
+        self.b_enlazar.setVisible(False)
+        for e in sorted(eqs, key=lambda e_: (not L.equipo_en_linea(e_), L.equipo_nombre(e_).lower())):
+            txt = "%s   \u00b7   %s" % (L.equipo_nombre(e), "encendido" if L.equipo_en_linea(e) else ("apagado, visto " + _hace(time.time() - L.equipo_visto(e))))
+            b = self._botones.get(e)
+            if b is None:
+                b = self._botones[e] = QPushButton()
+                b.setMinimumHeight(46)
+                f = b.font()
+                f.setPointSizeF(f.pointSizeF() + 1.5)
+                b.setFont(f)
+                b.clicked.connect(lambda _c=False, e_=e: self._ver(e_))
+                self.caja.addWidget(b)
+            b.setText(txt)
+
+    def _ver(self, e):
+        self._abierto = True
+        self._t.stop()
+        self.accept()
+        QTimer.singleShot(0, lambda: self.mgr.show_mapa(e, sencillo=True))
 
 
 class DispDialog(QDialog):
@@ -32471,8 +32572,13 @@ class MapaWidgetsWindow(QWidget):
             return
         sy = self.mgr.disp_sync()
         if sy is None or not sy.replica_lista(self.equipo, wid):
-            self._msg = "La copia de este widget todav\u00eda no est\u00e1 en este equipo: de momento solo se puede mirar."
+            it_ = self.lienzo.item(wid) or {}
+            if it_.get('tienda'):
+                self._msg = "Este widget es de la tienda: no se copia a otros ordenadores, as\u00ed que aqu\u00ed solo se ve."
+            else:
+                self._msg = "La copia de este widget todav\u00eda no ha llegado del todo: de momento solo se puede mirar."
             self._estado_txt()
+            self.lienzo._aviso(self._msg, 3.0)          # [PACK251]
             return
         rec = sy.estado(self.equipo, wid)
         clave = (self.equipo, wid, int((rec or {}).get('v') or 0), str((rec or {}).get('por') or ''))
@@ -32485,6 +32591,7 @@ class MapaWidgetsWindow(QWidget):
         if st is None:
             self._msg = "Faltan im\u00e1genes de este widget: de momento solo se puede mirar."
             self._estado_txt()
+            self.lienzo._aviso(self._msg, 3.0)          # [PACK251]
             return
         try:
             w = EspejoWindow(self.mgr, self.equipo, wid, st, self._espejo_cambia, self.lienzo.salir,
@@ -32495,9 +32602,10 @@ class MapaWidgetsWindow(QWidget):
         gp = self.lienzo.mapToGlobal(QPoint(int(round(rr.x())), int(round(rr.y()))))
         w.move(gp)
         w._pos_fija = gp
+        w.setAttribute(Qt.WA_ShowWithoutActivating, True)          # [PACK251] aparece sin quitarle el foco a nada (para escribir, un clic)
         w.show()
         w.raise_()
-        w.activateWindow()
+        QTimer.singleShot(60, lambda wid_=wid, w_=w: self._tapar(wid_, w_))
         self._espejo = w
         self._espejo_base = sy.estado(self.equipo, wid)
         self._msg = "Dentro de la copia de verdad: lo que cambies llega a \u00ab%s\u00bb. Esc o clic fuera para salir." % self.link.equipo_nombre(self.equipo)
@@ -32594,6 +32702,12 @@ class MapaWidgetsWindow(QWidget):
             return self._menu(wid, gpos, sin_copia=True)
         QTimer.singleShot(40, lambda: self._menu_en_espejo(wid, gpos, n - 1))
 
+    def _tapar(self, wid, w):
+        """[PACK251] La copia ya se ve: su foto deja de dibujarse debajo (si no, se veian las dos, una un poco movida)."""
+        if self._espejo is w and w.isVisible():
+            self.lienzo.tapado = wid
+            self.lienzo.update()
+
     def _espejo_cambia(self, w):
         if w is self._espejo:
             self._espejo_t.start(1500)                 # tras cada cambio (cuando se queda quieto un momento)
@@ -32631,6 +32745,8 @@ class MapaWidgetsWindow(QWidget):
             except Exception as ex:
                 log_warn("Sincro", "imagen de la copia de %s: %s" % (wid, ex))
         self._espejo = None
+        self.lienzo.tapado = None                       # [PACK251] la foto, otra vez, antes de quitar la copia (sin hueco)
+        self.lienzo.repaint()
         w.close()
         w.deleteLater()
         self._msg = ("Cambio guardado y enviado a \u00ab%s\u00bb." % self.link.equipo_nombre(casa)) if cambio else ""
@@ -35777,8 +35893,8 @@ class WidgetManager(QObject):
             d.copia.connect(self._disp_copia)
             d.en_linea.connect(lambda: self.disp_sync())          # [PACK240] al conectarse por primera vez, la sincronizacion
             if d.enlazado():
-                QTimer.singleShot(1500, d.arrancar)
-                QTimer.singleShot(1600, self.disp_sync)
+                QTimer.singleShot(200, d.arrancar)          # [PACK251] (antes 1,5 s)
+                QTimer.singleShot(300, self.disp_sync)
         return d
 
     def disp_sync(self):
@@ -35809,18 +35925,16 @@ class WidgetManager(QObject):
         link = self.disp_link()
         if not link.enlazado():
             return self.show_enlazar()
-        eqs = [e for e in link.equipos if (link.equipos[e].get('mesa') or link.equipos[e].get('info'))]
-        if equipo is None:
-            if not eqs:
-                mb = QMessageBox(QMessageBox.Information, "Ver mi otro ordenador",
-                                 "Todav\u00eda no ha llegado nada de tu otro ordenador.\n\nTiene que estar encendido, con Widget Arena "
-                                 "abierto y enlazado con este.", QMessageBox.Close, self.dialog_parent)
-                b = mb.addButton("Enlazar con otro ordenador\u2026", QMessageBox.ActionRole)
-                mb.exec()
-                if mb.clickedButton() is b:
-                    self.show_enlazar()
-                return None
-            equipo = max(eqs, key=lambda e: (link.equipo_en_linea(e), link.equipo_visto(e)))
+        if equipo is None:                           # [PACK251] espera a que lleguen tus ordenadores y, si hay varios, elige
+            if link.mq is None:
+                link.arrancar()
+            d = getattr(self, '_elegir_dlg', None)
+            if d is None:
+                d = self._elegir_dlg = ElegirOrdenadorDialog(self)
+                d.finished.connect(lambda _r: setattr(self, '_elegir_dlg', None))
+            d.show()
+            bring_to_front(d)
+            return None
         return self.show_mapa(equipo, sencillo=True)
 
     def show_enlazar(self):
@@ -45412,7 +45526,7 @@ if __name__ == '__main__':
         manager._tienda_timer.timeout.connect(lambda: manager.tienda_revisar())
         manager._tienda_timer.start(UPDATE_WATCH_MS)
         QTimer.singleShot(6000, assoc_startup_check)
-        QTimer.singleShot(5000, manager.disp_link)          # [PACK237] mis dispositivos (solo se conecta si este equipo esta en un grupo)
+        QTimer.singleShot(1500, manager.disp_link)          # [PACK237] mis dispositivos (solo se conecta si este equipo esta en un grupo) [PACK251] antes
     except Exception as e_inst:
         print(f"No se pudo preparar la apertura de archivos: {e_inst}")
     try:
