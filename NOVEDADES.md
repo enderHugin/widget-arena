@@ -1,3 +1,8 @@
+## Pack 252 · 2026-12-22
+- **Cables del mapa de widgets: como en el escritorio.** No se ven dentro de sus dos widgets (o se ven con la «opacidad dentro» que tengas puesta) y, bajo otros widgets transparentes, se ven difuminados, con el difuminado que tengas puesto. Antes pasaban por encima de todo, nítidos.
+- **Linux (Xfce y otros): los cables ya no se asoman por delante un momento.** La ventana de los cables no se pinta hasta que el gestor de ventanas la ha puesto detrás de sus widgets. Si el gestor no la coloca, al poco se pinta igualmente.
+- **Linux: el difuminado de los cables usa el orden real de las ventanas.** Antes usaba el orden en que el programa creía haberlas puesto, que a veces no era el de verdad, y por eso a veces no se difuminaban cuando tocaba o se difuminaban cuando no.
+
 ## Pack 251 · 2026-12-22
 - **«Ver mi otro ordenador» ya no da un error al principio.**
   - Mientras llega lo de tus ordenadores dice «Buscando tus otros ordenadores…» y, en cuanto llega, lo abre. Antes salía «Todavía no ha llegado nada» si lo pedías nada más abrir Widget Arena, aunque llegaba un momento después.

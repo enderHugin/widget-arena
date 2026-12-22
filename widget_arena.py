@@ -12543,8 +12543,9 @@ class ConnectorOverlay(QWidget):
         painter.fillRect(self.rect(), Qt.transparent)
         painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
 
-        preview_all = bool(getattr(self.manager, '_cable_preview_all', False)) and not self.blank
-        target_id = None if self.blank else (self.drag_id or self.source_id)
+        _esp = getattr(self, '_x11_espera', None) is not None          # [PACK252] (X11) aun no esta detras de sus notas: nada
+        preview_all = bool(getattr(self.manager, '_cable_preview_all', False)) and not self.blank and not _esp
+        target_id = None if (self.blank or _esp) else (self.drag_id or self.source_id)
         _full = event.rect().contains(self.rect())       # [PACK210] repintado completo o solo una zona
         self._disp_sync()
         if _full:
@@ -17754,7 +17755,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 251                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 252                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -30252,6 +30253,7 @@ class MapaLienzo(QWidget):
         self._t_quieto.timeout.connect(self._quieto)
         self._ult_mov = None
         self.directo = False           # [PACK249] (los widgets de otro PC) se usan ahi mismo: se entra sin animacion y enseguida
+        self.cparams = {}              # [PACK252] los ajustes de los cables de este equipo (opacidad dentro, difuminado), para el mapa
         self.tapado = None             # [PACK251] el widget cuya copia de verdad esta encima: su foto no se dibuja
 
     # ---- datos
@@ -30986,10 +30988,10 @@ class MapaLienzo(QWidget):
                     txt = "%d \u00d7 %d \u00b7 %d %%%s" % (round(pw), round(ph), round(d['dpr'] * 100), " \u00b7 principal" if d['p'] else "")
                     p.setPen(QColor(150, 158, 172))
                     p.drawText(QRectF(b.right() + 8, b.top(), rr.width() - 50, 22), Qt.AlignVCenter | Qt.AlignLeft, txt)
-        self._cables(p, P, vis)                         # [PACK249]
         # widgets (con el navegador, sin deformar: caben en su celda, centrados)
         pint = []
         dentro = self.dentro
+        cel = []                                        # [PACK252] (primero donde va cada uno; despues, los cables y los widgets)
         for it in self.items:
             rr = P.rect(it['r'])
             if P.lupa and rr.width() > 0 and rr.height() > 0:
@@ -31006,6 +31008,12 @@ class MapaLienzo(QWidget):
                 continue                                # (va encima, a su tamano)
             if self.tapado is not None and it['id'] == self.tapado:
                 continue                                # [PACK251] su copia de verdad esta encima
+            cel.append((it, rr))
+        try:
+            self._cables(p, P, vis, cel)                # [PACK249] [PACK252] por debajo de los widgets, ocultos o difuminados bajo ellos
+        except Exception as e:
+            log_warn("Mapa", "cables: %s" % e)
+        for it, rr in cel:
             pint.append((it, rr))
             self._dibujar_item(p, f, it, rr)
         if dentro is not None and dentro['id'] != self.tapado:          # [PACK242] el widget en el que se ha entrado sale encima, sin apagar lo demas
@@ -31066,11 +31074,19 @@ class MapaLienzo(QWidget):
             p.drawText(br, Qt.AlignCenter, self.aviso[0])
         p.end()
 
-    def _cables(self, p, P, vis):
+    def _cables(self, p, P, vis, cel=None):
         """[PACK249] De cada widget a su padre, un cable como los del escritorio (la misma curva en S y los colores de las dos notas,
-        avivados), por debajo de los widgets. Con la lupa se curva como lo demas."""
+        avivados), por debajo de los widgets. Con la lupa se curva como lo demas.
+        [PACK252] Como en el escritorio: dentro de los dos widgets que une no se ve (o se ve con la opacidad del ajuste) y por debajo de
+        otro widget transparente se ve difuminado. Cada cable se pinta en una capa del tamano de su recuadro; las fotos de los widgets
+        dicen donde tapan (su transparencia)."""
         por_id = {it['id']: it for it in self.items}
         z1 = self.z100()
+        cel = list(cel or [])
+        cp = getattr(self, 'cparams', None) or {}
+        in_op = max(0, min(100, int(cp.get('_cable_inside_op', 0))))
+        ub = max(0, min(30, int(cp.get('_under_blur', 5))))
+        dpr = max(1.0, float(self.devicePixelRatioF()))
         for it in self.items:
             pa = por_id.get(it.get('padre') or '')
             if pa is None or pa is it:
@@ -31096,9 +31112,95 @@ class MapaLienzo(QWidget):
             pen = QPen(QBrush(g), ancho)
             pen.setCapStyle(Qt.RoundCap)
             pen.setJoinStyle(Qt.RoundJoin)
-            p.setPen(pen)
-            p.setBrush(Qt.NoBrush)
-            p.drawPath(poly)
+            m_ = ancho + 2 + 1.5 * ub * esc             # (con sitio para que el difuminado se extienda)
+            caja = poly.boundingRect().adjusted(-m_, -m_, m_, m_)
+            tocan = [(x, r) for x, r in cel if r.intersects(caja)]
+            if not tocan:
+                p.setPen(pen)
+                p.setBrush(Qt.NoBrush)
+                p.drawPath(poly)
+                continue
+            self._cable_capa(p, poly, pen, caja, tocan, (pa['id'], it['id']), in_op, ub * esc, dpr)
+
+    def _cable_capa(self, p, poly, pen, caja, tocan, suyos, in_op, blur, dpr):
+        """[PACK252] Un cable en su capa: fuera de su recuadro nada; bajo sus dos widgets, con la opacidad de "dentro"; bajo los demas,
+        difuminado. Lo que tapa cada widget lo dice su foto (la transparencia de la foto, la de la nota)."""
+        caja = caja.toAlignedRect()
+        Wc, Hc = max(1, int(caja.width() * dpr)), max(1, int(caja.height() * dpr))
+
+        def lienzo_img():
+            im = QImage(Wc, Hc, QImage.Format_ARGB32_Premultiplied)
+            im.setDevicePixelRatio(dpr)
+            im.fill(Qt.transparent)
+            return im
+
+        def pintar_fotos(q, lista):
+            for x, r in lista:
+                pm = self._pix(x['id'], r.width()) if r.width() >= 3 else None
+                pm = self._silueta(x['id'], pm) if pm is not None else None          # (lo que es el widget: su papel, aunque sea transparente)
+                rr_ = r.translated(-caja.x(), -caja.y())
+                if pm is not None:
+                    q.drawPixmap(rr_, pm, QRectF(0, 0, pm.width(), pm.height()))
+                else:
+                    q.fillRect(rr_, QColor(0, 0, 0, 255))
+        E = lienzo_img()
+        q = QPainter(E)
+        q.setRenderHint(QPainter.Antialiasing, True)
+        q.translate(-caja.x(), -caja.y())
+        q.setPen(pen)
+        q.setBrush(Qt.NoBrush)
+        q.drawPath(poly)
+        q.end()
+        ajenos = [(x, r) for x, r in tocan if x['id'] not in suyos]
+        propios = [(x, r) for x, r in tocan if x['id'] in suyos]
+        B = None
+        if ajenos and blur >= 0.6:                      # lo que se ve a traves de un widget que no es suyo: difuminado
+            k = max(2.0, blur)
+            sw, sh = max(1, int(Wc / k)), max(1, int(Hc / k))
+            B = E.scaled(sw, sh, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).scaled(Wc, Hc, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            B.setDevicePixelRatio(dpr)
+            M = lienzo_img()                            # donde tapan esos widgets (todos juntos)
+            q = QPainter(M)
+            q.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            pintar_fotos(q, ajenos)
+            q.end()
+            q = QPainter(B)
+            q.setCompositionMode(QPainter.CompositionMode_DestinationIn)          # solo ahi (la mascara cubre toda la capa: fuera, nada)
+            q.drawImage(QPointF(0, 0), M)
+            q.end()
+        q = QPainter(E)
+        q.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        q.setCompositionMode(QPainter.CompositionMode_DestinationOut)
+        if B is not None:
+            pintar_fotos(q, ajenos)                     # bajo los demas: fuera el nitido... (sin difuminado, se ve nitido a traves)
+        if propios and in_op < 100:
+            q.setOpacity(1.0 - in_op / 100.0)           # bajo los suyos: con la opacidad de "dentro" (0 % = nace del borde)
+            pintar_fotos(q, propios)
+            q.setOpacity(1.0)
+        if B is not None:
+            q.setCompositionMode(QPainter.CompositionMode_SourceOver)
+            q.drawImage(QPointF(0, 0), B)               # ...y el difuminado en su lugar
+        q.end()
+        p.drawImage(QPointF(caja.x(), caja.y()), E)
+
+    def _silueta(self, wid, pm):
+        """[PACK252] La forma del widget en su foto, opaca: lo que tenga algo de papel (aunque sea transparente) cuenta entero."""
+        c = self.__dict__.setdefault('_siluetas', {})
+        k = (wid, pm.cacheKey())
+        s_ = c.get(k)
+        if s_ is None:
+            im = pm.toImage().convertToFormat(QImage.Format_ARGB32)
+            w_, h_ = im.width(), im.height()
+            try:
+                a = np.frombuffer(im.constBits(), dtype=np.uint8).reshape((h_, im.bytesPerLine() // 4, 4))[:, :w_, 3]
+                m = np.ascontiguousarray(np.where(a > 40, 255, 0).astype(np.uint8))
+                out = QImage(m.data, w_, h_, w_, QImage.Format_Alpha8).copy()
+            except Exception:
+                out = im
+            if len(c) > 400:
+                c.clear()
+            s_ = c[k] = QPixmap.fromImage(out)
+        return s_
 
     def _dibujar_item(self, p, f, it, rr):
         pm = self._pix(it['id'], rr.width()) if rr.width() >= 3 else None
@@ -32554,6 +32656,10 @@ class MapaWidgetsWindow(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         _x11_sin_grupo(self)                   # [PACK248] (en Xfce, a pantalla completa se llevaba consigo a todas las notas)
+        try:                                   # [PACK252] los cables del mapa, con los ajustes de los de este equipo
+            self.lienzo.cparams = {k: self.mgr.get_cable_param(k) for k in ('_cable_inside_op', '_under_blur')}
+        except Exception:
+            pass
         self._t_mesa.start(1000)
         self._t_cap.start(60)
         self._t_est.start(30000)
@@ -39603,7 +39709,21 @@ class WidgetManager(QObject):
             try:
                 hecho = self._x11_cables_bajo(source_win, ov)
                 if hecho is not None:
-                    if not hecho:
+                    now_ = time.monotonic()
+                    if hecho:                                   # [PACK252] en su sitio: ya se puede pintar
+                        ov._x11_rendido = False
+                        if getattr(ov, '_x11_espera', None) is not None:
+                            ov._x11_espera = None
+                            ov.update()
+                    else:
+                        if not getattr(ov, '_x11_rendido', False):
+                            t0_ = getattr(ov, '_x11_espera', None)
+                            if t0_ is None:
+                                ov._x11_espera = now_           # hasta que el gestor la coloque, transparente (si no, se ve por delante)
+                            elif now_ - t0_ > 0.6:
+                                ov._x11_espera = None           # un gestor que no la coloca: los cables se ven igual
+                                ov._x11_rendido = True
+                                ov.update()
                         QTimer.singleShot(40, self._cable_z_keep)       # el gestor de ventanas lo hace enseguida: se comprueba pronto
                     return
             except Exception as e:
@@ -42992,9 +43112,30 @@ class WidgetManager(QObject):
 
     def _veil_win_order_cached(self):
         """[PACK206] En Windows, leer el orden real recorre TODAS las ventanas del sistema (cientos): se recuerda hasta que uno de nuestros widgets
-        sube, aparece o desaparece (o, como mucho, 1 s). Fuera de Windows no hay nada que leer."""
+        sube, aparece o desaparece (o, como mucho, 1 s). Fuera de Windows no hay nada que leer.
+        [PACK252] En X11, la lista del gestor de ventanas (una lectura, barata): se recuerda 0,15 s."""
         if sys.platform != 'win32':
-            return None
+            if not _es_x11():
+                return None
+            now = time.monotonic()
+            ws = [w for w in self.widgets.values() if w.isVisible() and not getattr(w, '_is_closing', False)]
+            vis = frozenset(id(w) for w in ws)
+            c = getattr(self, '_zord_cache_x', None)
+            if c is not None and now - c[0] < 0.15 and c[1] == vis:
+                return list(c[2])
+            L = _x11_pila()
+            if L is None:
+                return None
+            pos = {x: i for i, x in enumerate(L)}
+            con, sin = [], []
+            for i, w in enumerate(ws):
+                x = _xid(w)
+                (con if x in pos else sin).append((pos.get(x, 0), i, w))
+            sin.sort(key=lambda t: (1 if t[2].always_on_top else 0, getattr(t[2], '_zstamp', 0), t[1]))
+            con.sort(key=lambda t: t[0])
+            r = [t[2] for t in sin] + [t[2] for t in con]          # (las que el gestor aun no tiene, debajo)
+            self._zord_cache_x = (now, vis, list(r))
+            return r
         now = time.monotonic()
         vis = frozenset(id(w) for w in self.widgets.values() if w.isVisible() and not getattr(w, '_is_closing', False))
         c = getattr(self, '_zord_cache', None)
