@@ -17754,8 +17754,8 @@ def font_boot(m):
 
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
-APP_VERSION = "2026.11.24"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 253                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_VERSION = "2026.12.25"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
+APP_PACK = 254                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -25054,6 +25054,9 @@ class AboutDialog(QDialog):
         lay.addWidget(self.btn_web)
         lay.addStretch(1)
         lay.addWidget(lab("Hecho con cari\u00f1o por Jaime Luis Olgu\u00edn Mesina", "color:#9d97d6;font:500 11px 'Segoe UI';", False))
+        self.l_version = lab(wa_version_txt(), "color:#8f89c9;font:500 11px 'Segoe UI';", False)          # [PACK254]
+        self.l_version.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(self.l_version)
         self.close_btn = QToolButton(self)
         self.close_btn.setText("\u2715")
         self.close_btn.setCursor(Qt.PointingHandCursor)
@@ -29988,6 +29991,11 @@ def platform_name():
     if os.name == 'nt':
         return 'Windows'
     return 'macOS' if sys.platform == 'darwin' else 'Linux'
+
+
+def wa_version_txt():
+    """[PACK254] La version tal como se ensena (al arrancar, en Acerca de, en el icono): la fecha y el numero del pack."""
+    return "WidgetArena %s \u00b7 pack %d" % (APP_VERSION, APP_PACK)
 
 
 # [PACK238] La lupa del mapa es ahora un navegador: el sitio del raton en tu pantalla es el mismo % del mapa (todo a la vista,
@@ -35036,7 +35044,7 @@ class WidgetManager(QObject):
     def setup_tray_icon(self):
         self.tray_icon = QSystemTrayIcon(self)
         self.tray_icon.setIcon(self.app.windowIcon())
-        self.tray_icon.setToolTip("WidgetArena %s \u00b7 pack %d" % (APP_VERSION, APP_PACK))
+        self.tray_icon.setToolTip(wa_version_txt())
         self.tray_icon.activated.connect(self._handle_tray_activation)
         self.tray_icon.show()
 
@@ -38491,7 +38499,7 @@ class WidgetManager(QObject):
         ti = getattr(self, 'tray_icon', None)
         if ti is None:
             return
-        txt = "WidgetArena %s \u00b7 pack %d" % (APP_VERSION, APP_PACK)
+        txt = wa_version_txt()
         try:
             cur = self.current_profile_name
             if cur:
@@ -45754,6 +45762,8 @@ class WidgetManager(QObject):
             lbl.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | _NO_FOCO)
             lbl.setAttribute(Qt.WA_ShowWithoutActivating)
             lbl.setAttribute(Qt.WA_TranslucentBackground)
+            if hasattr(Qt, 'WA_MacAlwaysShowToolWindow'):          # [PACK254]
+                lbl.setAttribute(Qt.WA_MacAlwaysShowToolWindow, True)
             lbl.setAlignment(Qt.AlignCenter)
             lbl.setStyleSheet("QLabel{background:rgba(24,28,40,225);color:#fff;border-radius:10px;"
                               "padding:10px 22px;font:600 15px 'Segoe UI';}")
@@ -46359,6 +46369,14 @@ if __name__ == '__main__':
         sys.exit(1)
 
     manager = WidgetManager(app, console_hwnd)
+    try:                                               # [PACK254] la version, al arrancar: en el registro y en pantalla
+        import platform
+        from PySide6.QtCore import qVersion as _qv
+        log_info("Arranque", "%s \u00b7 %s (%s) \u00b7 Python %s \u00b7 Qt %s" % (wa_version_txt(), platform_name(), platform.platform(),
+                                                                        platform.python_version(), _qv()))
+    except Exception:
+        pass
+    QTimer.singleShot(900, lambda: manager._osd(wa_version_txt(), 3500))
     try:                                               # [PACK221]
         manager._instance_listen()
         for _i, _p in enumerate(_open_args):

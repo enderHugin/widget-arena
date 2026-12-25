@@ -1,3 +1,9 @@
+## Pack 254 · 2026-12-25
+- **La versión, a la vista en todos los sistemas.** Al arrancar sale un aviso arriba en la pantalla con la versión y el número de pack (por ejemplo «WidgetArena 2026.12.25 · pack 254»), en Windows, Linux y macOS. En macOS sale aunque el programa no esté delante.
+- También está en *Acerca de* (abajo del todo, se puede seleccionar y copiar) y, como antes, al pasar el ratón por el icono.
+- El registro del arranque apunta la versión, el sistema, Python y Qt: si algo falla, se sabe con qué versión pasó.
+- La fecha de la versión vuelve a ser la del último pack (se había quedado en la de noviembre).
+
 ## Pack 253 · 2026-12-22
 - **Los widgets de tu otro PC, vivos en el mapa y usados ahí mismo.** Ya no hay una foto que se cambia por la copia al pararte encima: cada widget de ese PC que se ve en el mapa es su copia de verdad desde el principio, con sus animaciones y su texto tal como están.
   - Se usan como en su escritorio: clic para escribir, sus botones, arrastrar (lo mueve en ese PC, con su familia), doble clic (lo oculta allí, con la misma pregunta) y clic derecho (su menú completo).
