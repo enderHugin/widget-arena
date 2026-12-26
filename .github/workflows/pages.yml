@@ -34,7 +34,7 @@ jobs:
       - name: Comprobaciones
         run: |
           for f in index.html sitemap.xml dl/install-windows.cmd dl/install-linux.sh dl/install-macos.zip dl/instalar-tim.cmd dl/instalar-widget-arena.desktop \
-                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip ver/index.html ver/wa-nucleo.js; do
+                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/regalos/arbol.wawidget dl/regalos/tim.png dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip ver/index.html ver/wa-nucleo.js; do
             test -f "_site/$f" || { echo "falta $f"; exit 1; }
           done
           python3 - <<'EOF'
@@ -98,7 +98,7 @@ jobs:
         shell: pwsh
         run: |
           $prog = Join-Path $env:LOCALAPPDATA 'Programs\WidgetArena'
-          foreach ($f in 'widget_arena.py', 'widget_arena_lanzador.pyw', 'herramientas.py', 'pyi_update.py', 'install_info.json', 'icon.ico', 'defaults\config.json', 'defaults\fonts\Kalam-Bold.ttf', 'tools\pyi_post_install.py', '.venv\Scripts\pythonw.exe') {
+          foreach ($f in 'widget_arena.py', 'widget_arena_lanzador.pyw', 'herramientas.py', 'pyi_update.py', 'install_info.json', 'icon.ico', 'defaults\config.json', 'defaults\fonts\Kalam-Bold.ttf', 'defaults\regalos\arbol.wawidget', 'tools\pyi_post_install.py', '.venv\Scripts\pythonw.exe') {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "falta $f" }
           }
           $env:QT_QPA_PLATFORM = 'offscreen'

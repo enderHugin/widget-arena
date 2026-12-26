@@ -9,6 +9,7 @@ instaladores, update.json y app.json):
 - dl/tienda/<producto>.wawidget y dl/tienda.json: widgets de la tienda (cifrados y firmados) y su catalogo,
   que lee "Canjear codigo" (y el aviso de versiones nuevas: version, y de tienda/<producto>.json, novedades y pack_minimo). Si hay un instalador con codigo para el producto ([[variant]] en
   py-installer.toml), el catalogo lo enlaza.
+- dl/regalos/: el arbol de Navidad de regalo y el dibujo de Tim (defaults/regalos; su huella va en el programa).
 - dl/instalar-widget-arena.desktop: el instalador de Linux para abrir con doble clic (sin escribir en una terminal):
   abre una terminal que descarga y ejecuta dl/install-linux.sh, y la deja abierta al terminar.
 - sitemap.xml para Search Console."""
@@ -64,6 +65,11 @@ def main(out, base):
         except Exception as e:
             print('aviso: sin metadatos en', f, e, file=sys.stderr)
     json.dump(packs, open(os.path.join(dl, 'packs.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    # personajes de regalo (el arbol) y el dibujo de Tim de su ventanita: para las instalaciones de antes, que no los llevan
+    os.makedirs(os.path.join(dl, 'regalos'), exist_ok=True)
+    for f in glob.glob(os.path.join(ROOT, 'defaults', 'regalos', '*')):
+        if f.endswith(('.wawidget', '.png')):
+            shutil.copyfile(f, os.path.join(dl, 'regalos', os.path.basename(f)))
     # tienda
     cat = {'v': 1, 'productos': {}}
     variants = app.get('variants') or {}

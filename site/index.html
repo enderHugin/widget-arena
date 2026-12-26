@@ -244,6 +244,13 @@
   .comm ul { margin: 12px 0 18px; padding-left: 20px; color: var(--muted); max-width: 40em; }
   .comm li { margin: 5px 0; }
 
+  /* personajes: el arbol gratis y Tim */
+  .pets { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 22px; margin-top: 24px; }
+  .pet { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 24px 26px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 26px; align-items: center; }
+  .pet h3 { margin: 0 0 6px; } .pet p { margin: 0 0 14px; color: var(--muted); }
+  .pet img { display: block; width: 200px; height: auto; }
+  .pet.tim { grid-template-columns: minmax(0, 1fr); align-content: center; } .pet.tim img { width: 120px; }
+
   /* instalar */
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; counter-reset: s; padding: 0; margin: 22px 0 0; list-style: none; border-top: 1px solid var(--line); }
   .steps li { counter-increment: s; padding: 18px 22px 8px 0; }
@@ -273,13 +280,14 @@
     nav.main { display: none; }
     .hero, .two, .two.flip { grid-template-columns: minmax(0, 1fr); gap: 26px; }
     .two.flip > :first-child { order: 0; }
-    .steps { grid-template-columns: 1fr; }
+    .steps, .pets { grid-template-columns: 1fr; }
     .steps li + li { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
     .tools { grid-template-columns: 1fr; }
     .cta { width: 100%; justify-content: center; }
     section.block { padding: 46px 0; }
     body { font-size: 16.5px; }
   }
+  @media (max-width: 520px) { .pet { grid-template-columns: 1fr; } .pet img { width: 170px; } }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     .cta, .w, .set, .stack .l1, .stack .l2, .strip figure { transition: none; }
@@ -364,6 +372,28 @@
 </div>
 
 <div class="wrap">
+  <section class="block" id="pets">
+    <h2 data-i="h_pets">Personajes que viven en tu escritorio</h2>
+    <div class="pets">
+      <div class="pet">
+        <picture><source srcset="img/arbol-quieto.png" media="(prefers-reduced-motion: reduce)"><img src="img/arbol.webp" width="280" height="350" loading="lazy" alt="Árbol de Navidad animado con cara, luces y nieve"></picture>
+        <div>
+          <h3 data-i="arbol_t">El árbol de Navidad, gratis</h3>
+          <p data-i="arbol_p">Tiene luces, le nieva encima y salta cuando le haces clic. Si instalas Widget Arena hasta el 6 de enero, aparece solo. Si ya lo tienes: icono junto al reloj › Tienda de widgets › Poner el árbol de Navidad.</p>
+          <a class="btn2" id="cta2" href="dl/install-windows.cmd" download data-i="arbol_b">Descargar con el árbol</a>
+        </div>
+      </div>
+      <div class="pet tim">
+        <img src="dl/regalos/tim.png" width="300" height="300" loading="lazy" alt="Tim, un ratón gris con jersey de rayas">
+        <div>
+          <h3 data-i="tim_t">¿Te funciona? Llévate a Tim</h3>
+          <p data-i="tim_p">Te sigue con la mirada, salta y da paseos por la pantalla. Es de pago y se añade con un código.</p>
+          <a class="btn2" id="btim" href="https://valivan.shop/descargas/106-tim-en-tu-escritorio-widget-animado.html" target="_blank" rel="noopener" data-i="tim_b">Conocer a Tim</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="block" id="layers">
     <div class="two">
       <div class="copy">
@@ -549,6 +579,9 @@
       h_share: "Llévatelo a otro equipo o compártelo",
       p_share: "Lo que creas (widgets, sets enlazados, formas de papel, marcos, packs) se guarda en un archivo comprimido con sus imágenes dentro. Se abre arrastrándolo a la ventana «Guardar y cargar» (menú del icono de la bandeja) o con «Cargar un archivo»: el programa averigua qué es.",
       b_example: "Descargar un pack de ejemplo",
+      h_pets: "Personajes que viven en tu escritorio", arbol_t: "El árbol de Navidad, gratis", arbol_b: "Descargar con el árbol",
+      arbol_p: "Tiene luces, le nieva encima y salta cuando le haces clic. Si instalas Widget Arena hasta el 6 de enero, aparece solo. Si ya lo tienes: icono junto al reloj › Tienda de widgets › Poner el árbol de Navidad.",
+      tim_t: "¿Te funciona? Llévate a Tim", tim_p: "Te sigue con la mirada, salta y da paseos por la pantalla. Es de pago y se añade con un código.", tim_b: "Conocer a Tim",
       h_comm: "Galería: en preparación",
       p_comm: "Muestra a todos tu talento: comparte lo que hayas creado (un widget, un escritorio, un marco, lo que sea), explora y puntúa lo de otras personas y compite por el premio al mejor diseño semanal (participando por 1 €).",
       c1: "Cada envío se revisa antes de publicarse.",
@@ -620,6 +653,9 @@
       h_share: "Take it to another computer or share it",
       p_share: "What you create (widgets, linked sets, paper shapes, frames, packs) is saved in a compressed file with its images inside. Open it by dragging it onto the “Save and load” window (tray icon menu) or with “Load a file”: the program works out what it is.",
       b_example: "Download an example pack",
+      h_pets: "Characters that live on your desktop", arbol_t: "The Christmas tree, free", arbol_b: "Download with the tree",
+      arbol_p: "It has lights, snow falls on it and it jumps when you click it. Install Widget Arena by 6 January and it shows up by itself. Already have it? Tray icon › Tienda de widgets › Poner el árbol de Navidad.",
+      tim_t: "Does it work for you? Get Tim", tim_p: "He follows your mouse with his eyes, jumps and goes for walks across the screen. He is a paid extra, added with a code. The shop is in Spanish.", tim_b: "Meet Tim",
       h_comm: "Gallery: coming soon",
       p_comm: "Show everyone your talent: share what you have made (a widget, a desktop, a frame, anything), explore and rate other people's work, and compete for the best design of the week (entry for €1).",
       c1: "Every submission is reviewed before it is published.",
@@ -974,6 +1010,7 @@
     var cta = $("#cta");
     if (os === "any") { cta.setAttribute("href", "#how"); cta.removeAttribute("download"); $("#cta-text").textContent = t.cta_any; }
     else { cta.setAttribute("href", FILES[os]); cta.setAttribute("download", ""); $("#cta-text").textContent = t["cta_" + os]; }
+    var c2 = $("#cta2"); c2.setAttribute("href", cta.getAttribute("href")); if (cta.hasAttribute("download")) c2.setAttribute("download", ""); else c2.removeAttribute("download");
     $("#fine").textContent = t["fine_" + os];
     $("#ver").textContent = t.ver + ": pack " + PACK + " (" + VERSION + ")";
     var o = $("#others"); o.textContent = t.others + " ";
@@ -1006,6 +1043,7 @@
     paintCounts();
     hero.fit(); tree.fit();
   }
+  $("#btim").addEventListener("click", function () { track("tim-desde-la-web"); });
   $("#lang").addEventListener("click", function () { lang = lang === "es" ? "en" : "es"; try { localStorage.setItem("wa-lang", lang); } catch (e) {} render(); });
   $$("#tabs button").forEach(function (b) { b.addEventListener("click", function () { shown = b.getAttribute("data-os"); render(); }); });
   render();

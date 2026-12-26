@@ -4571,6 +4571,11 @@ class _AnimPet(QObject):
         self.pending = None
         self._click_role, self._click_at = role, now
         self._react(r[role])
+        if regalo_de(self.w.current_template_data):    # [PACK255]
+            try:
+                self.w.manager.regalo_clic()
+            except Exception as e:
+                log_warn("Regalo", "clic: %s" % e)
         return True
 
     def double_clicked(self):
@@ -17754,8 +17759,8 @@ def font_boot(m):
 
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
-APP_VERSION = "2026.12.25"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 254                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_VERSION = "2026.12.27"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
+APP_PACK = 255                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20060,6 +20065,120 @@ def wa_canjear_args(argv=None):
     return [c for c in out if c.strip()]
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------
+# [PACK255] Personajes de regalo. El arbol de Navidad es gratis: sirve para ver, sin pagar, que un personaje animado va bien en este
+# equipo. Cuando ya has jugado con el (tercer clic) se ofrece Tim, una sola vez. El archivo viene con el programa (defaults/regalos) o,
+# en una instalacion de antes, se baja de la web; en los dos casos se comprueba su huella.
+REGALOS = {'arbol': {'nombre': "\u00c1rbol de Navidad", 'archivo': 'arbol.wawidget',
+                     'sha256': '62588cecfebd096a6b6a0ee5e4216c2f0a2d7207571b60d1001d9d2bf7a54dea'}}
+REGALO_TIM_URL = "https://valivan.shop/descargas/106-tim-en-tu-escritorio-widget-animado.html"
+REGALO_TIM_PNG = ('tim.png', '1177d97bcf9366e042750ba365921bbe852cfcd2c16c225597fb233bb60e7e1a')
+REGALO_CLICS = 3                         # a que clic en el personaje de regalo se ofrece Tim
+REGALO_FILE = os.path.join(DATA_DIR, "regalo.json")          # {"clics": N, "ofrecido": fecha}: para ofrecerlo una sola vez
+
+
+def regalo_estado():
+    try:
+        with open(REGALO_FILE, 'r', encoding='utf-8') as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def regalo_guardar(d):
+    try:
+        with open(REGALO_FILE + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(d, f)
+        os.replace(REGALO_FILE + '.tmp', REGALO_FILE)
+        return True
+    except OSError as e:
+        log_warn("Regalo", "No se pudo guardar: %s" % e)
+        return False
+
+
+def regalo_de(td):
+    """El id del personaje de regalo de unos datos de widget, o None."""
+    t = td.get('regalo') if isinstance(td, dict) else None
+    return t.get('id') if isinstance(t, dict) and t.get('id') in REGALOS else None
+
+
+def regalo_archivo(nombre, sha, red=True):
+    """Ruta de un archivo de regalo con la huella buena: el del programa, el ya bajado o (red=True) uno recien bajado. None si no hay."""
+    good = lambda b: _th.sha256(b).hexdigest() == sha
+    dest = os.path.join(TIENDA_DIR, 'regalo-' + nombre)
+    for p in (os.path.join(APP_DIR, "defaults", "regalos", nombre), dest):
+        try:
+            with open(p, 'rb') as f:
+                if good(f.read()):
+                    return p
+        except OSError:
+            pass
+    if not red or os.environ.get('WA_OFFLINE'):
+        return None
+    try:
+        data = _tienda_get(UPDATE_BASE + 'regalos/' + nombre, 16 << 20)
+        if not good(data):
+            raise ValueError("la huella no coincide")
+        os.makedirs(TIENDA_DIR, exist_ok=True)
+        with open(dest + '.part', 'wb') as f:
+            f.write(data)
+        os.replace(dest + '.part', dest)
+        return dest
+    except Exception as e:
+        log_warn("Regalo", "No se pudo bajar %s: %s" % (nombre, e))
+        return None
+
+
+def regalo_temporada(d=None):
+    """Navidad: del 1 de diciembre al 6 de enero."""
+    d = d or datetime.date.today()
+    return d.month == 12 or (d.month == 1 and d.day <= 6)
+
+
+class RegaloTimDialog(QDialog):
+    """La ventanita que ofrece Tim a quien ya ha visto que el personaje de regalo funciona."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Tim en tu escritorio")
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(20, 18, 20, 16)
+        lay.setSpacing(18)
+        png = regalo_archivo(*REGALO_TIM_PNG, red=False)
+        pm = QPixmap(png) if png else QPixmap()
+        if not pm.isNull():
+            pic = QLabel()
+            dpr = self.devicePixelRatioF()
+            pm = pm.scaled(int(130 * dpr), int(130 * dpr), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pm.setDevicePixelRatio(dpr)
+            pic.setPixmap(pm)
+            lay.addWidget(pic, 0, Qt.AlignTop)
+        col = QVBoxLayout()
+        col.setSpacing(12)
+        t = QLabel("<b style='font-size:16px'>\u00bfSe mueve bien el \u00e1rbol?</b>"
+                   "<p style='margin-top:8px'>Entonces Tim tambi\u00e9n ir\u00e1 bien en este equipo. Te sigue con la mirada, salta "
+                   "cuando le haces clic y da paseos por la pantalla.</p>"
+                   "<p>Tim es de pago. El \u00e1rbol es tuyo gratis, lo quieras o no.</p>")
+        t.setWordWrap(True)
+        t.setMinimumWidth(300)
+        col.addWidget(t)
+        bb = QDialogButtonBox()
+        self.b_tim = bb.addButton("Conocer a Tim", QDialogButtonBox.AcceptRole)
+        self.b_no = bb.addButton("Ahora no", QDialogButtonBox.RejectRole)
+        self.b_tim.setDefault(True)
+        self.b_tim.setToolTip("Abre la p\u00e1gina de Tim en el navegador")
+        bb.accepted.connect(self._tim)
+        bb.rejected.connect(self.reject)
+        col.addWidget(bb)
+        lay.addLayout(col, 1)
+
+    def _tim(self):
+        tienda_abrir_web(REGALO_TIM_URL)
+        self.accept()
+
+
 class TiendaCanjearDialog(QDialog):
     """Bandeja > Canjear codigo: se escribe el codigo, se baja el widget, se comprueba y queda en .resultado (ruta, descripcion, codigo)."""
 
@@ -20215,6 +20334,8 @@ def tienda_de(td):
 def widget_unico(td):
     """[PACK228] La clave de un widget que solo puede estar una vez en cada set (un personaje de la tienda), o None."""
     t = tienda_de(td)
+    if t is None and regalo_de(td):                    # [PACK255] el personaje de regalo, tambien uno por set
+        return 'regalo:' + regalo_de(td)
     return ('tienda:' + str(t['producto'])) if t and t.get('unico') else None
 
 
@@ -37677,6 +37798,16 @@ class WidgetManager(QObject):
         c.triggered.connect(lambda _c=False: self.tienda_canjear())
         m.addAction(c)
         m.addSeparator()
+        g = QAction("Poner el \u00e1rbol de Navidad (gratis)", self)          # [PACK255]
+        g.setToolTip("Un personaje animado de regalo: haz clic en \u00e9l, doble clic o pasa el rat\u00f3n por encima")
+        g.triggered.connect(lambda _c=False: self.regalo_poner('arbol'))
+        m.addAction(g)
+        if not self._tim_ya():
+            gt = QAction("Conocer a Tim...", self)
+            gt.setToolTip("Abre la p\u00e1gina de Tim en el navegador")
+            gt.triggered.connect(lambda _c=False: tienda_abrir_web(REGALO_TIM_URL))
+            m.addAction(gt)
+        m.addSeparator()
         a = QAction("Ver los widgets de la tienda...", self)
         a.setToolTip("Abre %s en el navegador" % TIENDA_URL)
         a.triggered.connect(lambda _c=False: tienda_abrir_web(TIENDA_URL))
@@ -37686,6 +37817,88 @@ class WidgetManager(QObject):
         b.triggered.connect(lambda _c=False: self.show_tienda_compras())
         m.addAction(b)
         return m
+
+    # ---- [PACK255] personajes de regalo
+    def _tim_ya(self):
+        """Ya tiene Tim (canjeado en este equipo)."""
+        return 'tim' in tienda_compras()
+
+    def regalo_poner(self, rid='arbol', aviso=True):
+        """Pone el personaje de regalo en el escritorio, abajo a la derecha de la pantalla del raton. Si ya estaba, lo ensena."""
+        it = REGALOS[rid]
+        for w, st in self.global_state.items():
+            if isinstance(st, dict) and regalo_de(st.get('template_data')) == rid:
+                if not st.get('enabled', True):
+                    self.toggle_widget_enabled(w, force_state=True)
+                if self.widgets.get(w) is not None:
+                    bring_to_front(self.widgets[w], focus=False)
+                if aviso:
+                    self._osd("\u00ab%s\u00bb ya estaba en tu escritorio" % it['nombre'], 3000)
+                return w
+        path = regalo_archivo(it['archivo'], it['sha256'], red=False)
+        if path is None:                                  # instalacion de antes (no lo trae el programa): se baja
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                path = regalo_archivo(it['archivo'], it['sha256'])
+                if path is not None:
+                    regalo_archivo(*REGALO_TIM_PNG)
+            finally:
+                QApplication.restoreOverrideCursor()
+        if path is None:
+            if aviso:
+                QMessageBox.information(self.dialog_parent, it['nombre'],
+                                        "No se pudo descargar. Comprueba la conexi\u00f3n a internet e int\u00e9ntalo otra vez.")
+            return None
+        try:
+            _k, td = wa_file_read(path)
+            import_template_images(td)
+        except Exception as e:
+            log_warn("Regalo", "No se pudo abrir %s: %s" % (path, e))
+            if aviso:
+                QMessageBox.warning(self.dialog_parent, it['nombre'], "No se pudo poner: %s" % e)
+            return None
+        g = ((td.get('layer2') or {}).get('geometry') or {})
+        w_, h_ = int(g.get('w', 170)), int(g.get('h', 210))
+        scr = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        ag = scr.availableGeometry()
+        td['geometry'] = {'x': max(ag.left(), ag.right() - w_ - 60), 'y': max(ag.top(), ag.bottom() - h_ - 12)}
+        wid = self.add_new_widget(state={"enabled": True, "always_on_top": self._default_always_on_top(), "template_name": "",
+                                         "custom_name": it['nombre'], "template_data": td})
+        if wid and self.widgets.get(wid) is not None:
+            bring_to_front(self.widgets[wid], focus=False)
+            log_info("Regalo", "Puesto: %s" % rid)
+            if aviso:
+                self._osd("%s: haz clic en \u00e9l" % it['nombre'], 3500)
+        return wid
+
+    def regalo_clic(self):
+        """Un clic en el personaje de regalo. Al tercero (ya se ha visto que funciona) se ofrece Tim, una sola vez y si no lo tiene."""
+        d = regalo_estado()
+        if d.get('ofrecido') or self._tim_ya() or getattr(self, '_regalo_espera', False):
+            return
+        try:
+            n = int(d.get('clics') or 0) + 1
+        except (TypeError, ValueError):
+            n = 1
+        d['clics'] = n
+        regalo_guardar(d)
+        if n >= REGALO_CLICS:
+            self._regalo_espera = True
+            QTimer.singleShot(1800, self.regalo_ofrecer)          # cuando acaba de saltar
+
+    def regalo_ofrecer(self):
+        self._regalo_espera = False
+        d = regalo_estado()
+        if d.get('ofrecido') or self._tim_ya() or self._tienda_ocupado():          # ocupado: al siguiente clic
+            return None
+        d['ofrecido'] = datetime.datetime.now().isoformat(timespec='seconds')
+        if not regalo_guardar(d):                          # si no se puede apuntar, no se ofrece (saldria una y otra vez)
+            return None
+        dlg = self._regalo_dlg = RegaloTimDialog(self.dialog_parent)
+        dlg.finished.connect(lambda _r: setattr(self, '_regalo_dlg', None))
+        dlg.show()
+        dlg.raise_()
+        return dlg
 
     def tienda_canjear(self, codigo='', auto=False):
         """[PACK226] Canjear un codigo: baja el widget, lo abre y lo pone en el escritorio (si ya estaba, no lo repite)."""
@@ -38907,6 +39120,8 @@ class WidgetManager(QObject):
         add(tpl_menu, "Exportar widget a un archivo...", lambda: self._export_widget_template(widget_id),
             tip="Guarda este widget en un archivo .wawidget (comprimido, con sus im\u00e1genes) para llevarlo a otro equipo o compartirlo")
         _tnd = tienda_de(template_data)                  # [PACK225]
+        if regalo_de(template_data) and not self._tim_ya():          # [PACK255]
+            add(menu, "Conocer a Tim...", lambda: tienda_abrir_web(REGALO_TIM_URL), tip="Abre la p\u00e1gina de Tim en el navegador")
         if _tnd:
             add(tpl_menu, "Ver en la tienda...", lambda: tienda_abrir_web(_tnd.get('url')),
                 tip="\u00ab%s\u00bb es un widget de la tienda%s" % (_tnd.get('nombre') or _tnd.get('producto'), (" de " + str(_tnd['autor'])) if _tnd.get('autor') else ""))
@@ -46383,6 +46598,8 @@ if __name__ == '__main__':
             QTimer.singleShot(1500 + 300 * _i, lambda p=_p: manager.open_from_shell(p))
         for _i, _c in enumerate(_canj_args[:3]):          # [PACK226]
             QTimer.singleShot(2500 + 500 * _i, lambda c=_c: manager.tienda_canjear(c, auto=True))
+        if FIRST_RUN and not _canj_args and regalo_temporada():          # [PACK255] instalacion nueva en Navidad: con su arbol
+            QTimer.singleShot(4000, lambda: manager.regalo_poner('arbol', aviso=False))
         if TIENDA_PRIMER_ARRANQUE:                         # [PACK227] el estudio del equipo, solo y cuando ya esta el widget
             QTimer.singleShot(15000, manager.perf_auto)
         QTimer.singleShot(40000, manager.tienda_revisar)          # [PACK229] versiones nuevas de los widgets de la tienda; y cada rato

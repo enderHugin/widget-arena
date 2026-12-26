@@ -1,3 +1,10 @@
+## Pack 255 · 2026-12-27
+- **Un árbol de Navidad de regalo.** Es un personaje animado con luces, nieve y bolas que se balancean. Se alegra si le pasas el ratón por encima, salta con un clic y con doble clic brilla la estrella.
+  - Para ponerlo: icono junto al reloj › *Tienda de widgets* › *Poner el árbol de Navidad (gratis)*. Sale abajo a la derecha y lo puedes arrastrar.
+  - En una instalación nueva aparece solo, del 1 de diciembre al 6 de enero.
+  - Si no lo quieres, clic derecho › eliminar. Puedes volver a ponerlo cuando quieras.
+- **Conocer a Tim.** Cuando ya has jugado con el árbol (al tercer clic) sale una ventanita que te presenta a Tim. Sale una sola vez, y nunca si ya tienes a Tim. También está en el menú del árbol y en *Tienda de widgets*.
+
 ## Pack 254 · 2026-12-25
 - **La versión, a la vista en todos los sistemas.** Al arrancar sale un aviso arriba en la pantalla con la versión y el número de pack (por ejemplo «WidgetArena 2026.12.25 · pack 254»), en Windows, Linux y macOS. En macOS sale aunque el programa no esté delante.
 - También está en *Acerca de* (abajo del todo, se puede seleccionar y copiar) y, como antes, al pasar el ratón por el icono.
