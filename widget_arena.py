@@ -17760,7 +17760,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.27"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 255                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 256                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20067,10 +20067,10 @@ def wa_canjear_args(argv=None):
 
 # ---------------------------------------------------------------------------------------------------------------------------------
 # [PACK255] Personajes de regalo. El arbol de Navidad es gratis: sirve para ver, sin pagar, que un personaje animado va bien en este
-# equipo. Cuando ya has jugado con el (tercer clic) se ofrece Tim, una sola vez. El archivo viene con el programa (defaults/regalos) o,
+# equipo. [PACK256] Dibujo nuevo, en 3D: solo se mueven las luces. Cuando ya has jugado con el (tercer clic) se ofrece Tim, una sola vez. El archivo viene con el programa (defaults/regalos) o,
 # en una instalacion de antes, se baja de la web; en los dos casos se comprueba su huella.
 REGALOS = {'arbol': {'nombre': "\u00c1rbol de Navidad", 'archivo': 'arbol.wawidget',
-                     'sha256': '62588cecfebd096a6b6a0ee5e4216c2f0a2d7207571b60d1001d9d2bf7a54dea'}}
+                     'sha256': '2a22bb1796386811f56b3113bb6d52dee951d729660a4ae39ad2250a2d144ba5', 'version': 2}}
 REGALO_TIM_URL = "https://valivan.shop/descargas/106-tim-en-tu-escritorio-widget-animado.html"
 REGALO_TIM_PNG = ('tim.png', '1177d97bcf9366e042750ba365921bbe852cfcd2c16c225597fb233bb60e7e1a')
 REGALO_CLICS = 3                         # a que clic en el personaje de regalo se ofrece Tim
@@ -20157,7 +20157,7 @@ class RegaloTimDialog(QDialog):
             lay.addWidget(pic, 0, Qt.AlignTop)
         col = QVBoxLayout()
         col.setSpacing(12)
-        t = QLabel("<b style='font-size:16px'>\u00bfSe mueve bien el \u00e1rbol?</b>"
+        t = QLabel("<b style='font-size:16px'>\u00bfSe ven bien las luces del \u00e1rbol?</b>"
                    "<p style='margin-top:8px'>Entonces Tim tambi\u00e9n ir\u00e1 bien en este equipo. Te sigue con la mirada, salta "
                    "cuando le haces clic y da paseos por la pantalla.</p>"
                    "<p>Tim es de pago. El \u00e1rbol es tuyo gratis, lo quieras o no.</p>")
@@ -37799,7 +37799,7 @@ class WidgetManager(QObject):
         m.addAction(c)
         m.addSeparator()
         g = QAction("Poner el \u00e1rbol de Navidad (gratis)", self)          # [PACK255]
-        g.setToolTip("Un personaje animado de regalo: haz clic en \u00e9l, doble clic o pasa el rat\u00f3n por encima")
+        g.setToolTip("Un \u00e1rbol de regalo con luces que se encienden por turnos: haz clic, doble clic o pasa el rat\u00f3n por encima")
         g.triggered.connect(lambda _c=False: self.regalo_poner('arbol'))
         m.addAction(g)
         if not self._tim_ya():
@@ -37830,6 +37830,9 @@ class WidgetManager(QObject):
             if isinstance(st, dict) and regalo_de(st.get('template_data')) == rid:
                 if not st.get('enabled', True):
                     self.toggle_widget_enabled(w, force_state=True)
+                if ((st.get('template_data') or {}).get('regalo') or {}).get('version', 1) < it['version']:          # [PACK256] el de antes: se cambia por el nuevo
+                    self.remove_widget(w)
+                    break
                 if self.widgets.get(w) is not None:
                     bring_to_front(self.widgets[w], focus=False)
                 if aviso:

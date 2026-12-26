@@ -1,3 +1,7 @@
+## Pack 256 · 2026-12-27
+- **El árbol de Navidad, nuevo.** Ahora es un abeto en 3D con volumen, lazos, campanas, bolas y regalos, sin cara y sin nieve. Lo único que se mueve son sus luces de colores: se encienden por turnos, van más deprisa con el ratón encima, un clic las recorre con una ola y con doble clic se encienden todas.
+- Si ya tenías el anterior: *Tienda de widgets* › *Poner el árbol de Navidad (gratis)* lo cambia por el nuevo.
+
 ## Pack 255 · 2026-12-27
 - **Un árbol de Navidad de regalo.** Es un personaje animado con luces, nieve y bolas que se balancean. Se alegra si le pasas el ratón por encima, salta con un clic y con doble clic brilla la estrella.
   - Para ponerlo: icono junto al reloj › *Tienda de widgets* › *Poner el árbol de Navidad (gratis)*. Sale abajo a la derecha y lo puedes arrastrar.
