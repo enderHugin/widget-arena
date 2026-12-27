@@ -105,6 +105,12 @@ def main(out, base):
         sys.exit('la URL del instalador de Linux no se puede poner tal cual en el .desktop: %s' % url)
     with open(os.path.join(dl, 'instalar-widget-arena.desktop'), 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(DESKTOP_LINUX.replace('{url}', url))
+    if os.path.isfile(os.path.join(dl, 'instalar-arbol.sh')):            # el mismo, para el arbol de regalo
+        t = DESKTOP_LINUX.replace('{url}', base + '/dl/instalar-arbol.sh').replace('# instalar-widget-arena.desktop', '# instalar-arbol.desktop')
+        t = t.replace('Name=Instalar Widget Arena', 'Name=Instalar el árbol de Navidad').replace('Name[en]=Install Widget Arena', 'Name[en]=Install the Christmas tree')
+        t = t.replace('Comment=Instala o actualiza Widget Arena para tu usuario', 'Comment=Un regalo de Valivan (con Widget Arena)').replace('Comment[en]=Installs or updates Widget Arena for your user', 'Comment[en]=A gift from Valivan (with Widget Arena)')
+        with open(os.path.join(dl, 'instalar-arbol.desktop'), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write(t)
     # sitemap (se envia a mano una vez a Search Console: <base>/sitemap.xml)
     with open(os.path.join(out, 'sitemap.xml'), 'w', encoding='utf-8') as fh:
         fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

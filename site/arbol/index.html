@@ -34,8 +34,11 @@ h1{font:700 clamp(34px,5vw,54px)/1.12 "WA Kalam","Segoe Print",cursive;margin:22
     b.addEventListener("click", function (e) { e.preventDefault(); (navigator.share ? navigator.share({ title: document.title, url: location.href }) : navigator.clipboard.writeText(location.href).then(function () { b.textContent = "Copiado"; })).catch(function () {}); });
     n.textContent = "El árbol es para ordenador. Manda este enlace a tu ordenador y ábrelo allí.";
   } else if (/Macintosh/.test(u) || /Linux|X11/.test(u)) {
-    b.href = /Macintosh/.test(u) ? "../dl/install-macos.zip" : "../dl/instalar-widget-arena.desktop";
-    n.innerHTML = 'Instala Widget Arena. Hasta el 6 de enero el árbol aparece solo; después: icono del programa › <b>Tienda de widgets › Poner el árbol de Navidad</b>. <a href="../#how">Cómo se instala</a>.';
+    var mac = /Macintosh/.test(u);
+    b.href = mac ? "../dl/instalar-arbol-macos.zip" : "../dl/instalar-arbol.desktop";
+    n.innerHTML = mac
+      ? "Para Mac. Abre el archivo descargado y haz doble clic en <b>Instalar el árbol de Navidad</b>. Si macOS no te deja: <b>Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente</b>. Tarda unos minutos."
+      : "Para Linux. Abre el archivo descargado; si tu escritorio pregunta, dale permiso para ejecutarse (clic derecho › Propiedades › Permisos). Tarda unos minutos.";
   }
   if (!dnt) { var s = document.createElement("script"); s.async = true; s.src = "https://gc.zgo.at/count.js"; s.setAttribute("data-goatcounter", "https://enderhugin.goatcounter.com/count"); document.head.appendChild(s);
     b.addEventListener("click", function () { try { goatcounter.count({ path: "dl-" + b.getAttribute("href").split("/").pop(), title: "arbol", event: true }); } catch (e) {} }); }

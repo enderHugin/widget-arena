@@ -20,21 +20,21 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYI_REF: 265ee99115aa862a33ab6635741dbd164619b94f     # la misma version de py-installer que en "uses:" (mas abajo)
+  PYI_REF: 73fb51ae52fb56fd19f65b439591d403e5dafe77     # la misma version de py-installer que en "uses:" (mas abajo)
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: enderHugin/py-installer@265ee99115aa862a33ab6635741dbd164619b94f
+      - uses: enderHugin/py-installer@73fb51ae52fb56fd19f65b439591d403e5dafe77
         id: pyi
       - name: Lo propio de Widget Arena (fuentes, packs, tienda, sitemap)
         run: python3 tools/site_extras.py _site "${{ steps.pyi.outputs.base-url }}"
       - name: Comprobaciones
         run: |
           for f in index.html sitemap.xml dl/install-windows.cmd dl/install-linux.sh dl/install-macos.zip dl/instalar-tim.cmd dl/instalar-widget-arena.desktop \
-                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/regalos/arbol.wawidget dl/sonidos/tim-clic-1.wav dl/instalar-arbol.cmd arbol/index.html tim/index.html img/tim.png dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip ver/index.html ver/wa-nucleo.js; do
+                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/regalos/arbol.wawidget dl/sonidos/tim-clic-1.wav dl/instalar-arbol.cmd dl/instalar-arbol.sh dl/instalar-arbol-macos.zip dl/instalar-arbol.desktop arbol/index.html tim/index.html img/tim.png dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip ver/index.html ver/wa-nucleo.js; do
             test -f "_site/$f" || { echo "falta $f"; exit 1; }
           done
           python3 - <<'EOF'
