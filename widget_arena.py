@@ -17923,7 +17923,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.27"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 258                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 259                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -33786,11 +33786,34 @@ class MapaWidgetsWindow(QWidget):
         elif no is not None and no[0] == 'error':
             msg = "Este widget no se ha podido preparar aqu\u00ed: de momento solo se puede mirar."
         else:
-            msg = "La copia de este widget todav\u00eda no ha llegado del todo: de momento solo se puede mirar."
+            msg = self._que_falta(wid)                 # [PACK259]
         self._msg = msg
         self._estado_txt()
         self.lienzo._aviso(msg, 3.0)
         return True
+
+    def _que_falta(self, wid):
+        """[PACK259] Por que un widget de ese PC aun no se puede usar aqui (y se pide en este momento lo que falte)."""
+        sy = self.mgr.disp_sync()
+        nom = self.link.equipo_nombre(self.equipo)
+        ficha, faltan = False, 0
+        if sy is not None and callable(getattr(sy, 'reclamar_ya', None)):
+            try:
+                sy.reclamar_ya(self.equipo, wid)
+                r_ = sy.falta_de(self.equipo, wid)
+                if isinstance(r_, tuple):
+                    ficha, faltan = r_
+            except Exception as e:
+                log_warn("Sincro", "que falta de %s: %s" % (wid, e))
+        if ficha and faltan:
+            return ("Falta 1 imagen de este widget por llegar" if faltan == 1 else
+                    "Faltan %d im\u00e1genes de este widget por llegar" % faltan) + ": en cuanto est\u00e9n, se podr\u00e1 usar aqu\u00ed."
+        if ficha:
+            self._vivos_no.pop(wid, None)
+            return "Este widget ya ha llegado: se est\u00e1 preparando, prueba otra vez en un momento."
+        if self.link.equipo_en_linea(self.equipo):
+            return "\u00ab%s\u00bb todav\u00eda no ha mandado este widget: se le acaba de pedir. Prueba otra vez en unos segundos." % nom
+        return "\u00ab%s\u00bb est\u00e1 apagado y este widget a\u00fan no ha llegado: llegar\u00e1 cuando se encienda." % nom
 
     def _tapar(self, wid, w):
         """[PACK251] La copia ya se ve: su foto deja de dibujarse debajo (si no, se veian las dos, una un poco movida)."""
@@ -33926,6 +33949,9 @@ class SincroMotor(QObject):
         self._por_bajar = _scoll.deque()
         self._esperan = {}               # huella -> [(casa, widget)]: registros que esperan esa imagen
         self._ediciones = {}             # widget (de aqui) -> registro de fuera que hay que aplicar
+        self._reclamados = {}            # [PACK259] (casa, widget) -> cuando se pidio su ficha a su PC
+        self._respondidos = {}           # [PACK259] widget de aqui -> cuando se volvio a mandar su ficha porque la pidieron
+        self._t_reclamo = 0.0
         self._sucio = False
         self._t = QTimer(self)
         self._t.timeout.connect(self._escanear)
@@ -34046,7 +34072,9 @@ class SincroMotor(QObject):
         mq = self.link.mq
         if mq is None or self.link.k is None:
             return
-        mq.subscribe([self._base() + 'd/+/w/+', self._base() + 'pa', self._base() + 'd/' + self.link.yo + '/o/+'])          # [PACK250] ordenes
+        mq.subscribe([self._base() + 'd/+/w/+', self._base() + 'pa', self._base() + 'pr',
+                      self._base() + 'd/' + self.link.yo + '/o/+'])          # [PACK250] ordenes [PACK259] fichas que se piden
+        self._t_reclamo = time.monotonic() + 5.0        # [PACK259] (antes, que lleguen las fichas que guarda el servidor)
         for sha in list(self._bajando):                 # lo que se estaba bajando, otra vez
             mq.subscribe([self._base() + 'a/' + sha + '/+'])
         yo = self.link.yo
@@ -34077,6 +34105,11 @@ class SincroMotor(QObject):
         if resto[0] == 'a' and len(resto) == 3:
             if datos:
                 self._trozo(resto[1], resto[2], tema, datos)
+            return True
+        if resto[0] == 'pr' and len(resto) == 1:          # [PACK259] alguien pide la ficha de un widget de aqui (no le llego, o el servidor la perdio)
+            o, _c = self._abrir(tema, datos) if datos else (None, None)
+            if isinstance(o, dict) and o.get('casa') == self.link.yo and _sincro_nombre_ok(o.get('w') or ''):
+                self._responder_ficha(o['w'])
             return True
         if resto[0] == 'pa' and len(resto) == 1:
             o, _c = self._abrir(tema, datos)
@@ -34134,6 +34167,8 @@ class SincroMotor(QObject):
                 r2 = self.estado(casa, wid)
                 if r2 is not None:
                     self._enviar(casa, wid, r2)
+            elif not r.get('listo') and not r.get('tienda'):          # [PACK259] la misma, aun sin sus imagenes: se vuelven a pedir
+                self._reanudar(casa, wid)
             return
         self._guardar_estado(casa, wid, rec)
         self._guardar_version(casa, wid, rec)
@@ -34201,6 +34236,69 @@ class SincroMotor(QObject):
             self.guardar()
             self.replica_nueva.emit(casa, wid)
 
+    def _reanudar(self, casa, wid):
+        """[PACK259] Un widget de otro PC cuya ficha esta aqui pero no sus imagenes: se piden las que falten (si ya estan, listo)."""
+        rec = self.estado(casa, wid)
+        r = (self.idx['replica'].get(casa) or {}).get(wid)
+        if rec is None or r is None:
+            return False
+        if self._pedir_assets(casa, wid, rec):
+            if not r.get('listo'):
+                r['listo'] = True
+                self.guardar()
+                self.replica_nueva.emit(casa, wid)
+            return True
+        return False
+
+    def _reclamar(self, ya=None):
+        """[PACK259] Lo que se ve en la mesa de otro PC y aun no esta aqui entero: sus imagenes se vuelven a pedir (si este PC se reinicio
+        mientras llegaban, nadie lo hacia) y, si no esta ni su ficha, se le pide a su PC. ya=(casa, widget): solo ese, y en este momento."""
+        now = time.monotonic()
+        for casa, e in list(self.link.equipos.items()):
+            if casa == self.link.yo or (ya is not None and casa != ya[0]):
+                continue
+            rep = self.idx['replica'].get(casa) or {}
+            for it in ((e.get('mesa') or {}).get('widgets') or []):
+                wid = it.get('id') if isinstance(it, dict) else None
+                if not wid or it.get('tienda') or not _sincro_nombre_ok(wid) or (ya is not None and wid != ya[1]):
+                    continue
+                r = rep.get(wid)
+                if r is not None and (r.get('listo') or r.get('tienda')):
+                    continue
+                if r is not None and self.estado(casa, wid) is not None:
+                    self._reanudar(casa, wid)
+                    continue
+                t = self._reclamados.get((casa, wid), -1e9)
+                if (ya is not None or now - t > 30.0) and self.link.equipo_en_linea(casa):
+                    self._reclamados[(casa, wid)] = now
+                    self.link._pub(self._base() + 'pr', {'casa': casa, 'w': wid, 'de': self.link.yo})
+
+    def reclamar_ya(self, casa, wid):
+        mq = self.link.mq
+        if mq is not None and mq.conectado and self.link.k is not None:
+            self._reclamar(ya=(casa, wid))
+
+    def falta_de(self, casa, wid):
+        """[PACK259] Que falta de un widget de otro PC: (esta su ficha, cuantas imagenes faltan)."""
+        rec = self.estado(casa, wid) if (self.idx['replica'].get(casa) or {}).get(wid) is not None else None
+        if rec is None:
+            return False, 0
+        return True, len([x for x in self._shas(rec) if not self.tengo_asset(x)])
+
+    def _responder_ficha(self, wid):
+        """[PACK259] Otro PC no tiene la ficha de un widget de aqui: se le vuelve a mandar (con sus imagenes, si no estan en el servidor)."""
+        p = self.idx['propios'].get(wid)
+        if not p:
+            return
+        now = time.monotonic()
+        if now - self._respondidos.get(wid, -1e9) < 8.0:
+            return
+        self._respondidos[wid] = now
+        rec = self._version_de(self.link.yo, wid, p.get('v'), p.get('por') or self.link.yo)
+        if rec is not None:
+            self._enviar(self.link.yo, wid, rec)
+            log_info("Sincro", "ficha de %s mandada otra vez (la pidieron)" % wid)
+
     def _encolar_asset(self, sha, forzar=False):
         """Sube una imagen (en trozos retenidos) si no se subio ya."""
         if not forzar and sha in self.idx['subidos']:
@@ -34225,6 +34323,12 @@ class SincroMotor(QObject):
             tema, obj, cuerpo, ret = self._cola.popleft()
             gastado += self.link._pub(tema, obj, cuerpo, retain=ret)
         now = time.monotonic()
+        if now - self._t_reclamo > 5.0:                 # [PACK259]
+            self._t_reclamo = now
+            try:
+                self._reclamar()
+            except Exception as e:
+                log_warn("Sincro", "al pedir lo que falta: %s" % e)
         while self._por_bajar and len(self._bajando) < SINCRO_BAJANDO:
             s = self._por_bajar.popleft()
             if self.tengo_asset(s):

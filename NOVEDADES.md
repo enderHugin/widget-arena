@@ -1,3 +1,11 @@
+## Pack 259 · 2026-12-27
+- **Arreglado: widgets de otro PC que se quedaban en «La copia de este widget todavía no ha llegado».**
+  - Si el PC desde el que miras se apagaba o se reiniciaba mientras le llegaban las imágenes de un widget, ese widget se quedaba atascado para siempre. Ahora, al volver a encenderse, sigue pidiéndolas hasta tenerlo entero.
+  - Si al servidor se le perdía la ficha de un widget, nadie la volvía a pedir. Ahora el PC que mira se la pide al PC del widget, que la vuelve a mandar.
+  - Las dos cosas se hacen solas cada pocos segundos para todo lo que ves en el mapa del otro PC.
+- **El aviso dice qué falta.** Al hacer clic en un widget que aún no se puede usar, dice si faltan imágenes (y cuántas), si ese PC aún no lo ha mandado (y que se le acaba de pedir) o si está apagado. Lo que falte se pide en ese mismo momento.
+- Para que el PC del widget pueda contestar cuando se le pide su ficha, los dos PCs tienen que tener este pack.
+
 ## Pack 258 · 2026-12-27
 - **Tim camina hacia tu puntero.** Haz **Ctrl + clic** en él y, sin soltar Ctrl, mueve el ratón: va hacia donde esté la flecha, más deprisa cuanto más lejos. Al llegar se para y espera. Cuando sueltas Ctrl, se queda donde está. En Mac, con Cmd.
   - Vale para cualquier personaje animado que sepa andar. En ellos, Ctrl + arrastrar ya no enlaza con otro widget; Alt + arrastrar sigue haciéndolo.
