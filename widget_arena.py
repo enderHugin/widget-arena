@@ -17923,7 +17923,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.27"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 259                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 260                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -29452,6 +29452,54 @@ def disp_mesa_local(mgr, con_ocultos=False):
             'pantallas': [{k_: v_ for k_, v_ in d.items() if k_ != '_s'} for d in pant], 'widgets': ws}
 
 
+def disp_sets_local(mgr):
+    """[PACK260] Los sets de este equipo, para verlos desde otro PC sin cambiar aqui el que esta puesto: nombre, teclas (Ctrl+N y su
+    ranura Alt+N) y, de los que no estan puestos, sus widgets visibles con su sitio en el espacio de la mesa (del puesto ya esta la mesa)."""
+    pant = disp_pantallas()
+    nat = disp_espacio_nativo()
+    km = mgr._set_key_map()
+    sl = {}
+    for k, v in mgr._slots().items():
+        if str(k).isdigit() and 1 <= int(k) <= 10:
+            sl.setdefault(v, int(k))
+    cur = str(getattr(mgr, 'current_profile_name', '') or '')
+    out = []
+    for name in mgr._all_set_names()[:40]:
+        e = {'n': name, 'ctrl': km.get(name, 0), 'alt': sl.get(name, 0)}
+        if name != cur:
+            ws = []
+            for wid, st in (mgr._raw_set_cached(name) or {}).items():
+                if not isinstance(st, dict) or not isinstance(st.get('template_data'), dict) or str(wid).startswith('hierarchy_settings'):
+                    continue
+                if st.get('enabled') is False:
+                    continue                            # (oculto: alli tampoco se ve)
+                td = st['template_data']
+                g = td.get('geometry') or {}
+                try:
+                    x, y, w, h = float(g.get('x', 0)), float(g.get('y', 0)), float(g.get('width', 200)), float(g.get('height', 120))
+                except (TypeError, ValueError):
+                    continue
+                k = disp_pantalla_de(pant, x + w / 2.0, y + h / 2.0) if pant else 0
+                if pant:
+                    sx, sy = pant[k]['l'][0], pant[k]['l'][1]
+                    f = pant[k]['dpr'] if nat else 1.0
+                    r = [round(sx + (x - sx) * f, 1), round(sy + (y - sy) * f, 1), round(w * f, 1), round(h * f, 1)]
+                else:
+                    r = [x, y, w, h]
+                try:
+                    nombre = mgr._get_widget_display_name(wid, st)[:80]
+                except Exception:
+                    nombre = str(wid)
+                ws.append({'id': wid, 'nombre': nombre, 'r': r, 'l': [x, y, w, h], 'p': k, 'top': bool(st.get('always_on_top')),
+                           'z': len(ws), 'padre': st.get('parent_id') or None, 'tienda': bool(tienda_de(td)), 'col': None,
+                           'plegado': bool(st.get('collapsed')), 'indep': bool(st.get('pos_independent'))})
+                if len(ws) >= 200:
+                    break
+            e['w'] = ws
+        out.append(e)
+    return {'v': 1, 'puesto': cur, 'sets': out}
+
+
 def disp_lugar(src_pant, src_w, dst_pant, dst_pref=None):
     """Donde poner aqui (coordenadas de Qt) un widget que en otro equipo esta en src_w ({'l': [x, y, w, h], 'p': pantalla}).
     La pantalla: la de la misma posicion si aqui hay tantas como alli; si no, dst_pref (donde esta el mapa) o la principal.
@@ -29679,6 +29727,7 @@ class DispEnlace(QObject):
     """El enlace de este equipo con los demas del grupo: lo que llega (sus mesas e imagenes), lo que se publica de aqui y las copias."""
     cambiado = Signal()                  # la lista de equipos o el estado de la conexion
     mesa_nueva = Signal(str)             # equipo
+    sets_nuevos = Signal(str)            # [PACK260] equipo: han llegado sus sets
     imagen_nueva = Signal(str, str)      # equipo, widget
     copia = Signal(str, object)          # peticion, {'ok', 'archivo' | 'error', 'equipo', 'wid', 'meta'}
     _rx = Signal(str, bytes, bool)
@@ -29710,6 +29759,7 @@ class DispEnlace(QObject):
         self._mesa_firma = None
         self._mesa_t = 0.0
         self._info_t = 0.0
+        self._sets_firma, self._sets_t, self._sets_pub_t = None, -1e9, -1e9          # [PACK260]
         self._img_pub = {}               # widget -> [huella publicada, hora de la ultima mirada]
         self._img_viejas = None          # al conectar: las imagenes que ya habia en el servidor (huella), para no repetirlas
         self._desde = time.time()
@@ -29792,7 +29842,8 @@ class DispEnlace(QObject):
                            lambda ok, g=self._gen: self._st.emit(g, ok))
         t_info = self.tema(self.yo, 'info')
         self.mq.will = (t_info, self._cifra(t_info, {'online': False, 'nombre': self.nombre}), True)
-        subs = [DISP_PREFIJO + self.k.grupo + '/d/+/info', DISP_PREFIJO + self.k.grupo + '/d/+/mesa',
+        self._sets_firma = None                          # [PACK260] (al conectar, otra vez)
+        subs = [DISP_PREFIJO + self.k.grupo + '/d/+/info', DISP_PREFIJO + self.k.grupo + '/d/+/mesa', DISP_PREFIJO + self.k.grupo + '/d/+/sets',
                 self.tema(self.yo, 'pide'), self.tema(self.yo, 'resp'), self.tema(self.yo, 'mira')]
         if self.compartiendo():
             subs.append(self.tema(self.yo, 'img', '+'))          # lo que ya hay de antes: para no repetirlo y borrar lo que sobra
@@ -29841,6 +29892,7 @@ class DispEnlace(QObject):
             for wid in list(self._img_pub) + list((self._img_viejas or {}).keys()):
                 self.mq.publish(self.tema(self.yo, 'img', wid), b'', True)
             self.mq.publish(self.tema(self.yo, 'mesa'), b'', True)
+            self.mq.publish(self.tema(self.yo, 'sets'), b'', True)          # [PACK260]
             self.mq.publish(self.tema(self.yo, 'info'), b'', True)
             self.mq.will = None
             mq, self.mq = self.mq, None
@@ -29862,7 +29914,9 @@ class DispEnlace(QObject):
                     self.mq.publish(self.tema(self.yo, 'img', wid), b'', True)
                 self._img_pub = {}
                 self.mq.publish(self.tema(self.yo, 'mesa'), b'', True)
+                self.mq.publish(self.tema(self.yo, 'sets'), b'', True)          # [PACK260]
                 self._mesa_firma = None
+                self._sets_firma = None
             self._pub(self.tema(self.yo, 'info'), self._info(True), retain=True)
         self.cambiado.emit()
 
@@ -29964,6 +30018,9 @@ class DispEnlace(QObject):
                 elif tipo == 'mesa':
                     e['mesa'] = None
                     self.mesa_nueva.emit(eq)
+                elif tipo == 'sets':                    # [PACK260]
+                    e['sets'] = None
+                    self.sets_nuevos.emit(eq)
                 elif tipo == 'info':
                     self.equipos.pop(eq, None)
                 self.cambiado.emit()
@@ -30008,6 +30065,9 @@ class DispEnlace(QObject):
             e['mesa'] = obj
             self.mesa_nueva.emit(eq)
             self.cambiado.emit()
+        elif tipo == 'sets':                            # [PACK260]
+            e['sets'] = obj
+            self.sets_nuevos.emit(eq)
         elif tipo == 'img' and len(partes) > 2:
             if len(cuerpo) > DISP_IMG_MAX * 3:
                 return
@@ -30064,6 +30124,16 @@ class DispEnlace(QObject):
             mesa['t'] = int(time.time())
             self._pub(self.tema(self.yo, 'mesa'), mesa, retain=True)
             self._mesa_firma, self._mesa_t = firma, now
+        if now - self._sets_t > 10.0 and (self.equipos or self.alguien_mira()):          # [PACK260] sus sets, para verlos desde otro PC
+            self._sets_t = now
+            try:
+                cat = disp_sets_local(self.mgr)
+                fs = hashlib.blake2b(json.dumps(cat, sort_keys=True).encode('utf-8'), digest_size=16).digest()
+                if fs != self._sets_firma or now - self._sets_pub_t > 300:
+                    self._pub(self.tema(self.yo, 'sets'), cat, retain=True)
+                    self._sets_firma, self._sets_pub_t = fs, now
+            except Exception as e:
+                log_warn("Dispositivos", "no se pudieron contar los sets: %s" % e)
 
     def alguien_mira(self):
         now = time.monotonic()
@@ -30588,6 +30658,7 @@ class MapaLienzo(QWidget):
         self.vivo_colocar = None       # [PACK253] f(copia, rect): la copia, donde se ve en la pantalla (para sus menus y avisos)
         self.sin_entrar = None         # [PACK253] f(wid) -> True: pararse encima no entra en el (se usa ahi mismo)
         self.al_clic_foto = None       # [PACK253] f(wid) -> True: el clic en su foto ya esta atendido (aqui no se puede usar: lo dice)
+        self.al_tecla_set = None       # [PACK260] f(n, alpha) -> True: Ctrl/Alt+numero es de la vista (ver otro set de ese PC)
         self._vb = None                # [PACK253] el widget vivo en el que esta el raton (la lupa, quieta)
         self._ag = None                # [PACK253] el que tiene un boton pulsado: recibe el raton hasta soltarlo (como en Qt)
         self._bajo = []                # [PACK253] sus partes bajo el raton (para Enter/Leave)
@@ -32141,11 +32212,14 @@ class MapaLienzo(QWidget):
         elif k == Qt.Key_Escape:
             if not self.salir():
                 self.escape.emit()
-        elif k in (Qt.Key_0, Qt.Key_Home):
+        elif k in (Qt.Key_0, Qt.Key_Home) and not (k == Qt.Key_0 and e.modifiers() & (Qt.ControlModifier | Qt.AltModifier) and self.al_tecla_set is not None):
             if self.solo is not None:
                 self.set_solo(None)
             else:
                 self.ver_todo()
+        elif (Qt.Key_0 <= k <= Qt.Key_9 and e.modifiers() & (Qt.ControlModifier | Qt.AltModifier) and self.al_tecla_set is not None
+              and self.al_tecla_set(10 if k == Qt.Key_0 else k - Qt.Key_0, bool(e.modifiers() & Qt.ControlModifier))):
+            pass                                        # [PACK260]
         elif Qt.Key_1 <= k <= Qt.Key_9:
             self.set_solo(k - Qt.Key_1)
         elif k in (Qt.Key_Return, Qt.Key_Enter):
@@ -32787,6 +32861,9 @@ class MapaWidgetsWindow(QWidget):
         self.lienzo.vivo_colocar = self._vivo_colocar
         self.lienzo.sin_entrar = lambda wid: self.equipo is not None and (self._vivos_no.get(wid) or ('',))[0] != 'web'
         self.lienzo.al_clic_foto = self._clic_foto
+        self.set_visto = None                          # [PACK260] el set de ese PC que se ve aqui (None: el que tiene puesto)
+        self.lienzo.al_tecla_set = self.ver_set_remoto
+        self.link.sets_nuevos.connect(self._sets_llegan)
         self._sc_full = QShortcut(QKeySequence("F11"), self)
         self._sc_full.activated.connect(self.pantalla_completa)
         self.b_lupa.toggled.connect(self.lienzo.set_lupa)
@@ -32860,6 +32937,8 @@ class MapaWidgetsWindow(QWidget):
             eq = None
         if eq != self.equipo:
             self._vivos_cerrar()                       # [PACK253]
+            self.set_visto = None                      # [PACK260]
+            self._viendo_set(None)
         if self._mirando is not None and self._mirando != eq:
             self.link.mirar(self._mirando, False)
             self._mirando = None
@@ -32883,6 +32962,16 @@ class MapaWidgetsWindow(QWidget):
         self.lienzo.setFocus()
 
     def _mesa_llega(self, eq):
+        if eq == self.equipo and self.set_visto is not None:          # [PACK260] viendo otro set suyo: su mesa solo da las pantallas
+            if ((self.link.equipos.get(eq) or {}).get('mesa') or {}).get('set') == self.set_visto:
+                self.set_visto = None                  # (ahora lo tiene puesto alli: la vista normal, con sus fotos)
+                self._viendo_set(None)
+                self._vivos_cerrar()
+                self._avisar_set("\u00ab%s\u00bb tiene puesto ahora \u00ab%s\u00bb" % (self.link.equipo_nombre(eq), self._set_puesto(eq)))
+            else:
+                self._poner_set_visto()
+                self._estado_txt()
+                return
         if eq == self.equipo:
             self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self._fuente_otro(e, wid))
             self._botones_pantalla()
@@ -33063,11 +33152,17 @@ class MapaWidgetsWindow(QWidget):
             visto = self.link.equipo_visto(eq)
             quien = "%s \u00b7 %s \u00b7 %s" % (self.link.equipo_nombre(eq), "en l\u00ednea" if on else (
                 "desconectado: lo que ves es de " + _hace(time.time() - visto) if visto else "desconectado"), cuenta)
+            sv = self.set_visto or self._set_puesto(eq)          # [PACK260]
+            if sv:
+                quien += " \u00b7 set \u00ab%s\u00bb" % sv
         ayuda = "Arrastra para moverte \u00b7 rueda: acercar \u00b7 doble clic: ir \u00b7 Tab: el siguiente \u00b7 1-9: solo esa pantalla, 0: todas \u00b7 L: lupa"
         if self.lienzo.lupa:
             d = self.lienzo.dentro
             if d is not None and d['obj'] == 1.0:
                 ayuda = "Dentro de \u00ab%s\u00bb: saca el rat\u00f3n del widget o pulsa Esc para seguir recorriendo" % (self.lienzo.item(d['id']) or {}).get('nombre', '')
+            elif eq is not None and self.set_visto is not None:          # [PACK260]
+                ayuda = "Viendo \u00ab%s\u00bb solo aqu\u00ed (all\u00ed sigue \u00ab%s\u00bb) \u00b7 Ctrl+n\u00famero: otro de sus sets \u00b7 Esc: salir" % (
+                    self.set_visto, self._set_puesto(eq))
             elif eq is not None:                        # [PACK253]
                 ayuda = "Los widgets se usan ah\u00ed mismo, como en su PC (al pararte encima, el mapa se queda quieto) \u00b7 rueda fuera de ellos: zoom \u00b7 Esc: salir"
             else:
@@ -33118,6 +33213,8 @@ class MapaWidgetsWindow(QWidget):
                 a = m.addAction("Versiones anteriores\u2026")
                 a.setEnabled(bool(sy.versiones(casa, wid)))
                 a.triggered.connect(lambda: self.versiones(wid))
+            m.addSeparator()
+        if self._menu_sets(m):                         # [PACK260]
             m.addSeparator()
         a = m.addAction("Ver todo")
         a.triggered.connect(lambda: self.lienzo.ver_todo(quitar_lupa=True))
@@ -33264,6 +33361,7 @@ class MapaWidgetsWindow(QWidget):
                 a.setEnabled(self._sync_lista(wid) or self.link.equipo_en_linea(self.equipo))
                 a.triggered.connect(lambda: self.traer(wid))
             m.addSeparator()
+        self._menu_sets(m)                             # [PACK260]
         otros = [e for e in self.link.equipos if e != self.equipo and (self.link.equipos[e].get('mesa') or self.link.equipos[e].get('info'))]
         for e in sorted(otros, key=lambda e_: self.link.equipo_nombre(e_).lower()):
             a = m.addAction("Ver \u00ab%s\u00bb" % self.link.equipo_nombre(e))
@@ -33414,6 +33512,11 @@ class MapaWidgetsWindow(QWidget):
         return est
 
     def _menu_espejo(self, espejo, gpos):
+        if getattr(espejo, '_set_oculto', False):      # [PACK260] de un set que alli no esta puesto
+            return self._menu_set_oculto(espejo, gpos)
+        return self._menu_espejo_casa(espejo, gpos)
+
+    def _menu_espejo_casa(self, espejo, gpos):
         """El clic derecho de la copia: el menu de siempre del widget, como en su PC, y al final lo del mapa."""
         casa, wid = espejo._espejo
         h = _GestorHuesped(self.mgr, self, casa, wid, espejo, self._estados_casa(espejo))
@@ -33471,6 +33574,121 @@ class MapaWidgetsWindow(QWidget):
     # ---- [PACK253] los widgets de otro PC, vivos en el mapa
     VIVOS_MAX = 30                     # copias vivas a la vez (las que no se ven hace rato se cierran)
 
+    # ---- [PACK260] los otros sets de ese PC, vistos solo aqui
+    def _set_cat(self, eq=None):
+        cat = (self.link.equipos.get(eq or self.equipo) or {}).get('sets')
+        return cat if isinstance(cat, dict) and isinstance(cat.get('sets'), list) else None
+
+    def _set_puesto(self, eq=None):
+        eq = eq or self.equipo
+        return ((self.link.equipos.get(eq) or {}).get('mesa') or {}).get('set') or (self._set_cat(eq) or {}).get('puesto') or ''
+
+    def _viendo_set(self, nombre):
+        sy = self.mgr.disp_sync()
+        if sy is not None:
+            sy.viendo = (self.equipo, nombre) if (nombre and self.equipo) else None
+
+    def _avisar_set(self, msg):
+        self._msg = msg
+        self._estado_txt()
+        self.lienzo._aviso(msg, 3.0)
+
+    def ver_set_remoto(self, n=None, alpha=True, nombre=None):
+        """Ctrl+numero (Alt+numero: su ranura) con el mapa de otro PC delante: ver ese set suyo, solo aqui (alli no cambia nada)."""
+        eq = self.equipo
+        if eq is None:
+            return False
+        pc = self.link.equipo_nombre(eq)
+        cat = self._set_cat(eq)
+        if cat is None:
+            self._avisar_set("\u00ab%s\u00bb tiene que actualizar Widget Arena para ver aqu\u00ed sus otros sets" % pc)
+            return True
+        sets = [x for x in cat['sets'] if isinstance(x, dict) and isinstance(x.get('n'), str)]
+        if nombre is None:
+            campo = 'ctrl' if alpha else 'alt'
+            x = next((x for x in sets if x.get(campo) == n), None)
+            if x is None:
+                self._avisar_set("En \u00ab%s\u00bb no hay ning\u00fan set con %s+%d" % (pc, 'Ctrl' if alpha else 'Alt', (n or 0) % 10))
+                return True
+            nombre = x['n']
+        puesto = self._set_puesto(eq)
+        nuevo = None if nombre == puesto else nombre
+        if nuevo == self.set_visto:
+            self._avisar_set("Ya est\u00e1s viendo \u00ab%s\u00bb" % nombre)
+            return True
+        self.lienzo._soltar_foco()
+        self._vivos_cerrar()
+        self.set_visto = nuevo
+        self._viendo_set(nuevo)
+        if nuevo is None:
+            self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self._fuente_otro(e, wid))
+            self._avisar_set("\u00ab%s\u00bb: \u00ab%s\u00bb, el que tiene puesto" % (pc, nombre))
+        else:
+            self._poner_set_visto()
+            self._avisar_set("\u00ab%s\u00bb de \u00ab%s\u00bb, solo aqu\u00ed: all\u00ed sigue \u00ab%s\u00bb" % (nombre, pc, puesto))
+        self._botones_pantalla()
+        return True
+
+    def _poner_set_visto(self):
+        """El set que se esta viendo, con las pantallas de la mesa de ese PC y los widgets que cuenta de ese set."""
+        eq = self.equipo
+        cat = self._set_cat(eq)
+        x = next((x for x in (cat or {}).get('sets', []) if isinstance(x, dict) and x.get('n') == self.set_visto), None)
+        if x is None:                                   # (ya no existe: el que tiene puesto)
+            nom, self.set_visto = self.set_visto, None
+            self._viendo_set(None)
+            self._vivos_cerrar()
+            self.lienzo.set_datos((self.link.equipos.get(eq) or {}).get('mesa'), lambda wid, e=eq: self._fuente_otro(e, wid))
+            self._avisar_set("\u00ab%s\u00bb ya no est\u00e1 en \u00ab%s\u00bb" % (nom, self.link.equipo_nombre(eq)))
+            return
+        mesa = dict((self.link.equipos.get(eq) or {}).get('mesa') or {'v': 1, 'nativo': True, 'pantallas': []})
+        mesa['widgets'] = [dict(i_) for i_ in (x.get('w') or []) if isinstance(i_, dict)]
+        mesa['set'] = self.set_visto
+        self.lienzo.set_datos(mesa, lambda wid, e=eq: self._fuente_otro(e, wid))
+
+    def _sets_llegan(self, eq):
+        if eq == self.equipo and self.set_visto is not None:
+            self._poner_set_visto()
+            self._estado_txt()
+
+    def _menu_sets(self, m):
+        """«Sets de ...» en el menu del mapa de otro PC: verlos aqui. True si se ha puesto."""
+        eq = self.equipo
+        cat = self._set_cat(eq) if eq is not None else None
+        if cat is None:
+            return False
+        sm = m.addMenu("Sets de \u00ab%s\u00bb" % self.link.equipo_nombre(eq))
+        puesto = self._set_puesto(eq)
+        visto = self.set_visto or puesto
+        for x in cat['sets']:
+            if not isinstance(x, dict) or not isinstance(x.get('n'), str):
+                continue
+            t = x['n'] + ("   (puesto all\u00ed)" if x['n'] == puesto else "")
+            if x.get('ctrl'):
+                t += "\tCtrl+%d" % (x['ctrl'] % 10)
+            a = sm.addAction(t)
+            a.setCheckable(True)
+            a.setChecked(x['n'] == visto)
+            a.triggered.connect(lambda _c=False, n_=x['n']: self.ver_set_remoto(nombre=n_))
+        return True
+
+    def _menu_set_oculto(self, espejo, gpos):
+        """El menu de un widget de un set que alli no esta puesto: lo que se puede hacer desde aqui sin ponerlo."""
+        casa, wid = espejo._espejo
+        m = QMenu(self)
+        t = m.addAction("\u00ab%s\u00bb \u00b7 set \u00ab%s\u00bb" % (((self.lienzo.item(wid) or {}).get('nombre') or wid)[:40], self.set_visto or ''))
+        t.setEnabled(False)
+        a = m.addAction("Versiones anteriores\u2026")
+        a.triggered.connect(lambda: self.versiones(wid))
+        a = m.addAction("Poner una copia en este ordenador")
+        a.triggered.connect(lambda: self.traer(wid))
+        m.addSeparator()
+        a = m.addAction("Volver a \u00ab%s\u00bb (el que tiene puesto)" % self._set_puesto(casa))
+        a.triggered.connect(lambda: self.ver_set_remoto(nombre=self._set_puesto(casa)))
+        i = m.addAction("Moverlo, ocultarlo o sus opciones: con este set puesto en \u00ab%s\u00bb" % self.link.equipo_nombre(casa))
+        i.setEnabled(False)
+        m.exec(gpos)
+
     def _vivo_para(self, wid, crear=False):
         """La copia viva de un widget de ese PC (con crear, se prepara ya si se puede), o None."""
         if self.equipo is None:
@@ -33517,8 +33735,10 @@ class MapaWidgetsWindow(QWidget):
             self._vivos_no[wid] = ('web', ahora)        # (una pagina web no se pinta sin ventana: se abre como antes, a su tamano)
             return None
         try:
+            oculto = self.set_visto is not None          # [PACK260] de un set que alli no esta puesto: se usa, pero no se mueve ni se oculta
             w = EspejoWindow(self.mgr, eq, wid, st, self._vivo_cambia, self.lienzo._soltar_foco, al_menu=self._menu_espejo,
-                             al_mover=self._vivo_movido, vivo=True, al_ocultar=self._vivo_ocultar)
+                             al_mover=None if oculto else self._vivo_movido, vivo=True, al_ocultar=None if oculto else self._vivo_ocultar)
+            w._set_oculto = oculto
         except Exception as e:
             log_warn("Sincro", "no se pudo preparar la copia viva de %s: %s" % (wid, e))
             self._vivos_no[wid] = ('error', ahora + 60.0)
@@ -33727,7 +33947,7 @@ class MapaWidgetsWindow(QWidget):
             v['h_rec'] = rec.get('h')
             v['clave'] = (casa, wid, int(rec.get('v') or 0), str(rec.get('por') or ''))
         v['viejo'] = False
-        if hecho:
+        if hecho and not getattr(w, '_set_oculto', False):          # [PACK260] (de un set no puesto alli: no tiene foto en su mesa)
             self._publicar_foto(casa, wid, w)
             self._msg = "Cambio guardado y enviado a \u00ab%s\u00bb." % self.link.equipo_nombre(casa)
             self._estado_txt()
@@ -33950,6 +34170,9 @@ class SincroMotor(QObject):
         self._esperan = {}               # huella -> [(casa, widget)]: registros que esperan esa imagen
         self._ediciones = {}             # widget (de aqui) -> registro de fuera que hay que aplicar
         self._reclamados = {}            # [PACK259] (casa, widget) -> cuando se pidio su ficha a su PC
+        self._ediciones_set = {}         # [PACK260] widget de un set de aqui no puesto -> cambio de fuera que espera sus imagenes
+        self._t_sets = -1e9              # [PACK260]
+        self.viendo = None               # [PACK260] (casa, set) que se esta viendo en el mapa: lo que falte de el tambien se pide
         self._respondidos = {}           # [PACK259] widget de aqui -> cuando se volvio a mandar su ficha porque la pidieron
         self._t_reclamo = 0.0
         self._sucio = False
@@ -34153,6 +34376,10 @@ class SincroMotor(QObject):
                     if r2 is not None:
                         self._enviar(yo, wid, r2)
                 return
+            if not rec.get('tienda') and wid not in self.mgr.global_state and self._set_de(wid) is not None:          # [PACK260]
+                self._guardar_version(yo, wid, rec)      # un widget de un set que aqui no esta puesto: el cambio va a ese set
+                self._aplicar_en_set(wid, rec)
+                return
             if rec.get('tienda') or not rec.get('activo', True) or wid not in self.mgr.global_state:
                 return
             self._guardar_version(yo, wid, rec)          # lo que se cambio fuera, guardado antes de aplicarlo
@@ -34228,6 +34455,9 @@ class SincroMotor(QObject):
             rec = self._ediciones.get(wid)
             if rec is not None and self._pedir_assets(casa, wid, rec):
                 self._aplicar_edicion(wid)
+            rec = self._ediciones_set.get(wid)          # [PACK260]
+            if rec is not None and self._pedir_assets(casa, wid, rec):
+                self._aplicar_en_set(wid, rec)
             return
         rec = self.estado(casa, wid)
         r = (self.idx['replica'].get(casa) or {}).get(wid)
@@ -34258,7 +34488,11 @@ class SincroMotor(QObject):
             if casa == self.link.yo or (ya is not None and casa != ya[0]):
                 continue
             rep = self.idx['replica'].get(casa) or {}
-            for it in ((e.get('mesa') or {}).get('widgets') or []):
+            items = list((e.get('mesa') or {}).get('widgets') or [])
+            for s_ in ((e.get('sets') or {}).get('sets') or []):          # [PACK260] el set de ese PC que se esta viendo (o, con ya, cualquiera)
+                if isinstance(s_, dict) and (ya is not None or self.viendo == (casa, s_.get('n'))):
+                    items += [i_ for i_ in (s_.get('w') or []) if isinstance(i_, dict)]
+            for it in items:
                 wid = it.get('id') if isinstance(it, dict) else None
                 if not wid or it.get('tienda') or not _sincro_nombre_ok(wid) or (ya is not None and wid != ya[1]):
                     continue
@@ -34371,12 +34605,92 @@ class SincroMotor(QObject):
             if now - prev[1] >= SINCRO_QUIETO:
                 self._pend.pop(wid, None)
                 self.publicar_propio(wid, st, h)
+        if now - self._t_sets > 30.0:                   # [PACK260]
+            self._t_sets = now
+            try:
+                self._escanear_sets()
+            except Exception as e:
+                log_warn("Sincro", "al revisar los otros sets: %s" % e)
         for wid, p in list(propios.items()):           # lo que ya no esta en el set activo: se conserva, pero no se ve
             if wid not in vivos and p.get('activo', True):
                 rec = self._version_de(self.link.yo, wid, p.get('v'), p.get('por') or self.link.yo)
                 if rec is not None:
                     rec = dict(rec, v=int(p.get('v', 0)) + 1, por=self.link.yo, t=int(time.time()), activo=False)
                     self._nuevo_propio(wid, rec, p.get('h'))
+
+    def _escanear_sets(self):
+        """[PACK260] Los widgets de los sets que no estan puestos tambien tienen su ficha (como no activos): desde otro PC se pueden ver
+        y usar sin cambiar aqui de set."""
+        if not (self.link.equipos or self.link.alguien_mira()):
+            return
+        mgr = self.mgr
+        cur = mgr.current_profile_name
+        propios = self.idx['propios']
+        for name in mgr._all_set_names()[:40]:
+            if name == cur:
+                continue
+            for wid, st in (mgr._raw_set_cached(name) or {}).items():
+                if not isinstance(st, dict) or not isinstance(st.get('template_data'), dict) or wid in mgr.global_state:
+                    continue
+                if not _sincro_nombre_ok(wid) or wid in self._ediciones_set:
+                    continue
+                try:
+                    h = _sincro_h(st)
+                except Exception:
+                    continue
+                p = propios.get(wid)
+                if p and p.get('h') == h:
+                    continue
+                rec = self._registro(st, int((p or {}).get('v', 0)) + 1, self.link.yo, h, activo=False)
+                self._nuevo_propio(wid, rec, h)
+
+    def _set_de(self, wid):
+        """[PACK260] El set de aqui (no puesto) en el que esta un widget, o None."""
+        mgr = self.mgr
+        cur = mgr.current_profile_name
+        for name in mgr._all_set_names():
+            if name != cur and wid in (mgr._raw_set_cached(name) or {}):
+                return name
+        return None
+
+    def _aplicar_en_set(self, wid, rec):
+        """[PACK260] Un cambio hecho desde otro PC a un widget de un set que aqui no esta puesto: se guarda en ese set (su sitio no
+        cambia: lo pone esta casa). Si faltan sus imagenes, al llegar."""
+        mgr = self.mgr
+        name = self._set_de(wid)
+        if name is None:
+            self._ediciones_set.pop(wid, None)
+            return False
+        if not self._pedir_assets(self.link.yo, wid, rec):
+            self._ediciones_set[wid] = rec
+            return False
+        nuevo = self.materializar(rec)
+        if nuevo is None:
+            return False
+        raw = copy.deepcopy(mgr._raw_set_cached(name))
+        st = raw.get(wid)
+        if not isinstance(st, dict):
+            return False
+        td = nuevo['template_data']
+        td['geometry'] = copy.deepcopy((st.get('template_data') or {}).get('geometry') or td.get('geometry') or {})
+        st2 = copy.deepcopy(st)
+        st2['template_data'] = td
+        for k in ('custom_name',):
+            if k in nuevo:
+                st2[k] = nuevo[k]
+        raw[wid] = st2
+        try:
+            mgr._write_set_raw(name, raw)
+        except Exception as e:
+            log_warn("Sincro", "no se pudo guardar en el set %s el cambio de %s: %s" % (name, wid, e))
+            return False
+        self._ediciones_set.pop(wid, None)
+        self.idx['propios'][wid] = {'v': rec['v'], 'por': rec.get('por') or '', 'h': _sincro_h(st2), 't': rec.get('t', 0),
+                                    'activo': False, 'pub': rec['v']}
+        self.guardar()
+        log_info("Sincro", "guardado en el set %s un cambio de %s a %s (v%d)" % (name, rec.get('por'), wid, int(rec['v'])))
+        self.cambiado.emit()
+        return True
 
     def _registro(self, st, v, por, h, activo=True):
         """El registro de un widget a partir de su estado (con las rutas de las imagenes de aqui): sus imagenes, por su huella."""
@@ -43826,6 +44140,32 @@ class WidgetManager(QObject):
         cur = self.current_profile_name
         return [n for n in self._all_set_names() if n != cur]
 
+    def _raw_set_cached(self, name):
+        """[PACK260] Lo de _read_set_for_edit, guardado mientras el set no cambie (su archivo, o su copia apartada en memoria)."""
+        res = self._resident.get(name)
+        try:
+            mt = os.path.getmtime(self._profile_path(name))
+        except OSError:
+            mt = 0.0
+        firma = (mt, id(res['notes']) if res else 0, len(res['notes']) if res else 0)
+        cache = self.__dict__.setdefault('_raw_set_cache', {})
+        c = cache.get(name)
+        if c is not None and c[0] == firma:
+            return c[1]
+        raw = self._read_set_for_edit(name) or {}
+        cache[name] = (firma, raw)
+        return raw
+
+    def _write_set_raw(self, name, raw):
+        """[PACK260] Guarda un set que no esta puesto (si estaba apartado en memoria, se vuelve a leer del archivo con lo nuevo)."""
+        os.makedirs(PROFILES_DIR, exist_ok=True)
+        path = self._profile_path(name)
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(raw, f, indent=4)
+        os.replace(path + '.tmp', path)
+        self._drop_resident(name)
+        self.__dict__.setdefault('_raw_set_cache', {}).pop(name, None)
+
     def _read_set_for_edit(self, name):
         """Contenido de un set guardado tal como esta ahora (si esta apartado en memoria, sale de ahi: puede tener cambios sin guardar)."""
         res = self._resident.get(name)
@@ -46501,6 +46841,9 @@ class WidgetManager(QObject):
         [PACK218] Ctrl+N (alpha=True): el set que tiene esa tecla en las listas (su ranura o, si no tiene, su puesto en la lista alfabetica
         cuando esa ranura esta libre: _set_key_map). Si ninguno la tiene, crea un set nuevo vacio en la ranura N y cambia a el (create=False:
         no hace nada). Devuelve True si se ha hecho algo."""
+        mw = getattr(self, '_mapa_win', None)          # [PACK260] con el mapa de otro PC delante, la tecla es de ese PC: ver ese set suyo
+        if mw is not None and mw.isVisible() and getattr(mw, 'equipo', None) is not None and QApplication.activeWindow() is mw:
+            return mw.ver_set_remoto(n, alpha)
         if alpha:
             name = next((s for s, k in self._set_key_map().items() if k == n), None)
             if name:

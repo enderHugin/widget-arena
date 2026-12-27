@@ -1,3 +1,13 @@
+## Pack 260 · 2026-12-27
+- **Ver los otros sets de tu otro PC, sin cambiar nada allí.** Con el mapa de ese PC delante, **Ctrl + número** enseña su set con esa tecla (y **Alt + número**, el de esa ranura), como si estuvieras sentado allí. Allí sigue puesto el mismo set: nadie ve nada.
+  - Con el mapa delante, la tecla es de la vista: ya no carga un set en este ordenador.
+  - También en el menú del mapa (clic derecho en un hueco): *Sets de «…»*, con el que tiene puesto marcado.
+  - Con la tecla del set que tiene puesto, o *Volver a «…»*, se vuelve a la vista normal.
+  - Si ese PC pone ese set mientras lo miras, la vista pasa sola a la normal.
+- **En esos sets, los widgets se usan como siempre**: animaciones, botones y escribir. Lo que escribes se guarda en ese set, en ese PC, sin ponerlo.
+  - Moverlos, ocultarlos o cambiar sus opciones se hace con ese set puesto (el menú lo dice).
+- Para que funcione, los dos PCs necesitan este pack. La primera vez, el otro PC tarda un poco en mandar los widgets de sus otros sets.
+
 ## Pack 259 · 2026-12-27
 - **Arreglado: widgets de otro PC que se quedaban en «La copia de este widget todavía no ha llegado».**
   - Si el PC desde el que miras se apagaba o se reiniciaba mientras le llegaban las imágenes de un widget, ese widget se quedaba atascado para siempre. Ahora, al volver a encenderse, sigue pidiéndolas hasta tenerlo entero.
