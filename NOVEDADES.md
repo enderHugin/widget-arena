@@ -1,3 +1,11 @@
+## Pack 258 · 2026-12-27
+- **Tim camina hacia tu puntero.** Haz **Ctrl + clic** en él y, sin soltar Ctrl, mueve el ratón: va hacia donde esté la flecha, más deprisa cuanto más lejos. Al llegar se para y espera. Cuando sueltas Ctrl, se queda donde está. En Mac, con Cmd.
+  - Vale para cualquier personaje animado que sepa andar. En ellos, Ctrl + arrastrar ya no enlaza con otro widget; Alt + arrastrar sigue haciéndolo.
+- **Ya no pasea solo.** Si lo quieres como antes: clic derecho › *Animación* › *Pasear de vez en cuando*.
+- **«Que se asome Tim ahora»**, en el menú del árbol (*Animación*). Funciona también si ya tienes a Tim.
+- **Tres sonidos más que puede tener un personaje:** al asomarse (`asoma`), al ir a la tienda (`tienda`) y al pedirle que te siga (`sigue`).
+- Corregido: *Con sonido* no hacía nada al desmarcarlo.
+
 ## Pack 257 · 2026-12-27
 - **Tim tiene sonidos.** Chilla cuando le haces clic, se ríe con el doble clic, pregunta cuando le pones el ratón encima, se despide al irte y se oyen sus pasitos cuando pasea. Si te molestan: clic derecho › *Animación* › *Con sonido*.
   - Puedes ponerle los tuyos: un `.wav` con el mismo nombre (`tim-clic.wav`, `tim-doble.wav`, `tim-encima.wav`, `tim-salir.wav`, `tim-andar.wav`, `tim-llega.wav`) en la carpeta `sonidos` de tus datos.

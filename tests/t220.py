@@ -126,8 +126,8 @@ ok(pet.state == 'idle' and not win._l2_anim_rflip and mgr.global_state[wid]['tem
 # raton pulsado / menu abierto: no pasea
 pet.next_walk = 0
 FakeCursor.p = QPoint(c.x() + 900, c.y() + 900)
-mgr.anim_set(wid, walk=False); pet._poll()
-ok(pet.state != 'walk' and mgr.global_state[wid]['template_data']['layer2']['anim'].get('walk') is False, 'pasear apagado: no pasea')
+mgr.anim_set(wid, walk=False); pet._poll()          # [PACK258] de serie
+ok(pet.state != 'walk' and mgr.global_state[wid]['template_data']['layer2']['anim'].get('walk') is None, 'pasear apagado: no pasea')
 mgr.anim_set(wid, walk=True, walk_every=15)
 ok(abs(pet.cfg()['every'] - 15) < 1e-6, 'cada cuanto pasea')
 mgr.anim_set(wid, eyes=False, react=False, walk=False)

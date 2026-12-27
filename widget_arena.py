@@ -4336,7 +4336,8 @@ class _AnimPet(QObject):
       [PACK230] Si la animacion dice donde tiene la cintura ('waist'), con el raton encima de la cintura para abajo mira abajo, al raton
       (con su actitud 'mirar'); de la cintura para arriba, la de 'encima'.
     - pasear: de vez en cuando anda un trecho a la derecha o a la izquierda (actitud 'andar'; hacia la izquierda, 'andar_izq' o 'andar'
-      en espejo), sin salirse de su pantalla, y se queda donde acaba (sin entrar en deshacer).
+      en espejo), sin salirse de su pantalla, y se queda donde acaba (sin entrar en deshacer). [PACK258] Apagado mientras no se pida.
+    - seguir [PACK258]: con Ctrl + clic en el, camina hacia el puntero mientras no se suelte Ctrl; al soltarlo, se queda donde esta.
     No cambia lo guardado del widget salvo su posicion al terminar un paseo."""
     POLL_MS = 50
     LOOK_HOLD = 2.5                                    # segundos mirando despues de que el raton se pare
@@ -4370,7 +4371,7 @@ class _AnimPet(QObject):
         except (TypeError, ValueError):
             every = 60.0
         return {'eyes': a.get('eyes', True) is not False, 'react': a.get('react', True) is not False,
-                'walk': a.get('walk', True) is not False, 'every': every}
+                'walk': a.get('walk') is True, 'every': every}
 
     def roles(self):
         return anim_roles(self.w._l2_anim)
@@ -4390,7 +4391,7 @@ class _AnimPet(QObject):
         elif not on:
             self.t.stop()
             if self.state != 'idle':
-                self.to_idle(save=self.state == 'walk')
+                self.to_idle(save=self.state in ('walk', 'sigue'))
 
     def stop(self):
         self.t.stop()
@@ -4406,11 +4407,12 @@ class _AnimPet(QObject):
     # ---- estados
     def to_idle(self, save=False):
         w = self.w
-        was_walk = self.state == 'walk'
+        was_walk = self.state in ('walk', 'sigue')
         self.wt.stop()
         self._andar_calla()
         self.walk = None
         self.state = 'idle'
+        w.anim_paso(1.0)
         w.anim_runtime(att=w._l2_anim_base_att, hold=False, rflip=False, restart=True)
         if was_walk:
             self.next_walk = time.monotonic() + self._interval()
@@ -4484,6 +4486,8 @@ class _AnimPet(QObject):
         r, c = self.roles(), self.cfg()
         if c['react']:
             self._tim_poll(now, cur, busy)             # [PACK257]
+        if self.state == 'sigue':                      # [PACK258] lo lleva _sigue_step
+            return
         if self.state == 'walk':
             if busy or over:
                 self.to_idle(save=True)
@@ -4617,14 +4621,14 @@ class _AnimPet(QObject):
             if not getattr(w.manager, '_tim_saludo', False):          # solo la primera vez suena
                 w.manager._tim_saludo = True
                 if ((w.current_template_data.get('layer2') or {}).get('anim') or {}).get('sound', True) is not False:
-                    sonar('tim', 'encima')
+                    sonar('tim', 'asoma')
 
     def clicked(self, role='clic'):
         if self._tim_fuera(QCursor.pos()):             # [PACK257] un clic en Tim: a la tienda
             now = time.monotonic()
             if now - getattr(self, '_tim_clic', -1e9) > 2.0:          # (un doble clic no abre dos paginas)
                 self._tim_clic = now
-                sonar('tim', 'clic')
+                sonar('tim', 'tienda')
                 tienda_abrir_web(REGALO_TIM_URL)
             return True
         r, c = self.roles(), self.cfg()
@@ -4646,7 +4650,7 @@ class _AnimPet(QObject):
         return self.clicked('doble') or self.clicked('clic')
 
     def pressed(self):
-        if self.state == 'walk':
+        if self.state in ('walk', 'sigue'):
             self.to_idle(save=True)
 
     # ---- paseo
@@ -4692,7 +4696,76 @@ class _AnimPet(QObject):
         log_info(w.widget_id, "[animaci\u00f3n] paseo de %d px" % int(tx - g.x()))
         return True
 
+    # ---- [PACK258] seguir al puntero
+    def _ctrl(self):
+        return bool(QGuiApplication.queryKeyboardModifiers() & Qt.ControlModifier)
+
+    def sigue(self):
+        """Ctrl + clic: camina hacia el puntero mientras Ctrl siga pulsado. False si no sabe andar."""
+        w = self.w
+        if w._l2_anim is None or w._l2_anim_paused or self._paused_all() or 'andar' not in self.roles():
+            return False
+        self.wt.stop()
+        self._andar_calla()
+        self.walk, self.pending = None, None
+        self.state = 'sigue'
+        self._sg = {'x': float(w.pos().x()), 'y': float(w.pos().y()), 't': time.monotonic(), 'anda': False, 'izq': None}
+        w.anim_runtime(att=w._l2_anim_base_att, hold=False, rflip=False, restart=True)
+        self.wt.start()
+        self.suena('sigue')
+        return True
+
+    def _sigue_step(self):
+        import math
+        w, s = self.w, self._sg
+        if w._l2_anim is None or not w.isVisible() or not self._ctrl():
+            self.to_idle(save=True)
+            return
+        now = time.monotonic()
+        dt, s['t'] = min(0.1, now - s['t']), now
+        cur, lab = QCursor.pos(), w.layer2_label
+        lw, lh = max(1, lab.width()), max(1, lab.height())
+        c = lab.mapToGlobal(QPoint(lw // 2, lh // 2))
+        tx, ty = w.pos().x() + cur.x() - c.x(), w.pos().y() + cur.y() - c.y()
+        scr = QGuiApplication.screenAt(cur) or w.screen()
+        if scr is not None:                            # sin salirse de la pantalla en la que esta el puntero
+            ag = scr.availableGeometry()
+            tx = max(ag.left(), min(tx, ag.right() + 1 - w.width()))
+            ty = max(ag.top(), min(ty, ag.bottom() + 1 - w.height()))
+        dx, dy = tx - s['x'], ty - s['y']
+        d, k = math.hypot(dx, dy), math.hypot(dx / (lw * 0.35), dy / (lh * 0.35))
+        if k < (1.0 if s['anda'] else 1.3):            # ya esta al lado
+            if s['anda']:
+                s['anda'] = False
+                self._andar_calla()
+                w.anim_paso(1.0)
+                w.anim_runtime(att=w._l2_anim_base_att, hold=False, rflip=False, restart=True)
+            return
+        r = self.roles()
+        izq = dx < 0 if s['izq'] is None or abs(dx) > lw * 0.15 else s['izq']
+        if not s['anda'] or izq != s['izq']:
+            propia = izq and 'andar_izq' in r
+            w.anim_runtime(att=r['andar_izq'] if propia else r['andar'], hold=False, rflip=izq and not propia)
+            if not s['anda']:
+                self._pasos = self.suena('andar', bucle=True)
+            s['anda'], s['izq'] = True, izq
+        prisa = max(1.5, min(3.0, d / (lw * 1.5)))     # cuanto mas lejos, mas deprisa (tambien las piernas)
+        w.anim_paso(prisa)
+        paso = min(d, max(25.0, lw * 0.5) * max(0.05, float(w._l2_anim_speed or 1.0)) * prisa * dt)
+        s['x'] += dx / d * paso
+        s['y'] += dy / d * paso
+        w.move(int(round(s['x'])), int(round(s['y'])))
+        if now - self._poke_t > 0.1:
+            self._poke_t = now
+            try:
+                w.manager.cable_overlay_poke()
+            except Exception:
+                pass
+
     def _walk_step(self):
+        if self.state == 'sigue':
+            self._sigue_step()
+            return
         wk, w = self.walk, self.w
         if wk is None or self.state != 'walk':
             self.wt.stop()
@@ -4804,6 +4877,7 @@ class StickerWindow(QMainWindow):
         self._anim_crops, self._anim_disp, self._anim_masks = {}, {}, {}
         self._l2_anim_att, self._l2_anim_idx = None, 0
         self._l2_anim_paused, self._l2_anim_speed, self._l2_anim_flip = False, 1.0, False
+        self._l2_anim_paso = 1.0                           # [PACK258] prisa del momento (al seguir al puntero)
         self._l2_anim_base_att, self._l2_anim_hold, self._l2_anim_rflip = None, False, False      # [PACK220] su actitud, fotograma fijo, espejo del paseo
         self._l2_anim_pixel = False                        # [PACK222] escalar sin suavizar (pixel art)
         self._pet = None
@@ -6488,6 +6562,14 @@ class StickerWindow(QMainWindow):
                 event.accept()
                 return
 
+            if modifiers == Qt.ControlModifier and self._pet is not None and self._selected_layer_num == 0 and self._pet.sigue():
+                self._sigue_btn = True                             # [PACK258] Ctrl + clic en un personaje que sabe andar: que venga
+                self._click_count = 0
+                self._last_click_time = 0
+                self._potential_drag_target = None
+                event.accept()
+                return
+
             current_time = datetime.datetime.now().timestamp() * 1000
             gpos = event.globalPosition().toPoint()
             elapsed = current_time - self._last_click_time
@@ -6818,6 +6900,11 @@ class StickerWindow(QMainWindow):
                 self.manager.arrow_drag_end(None)
             event.accept()
             return
+        if getattr(self, '_sigue_btn', False):                           # [PACK258]
+            if event.buttons() & Qt.LeftButton:
+                event.accept()
+                return
+            self._sigue_btn = False
         if event.buttons() & Qt.LeftButton:
             self._sync_drag_mode(event.modifiers())
         
@@ -7159,6 +7246,10 @@ class StickerWindow(QMainWindow):
         if event.button() == Qt.LeftButton and getattr(self, '_arrow_drag', False):          # [PACK189]
             self._arrow_drag = False
             self.manager.arrow_drag_end(event.globalPosition().toPoint())
+            event.accept()
+            return
+        if event.button() == Qt.LeftButton and getattr(self, '_sigue_btn', False):          # [PACK258]
+            self._sigue_btn = False
             event.accept()
             return
         if event.button() == Qt.LeftButton:
@@ -9162,7 +9253,7 @@ class StickerWindow(QMainWindow):
         if self._l2_anim_hold or att['count'] <= 1 or (not att.get('loop', True) and self._l2_anim_idx >= att['count'] - 1 and not att.get('next')):
             t.stop()
             return
-        fps = float(att.get('fps') or a.get('fps') or ANIM_DEFAULT_FPS) * float(self._l2_anim_speed or 1.0)
+        fps = float(att.get('fps') or a.get('fps') or ANIM_DEFAULT_FPS) * float(self._l2_anim_speed or 1.0) * self._l2_anim_paso
         iv = max(16, int(round(1000.0 / max(0.05, fps))))
         if t.interval() != iv:
             t.setInterval(iv)
@@ -9283,6 +9374,13 @@ class StickerWindow(QMainWindow):
         else:
             self._anim_sync()
         return True
+
+    def anim_paso(self, k):
+        """[PACK258] Lo deprisa que mueve las piernas ahora mismo (no se guarda)."""
+        k = round(float(k) * 4) / 4
+        if k != self._l2_anim_paso:
+            self._l2_anim_paso = k
+            self._anim_sync()
 
     def _pet_sync(self):
         """[PACK220] Crea, arranca o para el comportamiento segun la animacion y sus opciones."""
@@ -17825,7 +17923,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.27"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 257                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 258                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20192,7 +20290,9 @@ def regalo_temporada(d=None):
 
 # [PACK257] Sonidos de los personajes: defaults/sonidos/<personaje>-<papel>[-N].wav (con varios, uno al azar). Un .wav con el mismo nombre
 # en la carpeta "sonidos" de tus datos manda sobre el del programa.
-SONIDO_VOL = {'clic': 0.55, 'doble': 0.55, 'encima': 0.30, 'salir': 0.30, 'andar': 0.16, 'llega': 0.60}
+SONIDO_VOL = {'clic': 0.55, 'doble': 0.55, 'encima': 0.30, 'salir': 0.30, 'andar': 0.16, 'llega': 0.60, 'asoma': 0.45, 'tienda': 0.60,
+              'sigue': 0.50}
+SONIDO_SINO = {'asoma': 'encima', 'tienda': 'clic'}      # [PACK258] mientras no tenga el suyo, suena este
 SONIDO_PAUSA = {'encima': 12.0, 'salir': 12.0}          # segundos como minimo entre dos iguales (que no canse)
 _SONIDOS, _SONIDO_T = {}, {}
 SONIDOS_WEB = {                          # los del programa y su huella: una instalacion de antes los baja de la web
@@ -20249,7 +20349,7 @@ def sonidos_de(quien, papel):
             l = []
         if l:
             return l
-    return []
+    return sonidos_de(quien, SONIDO_SINO[papel]) if papel in SONIDO_SINO else []
 
 
 def sonar(quien, papel, bucle=False):
@@ -37618,7 +37718,7 @@ class WidgetManager(QObject):
         st, win = self.global_state.get(widget_id), self.widgets.get(widget_id)
         if not isinstance(st, dict) or not isinstance(st.get('template_data'), dict):
             return False
-        kw = {k: v for k, v in kw.items() if k in ('att', 'paused', 'speed', 'flip', 'restart', 'eyes', 'react', 'walk', 'walk_every', 'pixel') and v is not None}
+        kw = {k: v for k, v in kw.items() if k in ('att', 'paused', 'speed', 'flip', 'restart', 'eyes', 'react', 'walk', 'walk_every', 'pixel', 'sound') and v is not None}
         if persist:
             tds = [st['template_data']]
             if win is not None and win.current_template_data is not st['template_data']:
@@ -37632,9 +37732,11 @@ class WidgetManager(QObject):
                 for k in ('paused', 'flip'):
                     if a.get(k) is False:
                         a.pop(k, None)
-                for k in ('eyes', 'react', 'walk'):                # [PACK220] por defecto, activas
+                for k in ('eyes', 'react', 'sound'):               # [PACK220] por defecto, activas
                     if a.get(k) is True:
                         a.pop(k, None)
+                if a.get('walk') is False:                         # [PACK258] pasear, apagado
+                    a.pop('walk', None)
                 l2['anim'] = a
             self.save_global_state()
         return win.anim_apply(kw) if win is not None else False
@@ -37695,7 +37797,7 @@ class WidgetManager(QObject):
             act = QAction(txt, am)
             act.setCheckable(True)
             has = any(r in roles for r in need)
-            act.setChecked(has and st.get(key, True) is not False)
+            act.setChecked(has and (st.get(key) is True if key == 'walk' else st.get(key, True) is not False))
             act.setEnabled(has)
             if not has:
                 act.setToolTip(tip)
@@ -37726,6 +37828,11 @@ class WidgetManager(QObject):
             a_go = QAction("Dar un paseo ahora", am)
             a_go.triggered.connect(lambda: self.anim_walk_now(widget_id))
             am.addAction(a_go)
+        if REGALO_TIM_ATT in names and regalo_de(self.global_state.get(widget_id, {}).get('template_data')):          # [PACK258]
+            a_t = QAction("Que se asome Tim ahora", am)
+            a_t.setToolTip("Aunque ya lo tengas: para ver c\u00f3mo sale por detr\u00e1s del \u00e1rbol")
+            a_t.triggered.connect(lambda: self.regalo_tim_ahora(widget_id))
+            am.addAction(a_t)
         am.addSeparator()
         a_all = QAction("Pausar todas las animaciones", am)
         a_all.setCheckable(True)
@@ -37734,6 +37841,16 @@ class WidgetManager(QObject):
         am.addAction(a_all)
         parent_menu.addMenu(am)
         return am
+
+    def regalo_tim_ahora(self, widget_id):
+        """[PACK258] Tim se asoma ya por detras del arbol, tambien si ya lo tienes."""
+        win = self.widgets.get(widget_id)
+        if win is None or win._l2_anim is None or win._pet is None or win._l2_anim_paused or self.anims_paused_all():
+            return False
+        win._pet._react(REGALO_TIM_ATT)
+        if ((win.current_template_data.get('layer2') or {}).get('anim') or {}).get('sound', True) is not False:
+            sonar('tim', 'asoma')
+        return True
 
     def anim_walk_now(self, widget_id):
         """[PACK220] Que el widget de un paseo ya."""

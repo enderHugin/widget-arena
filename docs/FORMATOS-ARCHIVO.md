@@ -50,7 +50,7 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
 
   | Papel | Para qué |
   |---|---|
-  | `andar` | Andar hacia la derecha cuando pasea. |
+  | `andar` | Andar hacia la derecha cuando pasea o, con Ctrl + clic, cuando sigue al puntero (desde el pack 258). |
   | `andar_izq` | Andar hacia la izquierda. Si no hay, se usa `andar` en espejo. |
   | `mirar` | Mirar al ratón. El fotograma 1 mira de frente (ratón encima de la cara). Los demás son direcciones repartidas por igual, empezando a la derecha y en contra del reloj: con 9 fotogramas, derecha, arriba-derecha, arriba, arriba-izquierda, izquierda, abajo-izquierda, abajo y abajo-derecha. |
   | `encima` | Con el ratón encima (si hay `waist`, de la cintura para arriba). |
@@ -58,7 +58,7 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
   | `doble` | Al hacer doble clic (desde el pack 227). Si no hay, el doble clic repite la de `clic`. En un widget animado el doble clic **no lo oculta** (eso, en su menú o con Ctrl + doble clic, que oculta todos). |
 
   Si una actitud no dice su papel, se deduce del nombre: andar/caminar/walk, andar_izquierda/walk_left, mirar/ojos/look, encima/contento/hover, clic/tocar/saltar/jump, doble/doble_clic/double_click.
-- En el widget, la capa 2 lleva `"anim": {"att": "...", "paused": false, "speed": 1.0, "flip": false, "pixel": true, "eyes": true, "react": true, "walk": true, "walk_every": 60}`:
+- En el widget, la capa 2 lleva `"anim": {"att": "...", "paused": false, "speed": 1.0, "flip": false, "pixel": true, "eyes": true, "react": true, "walk": false, "walk_every": 60}`:
   - `att`: la actitud elegida (la suya).
   - `paused`: la pausa.
   - `speed`: la velocidad (multiplica los fps).
@@ -66,7 +66,7 @@ Una animación es **un PNG normal**: una hoja con todos los fotogramas en rejill
   - `pixel`: si se escala sin suavizar; si no está, lo que diga la hoja.
   - `eyes`, `react` y `walk`: si mira al ratón, si reacciona (encima y clic) y si pasea.
   - `walk_every`: cada cuántos segundos pasea, más o menos.
-  - Las opciones que no están se toman como activas. El comportamiento no cambia lo guardado, salvo la posición al acabar un paseo, que no entra en deshacer.
+  - Las opciones que no están se toman como activas, salvo `walk`, que desde el pack 258 está apagada mientras no diga `true`. El comportamiento no cambia lo guardado, salvo la posición al acabar un paseo, que no entra en deshacer.
 
 ## Montarla desde una carpeta
 
