@@ -136,6 +136,12 @@ python tools/tienda.py comprobar  tim-tienda.wawidget TIM-XXXX-XXXX-XXXX-XXXX
 - **Lote nuevo de códigos:** `tools/tienda.py codigos` y luego `empaquetar` (con `--unico` si es un personaje: solo uno por set; el manifiesto firmado lo dice con `"unico": true`) con salida `tienda/<producto>.wawidget` (y, para un producto nuevo, su `[[variant]]` en `py-installer.toml`). Después se sube el repositorio y se cargan los códigos del CSV en la tienda.
 - **Tienda PrestaShop 1.6** (valivan.shop, para Tim): el módulo `tools/prestashop/valivancodigos` entrega un código por unidad cuando el pedido pasa a pagado. En la confirmación, en *Mis pedidos* y en el correo hay un botón que descarga `instalar-<producto>.cmd` **con el código ya dentro** (el módulo añade `set "WA_CODIGO=..."` tras `@echo off`; el cliente solo pulsa Instalar). El enlace lleva la clave del pedido. El correo solo se manda si el pago se confirma después (transferencia, el panel...), salvo que se marque «Mandarlo siempre». Se sube desde *Módulos › Añadir nuevo módulo* (zip de la carpeta) y los códigos se cargan en su *Configurar*. Prueba sin PrestaShop: `php tools/prestashop/prueba_valivancodigos.php`.
 
+## Comprar con un clic y personajes de regalo (desde el pack 257)
+- **`dl/instalar-arbol.cmd`** (`[[variant]]` sin código en `py-installer.toml`): instala y abre con `--regalo arbol`. En un equipo nuevo, el árbol sale solo, como con un código de la tienda. Página para compartir: `/arbol/`.
+- **Tim se asoma** (actitud `asoma` del árbol) y un clic en él abre `/tim/`, que salta a la tienda. El destino se cambia en `site/tim/index.html` (`DESTINO`), sin tocar el programa.
+- **Módulo 1.3.0:** `index.php?fc=module&module=valivancodigos&controller=quiero&producto=tim` pone el widget en el carrito y va directo a pagar. Cuando esté subido a la tienda, ese es el `DESTINO` bueno.
+- **Sonidos:** `defaults/sonidos/` (ver su `LEEME.md`).
+
 ## Versiones nuevas de un widget de la tienda (desde el pack 229)
 - Se empaqueta con `--version N` (mayor que la anterior) y, si hace falta, se escribe `tienda/<producto>.json`: `{"novedades": "lo que cambia, en una frase", "pack_minimo": 229}`.
 - Cuando el programa mira si hay actualizaciones (a los 40 s de abrirse, cada `UPDATE_WATCH_MS` y con *Buscar actualizaciones*), lee el catálogo. Por cada widget de *Mis compras* con una `version` mayor que la suya y un `pack_minimo` que él cumple, baja el archivo y lo comprueba con el código guardado (en otro hilo). Después lo ofrece.

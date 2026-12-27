@@ -20,21 +20,21 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYI_REF: 583e645cf0bc1f7efbe34946cb823e3e187abe47     # la misma version de py-installer que en "uses:" (mas abajo)
+  PYI_REF: 265ee99115aa862a33ab6635741dbd164619b94f     # la misma version de py-installer que en "uses:" (mas abajo)
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: enderHugin/py-installer@583e645cf0bc1f7efbe34946cb823e3e187abe47
+      - uses: enderHugin/py-installer@265ee99115aa862a33ab6635741dbd164619b94f
         id: pyi
       - name: Lo propio de Widget Arena (fuentes, packs, tienda, sitemap)
         run: python3 tools/site_extras.py _site "${{ steps.pyi.outputs.base-url }}"
       - name: Comprobaciones
         run: |
           for f in index.html sitemap.xml dl/install-windows.cmd dl/install-linux.sh dl/install-macos.zip dl/instalar-tim.cmd dl/instalar-widget-arena.desktop \
-                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/regalos/arbol.wawidget dl/regalos/tim.png dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip ver/index.html ver/wa-nucleo.js; do
+                   dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/regalos/arbol.wawidget dl/sonidos/tim-clic-1.wav dl/instalar-arbol.cmd arbol/index.html tim/index.html img/tim.png dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip ver/index.html ver/wa-nucleo.js; do
             test -f "_site/$f" || { echo "falta $f"; exit 1; }
           done
           python3 - <<'EOF'
@@ -46,7 +46,7 @@ jobs:
           d = open('_site/dl/instalar-widget-arena.desktop', encoding='utf-8').read()
           assert '[Desktop Entry]' in d and '/dl/install-linux.sh' in d and 'Terminal=true' in d and '$' not in d and '%' not in d, d
           EOF
-          ! grep -q '__BASE_URL__\|__VERSION__\|__PACK__' _site/index.html
+          ! grep -q '__BASE_URL__\|__VERSION__\|__PACK__' _site/index.html _site/arbol/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -98,7 +98,7 @@ jobs:
         shell: pwsh
         run: |
           $prog = Join-Path $env:LOCALAPPDATA 'Programs\WidgetArena'
-          foreach ($f in 'widget_arena.py', 'widget_arena_lanzador.pyw', 'herramientas.py', 'pyi_update.py', 'install_info.json', 'icon.ico', 'defaults\config.json', 'defaults\fonts\Kalam-Bold.ttf', 'defaults\regalos\arbol.wawidget', 'tools\pyi_post_install.py', '.venv\Scripts\pythonw.exe') {
+          foreach ($f in 'widget_arena.py', 'widget_arena_lanzador.pyw', 'herramientas.py', 'pyi_update.py', 'install_info.json', 'icon.ico', 'defaults\config.json', 'defaults\fonts\Kalam-Bold.ttf', 'defaults\regalos\arbol.wawidget', 'defaults\sonidos\tim-clic-1.wav', 'tools\pyi_post_install.py', '.venv\Scripts\pythonw.exe') {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "falta $f" }
           }
           $env:QT_QPA_PLATFORM = 'offscreen'
@@ -132,6 +132,27 @@ jobs:
           if ($new -match 'sin logo|sin dibujo') { $new | Out-Host; throw 'la ventana no ensena el dibujo de Tim o el logo' }
           if ($new -notmatch 'al abrir: "widget_arena_lanzador.pyw" --canjear TIM-') { $new | Out-Host; throw 'no pasa el codigo al programa' }
           'OK'
+      - name: Instalar el arbol (un regalo, sin codigo)
+        shell: pwsh
+        run: |
+          $log = "$env:LOCALAPPDATA\WidgetArena\logs\instalacion.log"
+          $n0 = (Get-Content $log).Count
+          $env:PYI_AUTO = '1'
+          $env:PYI_SHOT = "$env:RUNNER_TEMP\ventana-instalar-arbol.png"
+          cmd /c "_site\dl\instalar-arbol.cmd"
+          $rc = $LASTEXITCODE
+          $new = (Get-Content $log | Select-Object -Skip $n0) -join "`n"
+          if ($rc -ne 0) { $new | Out-Host; throw ('fallo: ' + $rc) }
+          if ($new -match 'sin logo|sin dibujo') { $new | Out-Host; throw 'la ventana no ensena el dibujo o el logo' }
+          if ($new -notmatch 'al abrir: "widget_arena_lanzador.pyw" --regalo arbol') { $new | Out-Host; throw 'no pasa --regalo arbol al programa' }
+          'OK'
+      - name: Captura de la ventana de Instalar el arbol
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ventana-instalar-arbol
+          path: ${{ runner.temp }}/ventana-instalar-arbol.png
+          if-no-files-found: ignore
       - name: Captura de la ventana de Instalar Tim
         if: always()
         uses: actions/upload-artifact@v4

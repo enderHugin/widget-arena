@@ -55,3 +55,16 @@ logo = "tienda/valivan.png"           # la tienda que lo vende, bajo el dibujo d
 code_prefix = "TIM"
 code_check = "crockford16"
 args = ["--canjear", "{code}"]
+
+# "Instalar el arbol": un regalo de Valivan, sin codigo. Instala Widget Arena si falta y al abrirlo el arbol aparece en el
+# escritorio, solo; Tim se asoma de vez en cuando y un clic en el lleva a la tienda
+[[variant]]
+id = "arbol"
+name = "el \u00e1rbol de Navidad"
+file = "instalar-arbol.cmd"
+image = "tienda/arbol.png"
+logo = "tienda/valivan.png"
+head = "Un regalo de Valivan: tu \u00e1rbol de Navidad"
+info = "Es gratis. Se instala solo para ti, sin permisos de administrador, y tarda unos minutos. Las luces se encienden solas."
+done = "Tu \u00e1rbol aparecer\u00e1 en el escritorio en unos segundos. Haz clic en \u00e9l. Y f\u00edjate bien: alguien se asoma por detr\u00e1s."
+args = ["--regalo", "arbol"]

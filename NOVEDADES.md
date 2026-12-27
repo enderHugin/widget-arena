@@ -1,3 +1,9 @@
+## Pack 257 · 2026-12-27
+- **Tim tiene sonidos.** Chilla cuando le haces clic, se ríe con el doble clic, pregunta cuando le pones el ratón encima, se despide al irte y se oyen sus pasitos cuando pasea. Si te molestan: clic derecho › *Animación* › *Con sonido*.
+  - Puedes ponerle los tuyos: un `.wav` con el mismo nombre (`tim-clic.wav`, `tim-doble.wav`, `tim-encima.wav`, `tim-salir.wav`, `tim-andar.wav`, `tim-llega.wav`) en la carpeta `sonidos` de tus datos.
+- **Tim se asoma por detrás del árbol de Navidad.** De vez en cuando sale, mira unos segundos y se va. Un clic en él abre su página en la tienda. Ya no sale ninguna ventanita. Si ya tienes a Tim, no se asoma.
+- **«Instalar el árbol», para Windows.** Un instalador de regalo, sin código: pone Widget Arena si no lo tienes y deja el árbol solo en el escritorio.
+
 ## Pack 256 · 2026-12-27
 - **El árbol de Navidad, nuevo.** Ahora es un abeto en 3D con volumen, lazos, campanas, bolas y regalos, sin cara y sin nieve. Lo único que se mueve son sus luces de colores: se encienden por turnos, van más deprisa con el ratón encima, un clic las recorre con una ola y con doble clic se encienden todas.
 - Si ya tenías el anterior: *Tienda de widgets* › *Poner el árbol de Navidad (gratis)* lo cambia por el nuevo.

@@ -27,8 +27,8 @@ class ValivanCodigos extends Module
     {
         $this->name = 'valivancodigos';
         $this->tab = 'checkout';
-        $this->version = '1.2.0';
-        $this->controllers = array('descarga');
+        $this->version = '1.3.0';
+        $this->controllers = array('descarga', 'quiero');
         $this->author = 'Widget Arena';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -99,6 +99,40 @@ class ValivanCodigos extends Module
     {
         $rows = Db::getInstance()->executeS('SELECT codigo, id_product FROM '.$this->t().' WHERE id_order='.(int)$id_order.' ORDER BY id_codigo ASC');
         return is_array($rows) ? $rows : array();
+    }
+
+    /** Id del producto que vende los codigos de un prefijo (tim -> el que tiene codigos TIM-... libres), o 0. */
+    public function productoDePrefijo($prefijo)
+    {
+        $p = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)$prefijo));
+        if ($p === '' || strlen($p) > 32) {
+            return 0;
+        }
+        return (int)Db::getInstance()->getValue('SELECT id_product FROM '.$this->t()." WHERE codigo LIKE '".pSQL($p)."-%' AND id_order=0 ORDER BY id_codigo ASC");
+    }
+
+    /** Deja una unidad del producto en el carrito de quien navega (crea el carrito si no tenia). true si esta en el carrito. */
+    public function ponerEnCarrito($id_product)
+    {
+        $c = $this->context;
+        $prod = new Product((int)$id_product, false, (int)$c->language->id, (int)$c->shop->id);
+        if (!Validate::isLoadedObject($prod) || !$prod->active || !$prod->available_for_order) {
+            return false;
+        }
+        if (!$c->cart->id) {
+            $c->cart->add();
+            if (!$c->cart->id) {
+                return false;
+            }
+            $c->cookie->id_cart = (int)$c->cart->id;
+            $c->cookie->write();
+        }
+        foreach ($c->cart->getProducts(true) as $l) {
+            if ((int)$l['id_product'] === (int)$id_product) {
+                return true;                                   // ya estaba: no se pone otro
+            }
+        }
+        return $c->cart->updateQty(1, (int)$id_product) === true;
     }
 
     /** Reserva el siguiente codigo libre de un producto para un pedido. Devuelve el codigo o false si no queda ninguno. */

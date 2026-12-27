@@ -53,7 +53,7 @@ class Mail { static $fail = false; static function Send($id_lang, $tpl, $subj, $
     if (!file_exists($path.Language::getIsoById($id_lang).'/'.$tpl.'.html')) { throw new Exception('falta la plantilla '.$tpl); }
     $GLOBALS['MAILS'][] = array('lang' => $id_lang, 'tpl' => $tpl, 'subj' => $subj, 'vars' => $vars, 'to' => $to, 'bcc' => $bcc); return !self::$fail; } }
 class Customer { public $id, $firstname = 'Ana', $lastname = 'Pérez', $email = 'ana@example.com'; function __construct($id) { $this->id = $id; } }
-class Product { public $id, $name; function __construct($id, $full = false, $lang = null) { $this->id = in_array($id, array(50, 51)) ? $id : 0; $this->name = $id == 50 ? 'Tim en tu escritorio' : 'Otro widget'; } }
+class Product { public $id, $name, $active = 1, $available_for_order = 1; function __construct($id, $full = false, $lang = null, $shop = null) { $this->id = in_array($id, array(50, 51)) ? $id : 0; $this->name = $id == 50 ? 'Tim en tu escritorio' : 'Otro widget'; } }
 class OrderState { public $id = 1, $logable, $paid; function __construct($l, $p) { $this->logable = $l; $this->paid = $p; } }
 class Order {
     static $db = array(); static $langs = array(); public $id, $id_customer = 7, $id_lang = 1, $id_shop = 1, $secure_key = '';
@@ -191,5 +191,15 @@ ok(count(cm()) == $n + 2, 'con "mandarlo siempre": correo tambien al pagar en el
 $ctx->controller = null; $ctx->customer = null; $GLOBALS['CONF']['VALIVAN_CODIGOS_SIEMPRE'] = 0;
 $_POST = array('submitValivanAjustes' => 1, 'vc_aviso' => 20, 'vc_copia' => 1, 'vc_siempre' => 1); $m->getContent(); $_POST = array();
 ok((int)Configuration::get('VALIVAN_CODIGOS_SIEMPRE') === 1 && strpos($m->getContent(), 'name="vc_siempre"') !== false, 'ajuste "mandarlo siempre" en la configuracion');
+// ---- comprar con un clic (1.3.0)
+class CarritoFalso { public $id = 0; public $l = array(); function add() { $this->id = 9; return true; }
+    function getProducts($r = false) { return $this->l; } function updateQty($n, $id) { $this->l[] = array('id_product' => $id, 'cart_quantity' => $n); return true; } }
+class GalletaFalsa { public $id_cart = 0; public $escrita = 0; function write() { $this->escrita++; } }
+$ctx->cart = new CarritoFalso(); $ctx->cookie = new GalletaFalsa(); $ctx->shop = (object)array('id' => 1);
+$m->cargar(50, "TIM-QUXE-BBBB-CCCC-DDD1");
+ok($m->productoDePrefijo('tim') == 50 && $m->productoDePrefijo("x' OR 1=1 --") == 0 && $m->productoDePrefijo('') == 0, 'quiero: tim es su producto, y nada mas');
+ok($m->ponerEnCarrito(50) && $ctx->cookie->id_cart == 9 && $ctx->cookie->escrita == 1 && count($ctx->cart->l) == 1, 'quiero: crea el carrito y pone uno');
+ok($m->ponerEnCarrito(50) && count($ctx->cart->l) == 1, 'quiero: si ya estaba, no pone otro');
+ok($m->ponerEnCarrito(999) === false, 'quiero: un producto que no existe, no');
 array_map('unlink', glob(_PS_CACHE_DIR_.'valivancodigos/*')); @rmdir(_PS_CACHE_DIR_.'valivancodigos'); @rmdir(_PS_CACHE_DIR_);
 echo "FIN OK\n";

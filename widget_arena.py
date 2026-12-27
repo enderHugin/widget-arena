@@ -4395,6 +4395,7 @@ class _AnimPet(QObject):
     def stop(self):
         self.t.stop()
         self.wt.stop()
+        self._andar_calla()
 
     def _paused_all(self):
         try:
@@ -4407,6 +4408,7 @@ class _AnimPet(QObject):
         w = self.w
         was_walk = self.state == 'walk'
         self.wt.stop()
+        self._andar_calla()
         self.walk = None
         self.state = 'idle'
         w.anim_runtime(att=w._l2_anim_base_att, hold=False, rflip=False, restart=True)
@@ -4436,6 +4438,7 @@ class _AnimPet(QObject):
         """Una reaccion: la actitud desde el principio; hasta que termine (o un rato, si se repite) no se vuelve a la suya."""
         att = anim_att(self.w._l2_anim, name)
         self.wt.stop()
+        self._andar_calla()
         self.walk = None
         self.state = 'click'
         spd = max(0.05, float(self.w._l2_anim_speed or 1.0))
@@ -4448,6 +4451,7 @@ class _AnimPet(QObject):
         ex = meta.get('exit')
         if ex and ex in [a['name'] for a in meta.get('att') or []]:
             self._react(ex)
+            self.suena('salir')
         else:
             self.to_idle()
 
@@ -4478,6 +4482,8 @@ class _AnimPet(QObject):
                 or getattr(w, '_is_layer_dragging', False) or w.layer1_editor.isVisible() or QApplication.activePopupWidget() is not None)
         over = self._cursor_over(cur)
         r, c = self.roles(), self.cfg()
+        if c['react']:
+            self._tim_poll(now, cur, busy)             # [PACK257]
         if self.state == 'walk':
             if busy or over:
                 self.to_idle(save=True)
@@ -4500,6 +4506,7 @@ class _AnimPet(QObject):
             if self.state != 'hover':
                 self.state = 'hover'
                 w.anim_runtime(att=r['encima'], hold=False, rflip=False, restart=True)
+                self.suena('encima')
             return
         if self.state == 'hover':
             self._leave_hover()                        # [PACK233] se despide (si sabe)
@@ -4559,7 +4566,67 @@ class _AnimPet(QObject):
         dirs = n - 1
         return 1 + int(round(ang / (360.0 / dirs))) % dirs
 
+    # ---- [PACK257] sonidos, y Tim asomandose por detras del arbol de regalo
+    def suena(self, papel, bucle=False):
+        td = self.w.current_template_data
+        if ((td.get('layer2') or {}).get('anim') or {}).get('sound', True) is False:
+            return None
+        q = personaje_de(td)
+        return sonar(q, papel, bucle) if q else None
+
+    def _andar_calla(self):
+        e, self._pasos = getattr(self, '_pasos', None), None
+        if e is not None:
+            try:
+                e.stop()
+            except RuntimeError:
+                pass
+
+    def _tim_fuera(self, cur=None):
+        """Tim esta asomado (y, si se da el cursor, esta debajo de el)."""
+        w = self.w
+        if w._l2_anim_att != REGALO_TIM_ATT or not regalo_de(w.current_template_data) or not 4 <= int(w._l2_anim_idx or 0) <= 36:
+            return False
+        if cur is None:
+            return True
+        lp = w.mapFromGlobal(cur)
+        return (REGALO_TIM_ZONA[0] * w.width() < lp.x() <= w.width() and REGALO_TIM_ZONA[1] * w.height() < lp.y() <= w.height())
+
+    def _tim_poll(self, now, cur, busy):
+        """De vez en cuando Tim se asoma y se va. Con el raton encima se queda un poco mas (da tiempo a hacerle clic)."""
+        w = self.w
+        if REGALO_TIM_ATT not in [a['name'] for a in w._l2_anim.get('att') or []] or not regalo_de(w.current_template_data):
+            return
+        if self._tim_fuera(cur):
+            if not getattr(self, '_tim_dicho', False):
+                self._tim_dicho = True
+                QToolTip.showText(cur, "Tim. Haz clic para llev\u00e1rtelo a tu escritorio (abre la tienda)", w)
+            if int(w._l2_anim_idx or 0) >= 30:
+                w.anim_runtime(idx=10)                 # una vuelta entera de luces: no se nota
+            return
+        self._tim_dicho = False
+        t = getattr(self, '_tim_t', None)
+        if t is None:
+            self._tim_t = now + 7.0                    # la primera vez, enseguida
+        elif now >= t and self.state in ('idle', 'hover') and not busy:
+            self._tim_t = now + random.uniform(*REGALO_TIM_CADA)
+            if w.manager._tim_ya():                    # ya vive en este escritorio
+                self._tim_t = now + 3600.0
+                return
+            self._react(REGALO_TIM_ATT)
+            if not getattr(w.manager, '_tim_saludo', False):          # solo la primera vez suena
+                w.manager._tim_saludo = True
+                if ((w.current_template_data.get('layer2') or {}).get('anim') or {}).get('sound', True) is not False:
+                    sonar('tim', 'encima')
+
     def clicked(self, role='clic'):
+        if self._tim_fuera(QCursor.pos()):             # [PACK257] un clic en Tim: a la tienda
+            now = time.monotonic()
+            if now - getattr(self, '_tim_clic', -1e9) > 2.0:          # (un doble clic no abre dos paginas)
+                self._tim_clic = now
+                sonar('tim', 'clic')
+                tienda_abrir_web(REGALO_TIM_URL)
+            return True
         r, c = self.roles(), self.cfg()
         if not (c['react'] and role in r):
             return False
@@ -4571,11 +4638,7 @@ class _AnimPet(QObject):
         self.pending = None
         self._click_role, self._click_at = role, now
         self._react(r[role])
-        if regalo_de(self.w.current_template_data):    # [PACK255]
-            try:
-                self.w.manager.regalo_clic()
-            except Exception as e:
-                log_warn("Regalo", "clic: %s" % e)
+        self.suena(role)
         return True
 
     def double_clicked(self):
@@ -4624,6 +4687,8 @@ class _AnimPet(QObject):
         self.state = 'walk'
         w.anim_runtime(att=att, hold=False, rflip=rflip, restart=True)
         self.wt.start()
+        self._andar_calla()
+        self._pasos = self.suena('andar', bucle=True)
         log_info(w.widget_id, "[animaci\u00f3n] paseo de %d px" % int(tx - g.x()))
         return True
 
@@ -17760,7 +17825,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.27"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 256                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 257                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -17931,10 +17996,10 @@ def _restart_args():
         if skip:
             skip = False
             continue
-        if a == '--canjear':
+        if a in ('--canjear', '--regalo'):
             skip = True
             continue
-        if a.startswith('--canjear=') or (a and not a.startswith('-') and os.path.isfile(a)):
+        if a.startswith(('--canjear=', '--regalo=')) or (a and not a.startswith('-') and os.path.isfile(a)):
             continue
         out.append(a)
     return out
@@ -18185,7 +18250,7 @@ class _FrontOnShow(QObject):
         return False
 
 
-def instance_send(paths, timeout_ms=2500, codes=None):
+def instance_send(paths, timeout_ms=2500, codes=None, regalos=None):
     """Si el programa ya esta abierto (con estos mismos datos), le pasa los archivos para que los abra el. True si lo ha hecho."""
     try:
         from PySide6.QtNetwork import QLocalSocket
@@ -18194,7 +18259,7 @@ def instance_send(paths, timeout_ms=2500, codes=None):
         s.connectToServer(_instance_name())
         if not s.waitForConnected(timeout_ms):
             return False
-        s.write((json.dumps({'open': list(paths), 'canjear': list(codes or [])}) + "\n").encode('utf-8'))
+        s.write((json.dumps({'open': list(paths), 'canjear': list(codes or []), 'regalo': list(regalos or [])}) + "\n").encode('utf-8'))
         s.flush()
         s.waitForBytesWritten(timeout_ms)
         s.waitForReadyRead(timeout_ms)                    # "ok" (o nada, si tarda): ya lo tiene
@@ -20066,35 +20131,24 @@ def wa_canjear_args(argv=None):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
-# [PACK255] Personajes de regalo. El arbol de Navidad es gratis: sirve para ver, sin pagar, que un personaje animado va bien en este
-# equipo. [PACK256] Dibujo nuevo, en 3D: solo se mueven las luces. Cuando ya has jugado con el (tercer clic) se ofrece Tim, una sola vez. El archivo viene con el programa (defaults/regalos) o,
-# en una instalacion de antes, se baja de la web; en los dos casos se comprueba su huella.
+# [PACK255] Personajes de regalo. El arbol de Navidad es gratis (un regalo de Valivan): sirve para ver, sin pagar, que un personaje
+# animado va bien en este equipo. [PACK257] Mientras no tengas a Tim, el se asoma de vez en cuando por detras del arbol y se va: un clic
+# en el abre su pagina en la tienda. El archivo viene con el programa (defaults/regalos) o, en una instalacion de antes, se baja de la
+# web; en los dos casos se comprueba su huella.
 REGALOS = {'arbol': {'nombre': "\u00c1rbol de Navidad", 'archivo': 'arbol.wawidget',
-                     'sha256': '2a22bb1796386811f56b3113bb6d52dee951d729660a4ae39ad2250a2d144ba5', 'version': 2}}
-REGALO_TIM_URL = "https://valivan.shop/descargas/106-tim-en-tu-escritorio-widget-animado.html"
-REGALO_TIM_PNG = ('tim.png', '1177d97bcf9366e042750ba365921bbe852cfcd2c16c225597fb233bb60e7e1a')
-REGALO_CLICS = 3                         # a que clic en el personaje de regalo se ofrece Tim
-REGALO_FILE = os.path.join(DATA_DIR, "regalo.json")          # {"clics": N, "ofrecido": fecha}: para ofrecerlo una sola vez
+                     'sha256': '43f3cf030145cf1844d435bdf210e5a8f7b2fa4ce375eb6f1f5ea6c1dc97fca0', 'version': 3}}
+REGALO_TIM_URL = "https://enderhugin.github.io/widget-arena/tim/"          # lleva a la tienda (asi se puede cambiar el destino sin tocar el programa)
+REGALO_TIM_ATT = 'asoma'                 # la actitud en la que sale Tim
+REGALO_TIM_ZONA = (0.60, 0.62)           # Tim: a la derecha de esta fraccion del ancho y por debajo de esta del alto
+REGALO_TIM_CADA = (50.0, 110.0)          # cada cuantos segundos se asoma
+REGALO_ARRANQUE = False                  # [PACK257] este arranque lo ha abierto "Instalar el arbol"
 
 
-def regalo_estado():
-    try:
-        with open(REGALO_FILE, 'r', encoding='utf-8') as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def regalo_guardar(d):
-    try:
-        with open(REGALO_FILE + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump(d, f)
-        os.replace(REGALO_FILE + '.tmp', REGALO_FILE)
-        return True
-    except OSError as e:
-        log_warn("Regalo", "No se pudo guardar: %s" % e)
-        return False
+def wa_regalo_args(argv=None):
+    """[PACK257] --regalo arbol: el instalador de un personaje de regalo."""
+    a = list(argv if argv is not None else sys.argv)[1:]
+    out = [a[i + 1] for i, x in enumerate(a[:-1]) if x == '--regalo'] + [x.split('=', 1)[1] for x in a if x.startswith('--regalo=')]
+    return [x for x in out if x in REGALOS]
 
 
 def regalo_de(td):
@@ -20136,47 +20190,92 @@ def regalo_temporada(d=None):
     return d.month == 12 or (d.month == 1 and d.day <= 6)
 
 
-class RegaloTimDialog(QDialog):
-    """La ventanita que ofrece Tim a quien ya ha visto que el personaje de regalo funciona."""
+# [PACK257] Sonidos de los personajes: defaults/sonidos/<personaje>-<papel>[-N].wav (con varios, uno al azar). Un .wav con el mismo nombre
+# en la carpeta "sonidos" de tus datos manda sobre el del programa.
+SONIDO_VOL = {'clic': 0.55, 'doble': 0.55, 'encima': 0.30, 'salir': 0.30, 'andar': 0.16, 'llega': 0.60}
+SONIDO_PAUSA = {'encima': 12.0, 'salir': 12.0}          # segundos como minimo entre dos iguales (que no canse)
+_SONIDOS, _SONIDO_T = {}, {}
+SONIDOS_WEB = {                          # los del programa y su huella: una instalacion de antes los baja de la web
+    'tim-andar.wav': '24e711e5e9b0edaa55f335e75e22d6df78a5d6274563915e8447820305ea2bf1',
+    'tim-clic-1.wav': 'ba0770fc53be25eb91f0e1ad0114910aff00edc4f2cac4255f55ffb20d82731b',
+    'tim-clic-2.wav': 'e7e6e4d0c94d0ba6fa61fc49cfc38a3684c6e8547a01a09aa3872dd3780ba7fb',
+    'tim-clic-3.wav': '6f834474f00e952f27f00a5b166e524880f98e5fb091503968f44452e215e979',
+    'tim-doble.wav': '5d76f8fc6ecc4564fecc69021580b326e4e4fa1e7050b2e7f2b23f296620e6b1',
+    'tim-encima.wav': 'c45ee0e36494736db2046206292a9ebf2fc06e519a564b230076be18961bff1a',
+    'tim-llega.wav': '71e201c9f05bb63c4d7e939dd61b3825bcadf4ba691f2d5c9238c7501d4bea14',
+    'tim-salir.wav': 'fbd1523d4f82363ffbc1cc737bbee10ce6ae655f7d5c50031ca217c65941a8c0',
+}
+SONIDOS_DIR = os.path.join(TIENDA_DIR, "sonidos")
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Tim en tu escritorio")
-        self.setAttribute(Qt.WA_DeleteOnClose, True)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(20, 18, 20, 16)
-        lay.setSpacing(18)
-        png = regalo_archivo(*REGALO_TIM_PNG, red=False)
-        pm = QPixmap(png) if png else QPixmap()
-        if not pm.isNull():
-            pic = QLabel()
-            dpr = self.devicePixelRatioF()
-            pm = pm.scaled(int(130 * dpr), int(130 * dpr), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            pm.setDevicePixelRatio(dpr)
-            pic.setPixmap(pm)
-            lay.addWidget(pic, 0, Qt.AlignTop)
-        col = QVBoxLayout()
-        col.setSpacing(12)
-        t = QLabel("<b style='font-size:16px'>\u00bfSe ven bien las luces del \u00e1rbol?</b>"
-                   "<p style='margin-top:8px'>Entonces Tim tambi\u00e9n ir\u00e1 bien en este equipo. Te sigue con la mirada, salta "
-                   "cuando le haces clic y da paseos por la pantalla.</p>"
-                   "<p>Tim es de pago. El \u00e1rbol es tuyo gratis, lo quieras o no.</p>")
-        t.setWordWrap(True)
-        t.setMinimumWidth(300)
-        col.addWidget(t)
-        bb = QDialogButtonBox()
-        self.b_tim = bb.addButton("Conocer a Tim", QDialogButtonBox.AcceptRole)
-        self.b_no = bb.addButton("Ahora no", QDialogButtonBox.RejectRole)
-        self.b_tim.setDefault(True)
-        self.b_tim.setToolTip("Abre la p\u00e1gina de Tim en el navegador")
-        bb.accepted.connect(self._tim)
-        bb.rejected.connect(self.reject)
-        col.addWidget(bb)
-        lay.addLayout(col, 1)
 
-    def _tim(self):
-        tienda_abrir_web(REGALO_TIM_URL)
-        self.accept()
+def sonidos_traer(quien):
+    """Baja (en otro hilo) los sonidos de un personaje si no vinieron con el programa. Se comprueba la huella de cada uno."""
+    faltan = [f for f in SONIDOS_WEB if f.startswith(quien + '-') and not os.path.exists(os.path.join(APP_DIR, "defaults", "sonidos", f))
+              and not os.path.exists(os.path.join(SONIDOS_DIR, f))]
+    if not faltan or os.environ.get('WA_OFFLINE'):
+        return None
+
+    def work():
+        try:
+            os.makedirs(SONIDOS_DIR, exist_ok=True)
+            for f in faltan:
+                b = _tienda_get(UPDATE_BASE + 'sonidos/' + f, 2 << 20)
+                if _th.sha256(b).hexdigest() != SONIDOS_WEB[f]:
+                    raise ValueError("la huella de %s no coincide" % f)
+                with open(os.path.join(SONIDOS_DIR, f + '.part'), 'wb') as fh:
+                    fh.write(b)
+                os.replace(os.path.join(SONIDOS_DIR, f + '.part'), os.path.join(SONIDOS_DIR, f))
+        except Exception as e:
+            log_warn("Sonido", "No se pudieron bajar los sonidos de %s: %s" % (quien, e))
+    import threading
+    h = threading.Thread(target=work, daemon=True)
+    h.start()
+    return h
+
+
+def personaje_de(td):
+    """El nombre con el que se buscan los sonidos de un widget (el producto de la tienda o el regalo), o None."""
+    t = tienda_de(td)
+    return (str(t['producto']) if t else None) or regalo_de(td)
+
+
+def sonidos_de(quien, papel):
+    """Los .wav de un personaje para un papel."""
+    pat = re.compile(r'^%s-%s(-\d+)?\.wav$' % (re.escape(quien), re.escape(papel)), re.I)
+    for d in (os.path.join(DATA_DIR, "sonidos"), os.path.join(APP_DIR, "defaults", "sonidos"), SONIDOS_DIR):
+        try:
+            l = sorted(os.path.join(d, f) for f in os.listdir(d) if pat.match(f))
+        except OSError:
+            l = []
+        if l:
+            return l
+    return []
+
+
+def sonar(quien, papel, bucle=False):
+    """Hace sonar un papel. Devuelve el sonido (para pararlo) o None. Sin tarjeta de sonido o sin el archivo, no pasa nada."""
+    try:
+        now = time.monotonic()
+        k = (quien, papel)
+        if now - _SONIDO_T.get(k, -1e9) < SONIDO_PAUSA.get(papel, 0.0):
+            return None
+        l = sonidos_de(quien, papel)
+        if not l:
+            return None
+        from PySide6.QtMultimedia import QSoundEffect
+        p = random.choice(l)
+        e = _SONIDOS.get(p)
+        if e is None:
+            e = _SONIDOS[p] = QSoundEffect(QApplication.instance())
+            e.setSource(QUrl.fromLocalFile(p))
+        e.setVolume(SONIDO_VOL.get(papel, 0.4))
+        e.setLoopCount(int(QSoundEffect.Loop.Infinite.value) if bucle else 1)
+        e.play()
+        _SONIDO_T[k] = now
+        return e
+    except Exception as ex:
+        log_warn("Sonido", "%s %s: %s" % (quien, papel, ex))
+        return None
 
 
 class TiendaCanjearDialog(QDialog):
@@ -37602,6 +37701,13 @@ class WidgetManager(QObject):
                 act.setToolTip(tip)
             act.triggered.connect(lambda c=False, k=key: self.anim_set(widget_id, **{k: bool(c)}))
             am.addAction(act)
+        _q = personaje_de(self.global_state.get(widget_id, {}).get('template_data'))          # [PACK257]
+        if _q and (any(sonidos_de(_q, x) for x in SONIDO_VOL) or _q in REGALOS):
+            a_s = QAction("Con sonido", am)
+            a_s.setCheckable(True)
+            a_s.setChecked(st.get('sound', True) is not False)
+            a_s.triggered.connect(lambda c=False: self.anim_set(widget_id, sound=bool(c)))
+            am.addAction(a_s)
         if 'andar' in roles:
             ev_m = QMenu("Cada cu\u00e1nto pasea", am)
             g3 = QActionGroup(ev_m)
@@ -37843,8 +37949,6 @@ class WidgetManager(QObject):
             QApplication.setOverrideCursor(Qt.WaitCursor)
             try:
                 path = regalo_archivo(it['archivo'], it['sha256'])
-                if path is not None:
-                    regalo_archivo(*REGALO_TIM_PNG)
             finally:
                 QApplication.restoreOverrideCursor()
         if path is None:
@@ -37870,38 +37974,10 @@ class WidgetManager(QObject):
         if wid and self.widgets.get(wid) is not None:
             bring_to_front(self.widgets[wid], focus=False)
             log_info("Regalo", "Puesto: %s" % rid)
+            sonidos_traer('tim')
             if aviso:
-                self._osd("%s: haz clic en \u00e9l" % it['nombre'], 3500)
+                self._osd("Un regalo de Valivan: haz clic en el \u00e1rbol" if REGALO_ARRANQUE else "%s: haz clic en \u00e9l" % it['nombre'], 4500)
         return wid
-
-    def regalo_clic(self):
-        """Un clic en el personaje de regalo. Al tercero (ya se ha visto que funciona) se ofrece Tim, una sola vez y si no lo tiene."""
-        d = regalo_estado()
-        if d.get('ofrecido') or self._tim_ya() or getattr(self, '_regalo_espera', False):
-            return
-        try:
-            n = int(d.get('clics') or 0) + 1
-        except (TypeError, ValueError):
-            n = 1
-        d['clics'] = n
-        regalo_guardar(d)
-        if n >= REGALO_CLICS:
-            self._regalo_espera = True
-            QTimer.singleShot(1800, self.regalo_ofrecer)          # cuando acaba de saltar
-
-    def regalo_ofrecer(self):
-        self._regalo_espera = False
-        d = regalo_estado()
-        if d.get('ofrecido') or self._tim_ya() or self._tienda_ocupado():          # ocupado: al siguiente clic
-            return None
-        d['ofrecido'] = datetime.datetime.now().isoformat(timespec='seconds')
-        if not regalo_guardar(d):                          # si no se puede apuntar, no se ofrece (saldria una y otra vez)
-            return None
-        dlg = self._regalo_dlg = RegaloTimDialog(self.dialog_parent)
-        dlg.finished.connect(lambda _r: setattr(self, '_regalo_dlg', None))
-        dlg.show()
-        dlg.raise_()
-        return dlg
 
     def tienda_canjear(self, codigo='', auto=False):
         """[PACK226] Canjear un codigo: baja el widget, lo abre y lo pone en el escritorio (si ya estaba, no lo repite)."""
@@ -37928,6 +38004,7 @@ class WidgetManager(QObject):
         comp[p] = dict(tienda_marca(man), codigo=c, fecha=datetime.datetime.now().isoformat(timespec='seconds'))
         tienda_compras_guardar(comp)
         log_info("Tienda", "Canjeado: %s" % p)
+        sonidos_traer(p)
         nombre = man.get('nombre') or p
         ya = [w for w, st in self.global_state.items() if isinstance(st, dict) and (tienda_de(st.get('template_data')) or {}).get('producto') == p]
         if ya:
@@ -37940,6 +38017,7 @@ class WidgetManager(QObject):
         r = self.load_anything(path, place=True)
         if r:
             self._osd("\u00ab%s\u00bb ya est\u00e1 en tu escritorio" % nombre, 3500)
+            QTimer.singleShot(400, lambda: sonar(p, 'llega'))          # [PACK257]
         return r
 
     # ---- [PACK229] actualizar los widgets de la tienda
@@ -44536,6 +44614,8 @@ class WidgetManager(QObject):
         codes = [c for c in (msg.get('canjear') or []) if isinstance(c, str)] if isinstance(msg, dict) else []          # [PACK226]
         for i, c in enumerate(codes[:3]):
             QTimer.singleShot(80 + 400 * i, lambda c=c: self.tienda_canjear(c, auto=True))
+        if isinstance(msg, dict) and 'arbol' in (msg.get('regalo') or []):          # [PACK257]
+            QTimer.singleShot(80, lambda: self.regalo_poner('arbol'))
 
     def assoc_on(self):
         return assoc_state() in ('ok', 'stale')
@@ -46560,10 +46640,12 @@ if __name__ == '__main__':
     app = QApplication(sys.argv)
     _open_args = wa_open_args()                        # [PACK221] doble clic en un archivo del programa
     _canj_args = wa_canjear_args()                     # [PACK226] el instalador de un widget de la tienda
-    if (_open_args or _canj_args) and instance_send(_open_args, codes=_canj_args):
+    _reg_args = wa_regalo_args()                       # [PACK257] ... o de un personaje de regalo
+    REGALO_ARRANQUE = bool(_reg_args)
+    if (_open_args or _canj_args or _reg_args) and instance_send(_open_args, codes=_canj_args, regalos=_reg_args):
         print("INFO: Widget Arena ya estaba abierto: se le pasan %s" % _open_args)
         sys.exit(0)
-    tienda_primer_arranque(_canj_args)                # [PACK227] instalado para un widget de la tienda: lo demas, en segundo plano
+    tienda_primer_arranque(_canj_args or _reg_args)                # [PACK227] instalado para un widget de la tienda: lo demas, en segundo plano
     _screen_scale_log()
     
     _ensure_app_icon()
@@ -46601,10 +46683,14 @@ if __name__ == '__main__':
             QTimer.singleShot(1500 + 300 * _i, lambda p=_p: manager.open_from_shell(p))
         for _i, _c in enumerate(_canj_args[:3]):          # [PACK226]
             QTimer.singleShot(2500 + 500 * _i, lambda c=_c: manager.tienda_canjear(c, auto=True))
-        if FIRST_RUN and not _canj_args and regalo_temporada():          # [PACK255] instalacion nueva en Navidad: con su arbol
+        if _reg_args:                                      # [PACK257]
+            QTimer.singleShot(2500, lambda: manager.regalo_poner(_reg_args[0]))
+        elif FIRST_RUN and not _canj_args and regalo_temporada():          # [PACK255] instalacion nueva en Navidad: con su arbol
             QTimer.singleShot(4000, lambda: manager.regalo_poner('arbol', aviso=False))
         if TIENDA_PRIMER_ARRANQUE:                         # [PACK227] el estudio del equipo, solo y cuando ya esta el widget
             QTimer.singleShot(15000, manager.perf_auto)
+        if tienda_compras() or any(regalo_de((_s or {}).get('template_data')) for _s in manager.global_state.values() if isinstance(_s, dict)):
+            QTimer.singleShot(12000, lambda: sonidos_traer('tim'))          # [PACK257]
         QTimer.singleShot(40000, manager.tienda_revisar)          # [PACK229] versiones nuevas de los widgets de la tienda; y cada rato
         manager._tienda_timer = QTimer(manager)
         manager._tienda_timer.timeout.connect(lambda: manager.tienda_revisar())
