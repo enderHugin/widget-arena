@@ -17933,7 +17933,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 277                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 278                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20246,6 +20246,7 @@ def wa_canjear_args(argv=None):
 REGALOS = {'arbol': {'nombre': "\u00c1rbol de Navidad", 'archivo': 'arbol.wawidget',
                      'sha256': '86e90b33879877f3e5fba539e074d1e8228126e1e554c02e02bfcd294210d756', 'version': 7}}
 REGALO_TIM_URL = "https://enderhugin.github.io/widget-arena/tim/"          # lleva a la tienda (asi se puede cambiar el destino sin tocar el programa)
+REGALO_AVISO_URL = "https://valivan.shop/arbol?instalado="                # [PACK278]
 REGALO_TIM_ATT = 'asoma'                 # la actitud en la que sale Tim
 REGALO_TIM_ZONA = (0.60, 0.62)           # Tim: a la derecha de esta fraccion del ancho y por debajo de esta del alto
 REGALO_TIM_CADA = (50.0, 110.0)          # cada cuantos segundos se asoma
@@ -20302,6 +20303,30 @@ def regalo_archivo(nombre, sha, red=True):
     except Exception as e:
         log_warn("Regalo", "No se pudo bajar %s: %s" % (nombre, e))
         return None
+
+
+def regalo_avisar(rid='arbol', espera=False):
+    """[PACK278] Avisa una sola vez a la tienda de que hay un arbol mas puesto (lo que cuenta valivan.shop). Solo va el sistema: ni nombre, ni
+    equipo, ni numero de instalacion. Si no hay internet, se prueba al abrir otro dia. Devuelve el hilo, o None si no toca."""
+    marca = os.path.join(TIENDA_DIR, 'regalo-%s-avisado' % rid)
+    if os.environ.get('WA_OFFLINE') or os.environ.get('CI') or os.path.exists(marca):
+        return None
+    so = 'windows' if sys.platform.startswith('win') else 'mac' if sys.platform == 'darwin' else 'linux'
+
+    def va():
+        try:
+            if _tienda_get(REGALO_AVISO_URL + so, 4096).strip() == b'ok':
+                os.makedirs(TIENDA_DIR, exist_ok=True)
+                with open(marca, 'w') as f:
+                    f.write('1')
+        except Exception as e:
+            log_warn("Regalo", "No se pudo avisar a la tienda: %s" % e)
+    import threading
+    h = threading.Thread(target=va, daemon=True)
+    h.start()
+    if espera:
+        h.join(20)
+    return h
 
 
 def regalo_temporada(d=None):
@@ -38667,6 +38692,8 @@ class WidgetManager(QObject):
                   for r_ in [regalo_de(st.get('template_data'))]
                   if r_ and st['template_data']['regalo'].get('version', 1) < REGALOS[r_]['version']]
         if not viejos:
+            if any(isinstance(st, dict) and regalo_de(st.get('template_data')) == 'arbol' for st in self.global_state.values()):
+                regalo_avisar('arbol')                     # [PACK278] los que no pudieron avisar al ponerlo
             return False
         import threading
         h = threading.Thread(target=lambda: [regalo_archivo(REGALOS[x]['archivo'], REGALOS[x]['sha256']) for x in viejos], daemon=True)
@@ -38742,6 +38769,7 @@ class WidgetManager(QObject):
             bring_to_front(self.widgets[wid], focus=False)
             log_info("Regalo", "Puesto: %s" % rid)
             sonidos_traer('tim')
+            regalo_avisar(rid)                             # [PACK278]
             if aviso:
                 self._osd("Valivan te regala este \u00e1rbol: haz clic en \u00e9l" if REGALO_ARRANQUE else "%s: haz clic en \u00e9l" % it['nombre'], 4500)
         return wid

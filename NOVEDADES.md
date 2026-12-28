@@ -1,3 +1,6 @@
+## Pack 278 · 2026-12-28
+- **Árbol de Navidad:** avisa una sola vez a valivan.shop de que hay un árbol más puesto. Solo dice si es Windows, Mac o Linux; ningún dato tuyo.
+
 ## Pack 277 · 2026-12-28
 - El árbol de Navidad vuelve a tener un solo tamaño. Si lo pusiste más grande: clic derecho > Animación > Tamaño > Pequeño.
 

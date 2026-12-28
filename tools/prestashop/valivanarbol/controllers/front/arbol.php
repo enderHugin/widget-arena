@@ -16,7 +16,20 @@ class ValivanArbolArbolModuleFrontController extends ModuleFrontController
         if ($s !== '' && isset(ValivanArbol::$sistemas[$s])) {
             $this->descargar($s);
         }
+        $i = (string)Tools::getValue('instalado');          // el programa, una vez, cuando el arbol sale en el escritorio
+        if ($i !== '') {
+            if (isset(ValivanArbol::$sistemas[$i]) && isset($_SERVER['HTTP_USER_AGENT']) && strpos($_SERVER['HTTP_USER_AGENT'], 'WidgetArena') === 0) {
+                $this->apuntar('inst_'.$i);
+            }
+            header('Content-Type: text/plain; charset=utf-8');
+            header('Cache-Control: private, no-store, max-age=0');
+            header('X-Robots-Tag: noindex');
+            echo 'ok';
+            exit;
+        }
+        $this->visita();
         header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: private, no-cache');
         $m = $this->module;
         $shop = Tools::getShopDomainSsl(true);
         $v = array(
@@ -35,17 +48,41 @@ class ValivanArbolArbolModuleFrontController extends ModuleFrontController
         exit;
     }
 
+    private function apuntar($que)
+    {
+        try {
+            $this->module->contar($que);
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('valivanarbol: '.$e->getMessage(), 2, null, null, null, true);
+        }
+    }
+
+    /** Una por persona y dia: se apunta en la cookie que ya usa la tienda. */
+    private function visita()
+    {
+        $ua = isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : '';
+        if (!ValivanArbol::esPersona($ua) || (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] !== 'GET')) {
+            return;
+        }
+        $c = $this->context->cookie;
+        if (isset($c->va_visto) && $c->va_visto === date('Ymd')) {
+            return;
+        }
+        $c->va_visto = date('Ymd');
+        $c->write();
+        $this->apuntar('visita');
+        if (Tools::getValue('de') === 'github') {
+            $this->apuntar('github');
+        }
+    }
+
     private function descargar($s)
     {
         $f = $this->module->getLocalPath().'views/descargas/'.$s.'.dat';
         if (!is_file($f)) {
             Tools::redirect($this->module->enlace());
         }
-        try {
-            $this->module->contar($s);
-        } catch (Exception $e) {
-            PrestaShopLogger::addLog('valivanarbol: '.$e->getMessage(), 2, null, null, null, true);
-        }
+        $this->apuntar($s);
         while (ob_get_level()) {
             ob_end_clean();
         }
