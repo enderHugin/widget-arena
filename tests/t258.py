@@ -46,7 +46,21 @@ ok('sound' not in an() and suena == [('arbol', 'clic')], 'con sonido otra vez')
 wa.tienda_compras_guardar({'tim': {'codigo': 'x'}}); suena.clear()
 menu()['Que se asome Tim ahora'].trigger()
 ok(win._l2_anim_att == 'asoma' and suena == [('tim', 'asoma')], 'se asoma cuando se le pide')
-ok(os.path.basename(wa.sonidos_de('tim', 'asoma')[0]) == 'tim-encima.wav' and os.path.basename(wa.sonidos_de('tim', 'tienda')[0]).startswith('tim-clic') and wa.sonidos_de('tim', 'sigue') == [], 'hasta tener los suyos, los de antes')
+b = lambda x: [os.path.basename(f) for f in wa.sonidos_de('tim', x)]
+ok(b('asoma') == ['tim-asoma.wav'] and b('tienda') == ['tim-tienda.wav'] and len(b('sigue')) == 2 and len(b('encima')) == 2, '[PACK263] la voz de Tim, en cada papel')
+vz = wa.SONIDOS_WEB.pop('tim-asoma.wav'); wa._SONIDO_OK.clear()
+ok(b('asoma') == b('encima'), 'si no hubiera el de asomarse, el de encima')
+wa.SONIDOS_WEB['tim-asoma.wav'] = vz; wa._SONIDO_OK.clear()
+# una instalacion de antes: los chillidos viejos (mismo nombre u otro) no se usan, y se bajan los nuevos
+os.makedirs(D + '/viejo/defaults/sonidos'); shutil.copy(R + '/defaults/sonidos/tim-andar.wav', D + '/viejo/defaults/sonidos/')
+for f in ('tim-llega.wav', 'tim-clic-1.wav', 'tim-clic-3.wav'): open(D + '/viejo/defaults/sonidos/' + f, 'wb').write(b'RIFFviejo')
+app0, wa.APP_DIR = wa.APP_DIR, D + '/viejo'; os.makedirs(wa.SONIDOS_DIR, exist_ok=True); open(wa.SONIDOS_DIR + '/tim-doble.wav', 'wb').write(b'RIFFviejo')
+ok(b('llega') == [] and b('clic') == [] and b('doble') == [] and b('andar') == ['tim-andar.wav'], 'los viejos no suenan')
+off = os.environ.pop('WA_OFFLINE', None); ped = []
+get0, wa._tienda_get = wa._tienda_get, lambda u, lim: ped.append(u) or open(R + '/defaults/sonidos/' + u.rsplit('/', 1)[1], 'rb').read()
+wa.sonidos_traer('tim').join(20); wa._tienda_get = get0; os.environ['WA_OFFLINE'] = off or '1'
+ok(len(ped) == len(wa.SONIDOS_WEB) - 1 and b('llega') == ['tim-llega.wav'] and b('clic') == ['tim-clic-1.wav', 'tim-clic-2.wav'] and b('doble') == ['tim-doble.wav'], 'y se cambian por los nuevos')
+wa.APP_DIR = app0
 os.makedirs(wa.DATA_DIR + '/sonidos', exist_ok=True); shutil.copy(R + '/defaults/sonidos/tim-salir.wav', wa.DATA_DIR + '/sonidos/tim-asoma.wav')
 ok(os.path.basename(wa.sonidos_de('tim', 'asoma')[0]) == 'tim-asoma.wav', 'y cuando los tiene, los suyos')
 

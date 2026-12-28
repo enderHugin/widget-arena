@@ -17922,8 +17922,8 @@ def font_boot(m):
 
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
-APP_VERSION = "2026.12.27"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 262                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
+APP_PACK = 263                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20295,23 +20295,43 @@ SONIDO_VOL = {'clic': 0.55, 'doble': 0.55, 'encima': 0.30, 'salir': 0.30, 'andar
 SONIDO_SINO = {'asoma': 'encima', 'tienda': 'clic'}      # [PACK258] mientras no tenga el suyo, suena este
 SONIDO_PAUSA = {'encima': 12.0, 'salir': 12.0}          # segundos como minimo entre dos iguales (que no canse)
 _SONIDOS, _SONIDO_T = {}, {}
-SONIDOS_WEB = {                          # los del programa y su huella: una instalacion de antes los baja de la web
+SONIDOS_WEB = {                          # los del programa y su huella. [PACK263] Los de Tim, con su voz (la pone su autor)
     'tim-andar.wav': '24e711e5e9b0edaa55f335e75e22d6df78a5d6274563915e8447820305ea2bf1',
-    'tim-clic-1.wav': 'ba0770fc53be25eb91f0e1ad0114910aff00edc4f2cac4255f55ffb20d82731b',
-    'tim-clic-2.wav': 'e7e6e4d0c94d0ba6fa61fc49cfc38a3684c6e8547a01a09aa3872dd3780ba7fb',
-    'tim-clic-3.wav': '6f834474f00e952f27f00a5b166e524880f98e5fb091503968f44452e215e979',
-    'tim-doble.wav': '5d76f8fc6ecc4564fecc69021580b326e4e4fa1e7050b2e7f2b23f296620e6b1',
-    'tim-encima.wav': 'c45ee0e36494736db2046206292a9ebf2fc06e519a564b230076be18961bff1a',
-    'tim-llega.wav': '71e201c9f05bb63c4d7e939dd61b3825bcadf4ba691f2d5c9238c7501d4bea14',
-    'tim-salir.wav': 'fbd1523d4f82363ffbc1cc737bbee10ce6ae655f7d5c50031ca217c65941a8c0',
+    'tim-asoma.wav': 'a96b74a3ce47074d99bc920b592c90a386de7dd36514a7997fa928a03a57949b',
+    'tim-clic-1.wav': 'a57f23c59ae307198a7efd481c0d5d7333390024a23566c41f7c3b2dd3aa43da',
+    'tim-clic-2.wav': '964d9d8faceb8661bec462088586b48bc144d90a9647399c28c7ccb0355ac78f',
+    'tim-doble.wav': 'bc81bfdf6ef8b176f6da9aebf0fddd2779c8436f32d521732846ea0eb837573f',
+    'tim-encima-1.wav': 'a07e894200780afcd5c867cd3bf9b06f47f7d7b40900b519f2ad6fc6fae54843',
+    'tim-encima-2.wav': '10ac3a9127d6df90263afc85830668128b34cacfa1633a556945b62766652295',
+    'tim-llega.wav': '577939f94c1b1fba1ecaf4a70463bb5e7ea3f80f69803674cbd507fec545ff91',
+    'tim-salir.wav': '0c0962f56726d1e17eea9337b0c73f3604fd20b885e6425cdaf00a19e2264c82',
+    'tim-sigue-1.wav': 'f3e114801912828270f8d1effea51f82638805ecd683fd4a1dbab2b5673accae',
+    'tim-sigue-2.wav': 'e7a76c303b80236ed64e9a720373b1e94305f6c40d0bac8dc6b589851210de2b',
+    'tim-tienda.wav': 'a81e9b9ae20f0bf4f3dc1b1658b92f1882ab516e9f8909175bc02ac79b215f0e',
 }
 SONIDOS_DIR = os.path.join(TIENDA_DIR, "sonidos")
 
 
+_SONIDO_OK = {}
+
+
+def _sonido_bueno(p):
+    """[PACK263] El .wav del programa es el de esta version (en una instalacion de antes pueden quedar los viejos: no se usan)."""
+    try:
+        st = os.stat(p)
+        k = (p, st.st_mtime_ns, st.st_size)
+        if k not in _SONIDO_OK:
+            with open(p, 'rb') as f:
+                _SONIDO_OK[k] = _th.sha256(f.read()).hexdigest() == SONIDOS_WEB.get(os.path.basename(p))
+        return _SONIDO_OK[k]
+    except OSError:
+        return False
+
+
 def sonidos_traer(quien):
     """Baja (en otro hilo) los sonidos de un personaje si no vinieron con el programa. Se comprueba la huella de cada uno."""
-    faltan = [f for f in SONIDOS_WEB if f.startswith(quien + '-') and not os.path.exists(os.path.join(APP_DIR, "defaults", "sonidos", f))
-              and not os.path.exists(os.path.join(SONIDOS_DIR, f))]
+    faltan = [f for f in SONIDOS_WEB if f.startswith(quien + '-') and not _sonido_bueno(os.path.join(APP_DIR, "defaults", "sonidos", f))
+              and not _sonido_bueno(os.path.join(SONIDOS_DIR, f))]
     if not faltan or os.environ.get('WA_OFFLINE'):
         return None
 
@@ -20342,9 +20362,12 @@ def personaje_de(td):
 def sonidos_de(quien, papel):
     """Los .wav de un personaje para un papel."""
     pat = re.compile(r'^%s-%s(-\d+)?\.wav$' % (re.escape(quien), re.escape(papel)), re.I)
-    for d in (os.path.join(DATA_DIR, "sonidos"), os.path.join(APP_DIR, "defaults", "sonidos"), SONIDOS_DIR):
+    mios = os.path.join(DATA_DIR, "sonidos")
+    for d in (mios, os.path.join(APP_DIR, "defaults", "sonidos"), SONIDOS_DIR):
         try:
             l = sorted(os.path.join(d, f) for f in os.listdir(d) if pat.match(f))
+            if d != mios:
+                l = [x for x in l if _sonido_bueno(x)]
         except OSError:
             l = []
         if l:
@@ -20364,9 +20387,10 @@ def sonar(quien, papel, bucle=False):
             return None
         from PySide6.QtMultimedia import QSoundEffect
         p = random.choice(l)
-        e = _SONIDOS.get(p)
+        k_ = (p, os.path.getmtime(p))
+        e = _SONIDOS.get(k_)
         if e is None:
-            e = _SONIDOS[p] = QSoundEffect(QApplication.instance())
+            e = _SONIDOS[k_] = QSoundEffect(QApplication.instance())
             e.setSource(QUrl.fromLocalFile(p))
         e.setVolume(SONIDO_VOL.get(papel, 0.4))
         e.setLoopCount(int(QSoundEffect.Loop.Infinite.value) if bucle else 1)

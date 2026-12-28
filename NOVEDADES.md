@@ -1,3 +1,7 @@
+## Pack 263 · 2026-12-28
+- **Tim habla con su propia voz.** Se acabaron los chillidos de ordenador: saluda al asomarse por el árbol, dice que ya está aquí cuando llega, se ríe con los clics, pregunta si le pones el ratón encima, se despide, y contesta «¡voy!» o «¡sí!» cuando le pides que te siga.
+- Si ya tenías los sonidos de antes, se cambian solos por los nuevos.
+
 ## Pack 262 · 2026-12-28
 - **Vuelve la lupa, como una malla que se deforma.** Cada widget se deforma con la misma malla que el mapa, así que su tamaño y su distancia a los demás crecen o se encogen juntos.
   - Antes, cada widget se encogía para no perder su forma dentro del sitio que le tocaba, y por eso parecían más juntos o más separados de lo que están.

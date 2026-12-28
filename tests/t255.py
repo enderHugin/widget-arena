@@ -49,7 +49,7 @@ wa._tienda_get = web
 p = wa.regalo_archivo(it['archivo'], it['sha256'])
 ok(p and p.startswith(wa.TIENDA_DIR) and ask[-1] == wa.UPDATE_BASE + 'regalos/arbol.wawidget', 'se baja de la web')
 h = wa.sonidos_traer('tim'); h.join(20)
-ok(len(wa.sonidos_de('tim', 'clic')) == 3 and len(wa.sonidos_de('tim', 'andar')) == 1 and wa.sonidos_traer('tim') is None, 'los sonidos, tambien, y una sola vez')
+ok(len(wa.sonidos_de('tim', 'clic')) == 2 and len(wa.sonidos_de('tim', 'andar')) == 1 and wa.sonidos_traer('tim') is None, 'los sonidos, tambien, y una sola vez')
 os.environ['WA_OFFLINE'] = '1'
 os.makedirs(wa.DATA_DIR + '/sonidos', exist_ok=True); shutil.copy(R + '/defaults/sonidos/tim-salir.wav', wa.DATA_DIR + '/sonidos/tim-clic.wav')
 ok([os.path.dirname(x) for x in wa.sonidos_de('tim', 'clic')] == [os.path.join(wa.DATA_DIR, 'sonidos')], 'el tuyo manda sobre el del programa')
