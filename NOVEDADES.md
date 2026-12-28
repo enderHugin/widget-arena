@@ -1,8 +1,11 @@
+## Pack 276 · 2026-12-28
+- El tamaño (pequeño, mediano o grande) se elige solo en el árbol de Navidad: Tim se queda como es.
+
 ## Pack 275 · 2026-12-28
 - **Árbol de Navidad:** la sorpresa llega antes, a los pocos minutos de ponerlo.
 
 ## Pack 274 · 2026-12-28
-- **Personajes pequeños, medianos o grandes:** clic derecho > Animación > Tamaño. Crecen sin moverse del suelo.
+- **Árbol de Navidad pequeño, mediano o grande:** clic derecho > Animación > Tamaño. Crece sin moverse del suelo.
 - **El árbol de Navidad, con más detalle:** en grande se ve nítido. El que ya tengas se cambia solo, en su sitio.
 
 ## Pack 273 · 2026-12-28

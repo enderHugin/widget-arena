@@ -17933,7 +17933,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 275                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 276                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -38401,7 +38401,8 @@ class WidgetManager(QObject):
             g4.addAction(act)
             act.triggered.connect(lambda _c=False, v_=f_: self.anim_talla_poner(widget_id, v_))
             tm.addAction(act)
-        am.addMenu(tm)
+        if regalo_de(self.global_state.get(widget_id, {}).get('template_data')):          # [PACK276] solo el arbol: Tim es pequeno, y su dibujo tambien
+            am.addMenu(tm)
         roles = anim_roles(meta)                           # [PACK220] comportamiento
         am.addSeparator()
         for key, txt, need, tip in (('eyes', "Mirar al rat\u00f3n", ('mirar',), "Necesita una actitud con el papel \u00abMirar al rat\u00f3n\u00bb"),

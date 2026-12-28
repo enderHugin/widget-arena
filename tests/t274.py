@@ -40,6 +40,8 @@ m = QMenu(); am = mgr._anim_menu(m, w, win._l2_anim, td()['layer2'])
 tm = [x.menu() for x in am.actions() if x.menu() and x.menu().title() == 'Tama\u00f1o'][0]
 ok([(x.text(), x.isChecked()) for x in tm.actions()] == [('Peque\u00f1o', True), ('Mediano', False), ('Grande', False)], 'el menu')
 tm.actions()[1].trigger(); espera(); ok(abs(mgr.anim_talla(w) - 1.5) < .01, 'mediano desde el menu')
+rg = td().pop('regalo'); m2 = QMenu(); am2 = mgr._anim_menu(m2, w, win._l2_anim, td()['layer2']); td()['regalo'] = rg
+ok(not any(x.menu() and x.menu().title() == 'Tama\u00f1o' for x in am2.actions()), 'los demas personajes no lo tienen')
 td()['regalo']['version'] = 6; pos = (g().x(), g().y()); w2 = mgr.regalo_poner('arbol', aviso=False); espera(); g2 = mgr.widgets[w2].geometry()
 ok(w2 != w and abs(mgr.anim_talla(w2) - 1.5) < .01 and (g2.x(), g2.y()) == pos, 'al llegar un arbol nuevo, el tamano y el sitio se quedan')
 import resource; print('memoria MB', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
