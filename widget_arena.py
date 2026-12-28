@@ -4609,6 +4609,8 @@ class _AnimPet(QObject):
         w = self.w
         if REGALO_TIM_ATT not in [a['name'] for a in w._l2_anim.get('att') or []] or not regalo_de(w.current_template_data):
             return
+        if not regalo_toca_tim(w.current_template_data) and not self._tim_fuera():          # [PACK272] el primer dia, el arbol solo
+            return
         if self._tim_fuera(cur):
             if not getattr(self, '_tim_dicho', False):
                 self._tim_dicho = True
@@ -17929,7 +17931,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 271                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 272                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20240,7 +20242,7 @@ def wa_canjear_args(argv=None):
 # en el abre su pagina en la tienda. El archivo viene con el programa (defaults/regalos) o, en una instalacion de antes, se baja de la
 # web; en los dos casos se comprueba su huella.
 REGALOS = {'arbol': {'nombre': "\u00c1rbol de Navidad", 'archivo': 'arbol.wawidget',
-                     'sha256': 'bfcf0ce74c48ce09d595650675bc167865afeda014d3235d4273d4e41f2b75d8', 'version': 5}}
+                     'sha256': 'cb0858ab4488b34b4be8ccc16ee7588019bd6b2aba617c78ff90f8977e5927ac', 'version': 6}}
 REGALO_TIM_URL = "https://enderhugin.github.io/widget-arena/tim/"          # lleva a la tienda (asi se puede cambiar el destino sin tocar el programa)
 REGALO_TIM_ATT = 'asoma'                 # la actitud en la que sale Tim
 REGALO_TIM_ZONA = (0.60, 0.62)           # Tim: a la derecha de esta fraccion del ancho y por debajo de esta del alto
@@ -20259,6 +20261,16 @@ def regalo_de(td):
     """El id del personaje de regalo de unos datos de widget, o None."""
     t = td.get('regalo') if isinstance(td, dict) else None
     return t.get('id') if isinstance(t, dict) and t.get('id') in REGALOS else None
+
+
+def regalo_toca_tim(td, ahora=None):
+    """[PACK272] Tim no sale el primer dia: el arbol se queda solo, y Tim aparece al dia siguiente de ponerlo (y pasadas al menos 6 horas)."""
+    try:
+        t = float(((td or {}).get('regalo') or {}).get('desde') or 0)
+    except (TypeError, ValueError):
+        t = 0.0
+    n = time.time() if ahora is None else ahora
+    return n - t >= 6 * 3600 and time.localtime(n)[:3] != time.localtime(t)[:3]
 
 
 def regalo_archivo(nombre, sha, red=True):
@@ -38557,7 +38569,8 @@ class WidgetManager(QObject):
         g.setToolTip("Un \u00e1rbol de regalo con luces que se encienden por turnos: haz clic, doble clic o pasa el rat\u00f3n por encima")
         g.triggered.connect(lambda _c=False: self.regalo_poner('arbol'))
         m.addAction(g)
-        if not self._tim_ya():
+        if not self._tim_ya() and all(regalo_toca_tim(st.get('template_data')) for st in self.global_state.values()
+                                      if isinstance(st, dict) and regalo_de(st.get('template_data'))):          # [PACK272] que sea sorpresa
             gt = QAction("Conocer a Tim...", self)
             gt.setToolTip("Abre la p\u00e1gina de Tim en el navegador")
             gt.triggered.connect(lambda _c=False: tienda_abrir_web(REGALO_TIM_URL))
@@ -38611,7 +38624,7 @@ class WidgetManager(QObject):
                     if regalo_archivo(it['archivo'], it['sha256']) is None:          # [PACK264] sin el nuevo a mano, se queda el que hay
                         return w
                     ant = st.get('template_data') or {}
-                    sitio = (dict(ant.get('geometry') or {}), dict((ant.get('layer2') or {}).get('anim') or {}), st.get('always_on_top', True))
+                    sitio = (dict(ant.get('geometry') or {}), dict((ant.get('layer2') or {}).get('anim') or {}), st.get('always_on_top', True), (ant.get('regalo') or {}).get('desde', 0))
                     self.remove_widget(w)
                     break
                 if self.widgets.get(w) is not None:
@@ -38644,6 +38657,8 @@ class WidgetManager(QObject):
         scr = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         ag = scr.availableGeometry()
         td['geometry'] = {'x': max(ag.left(), ag.right() - w_ - 60), 'y': max(ag.top(), ag.bottom() - h_ - 12)}
+        if isinstance(td.get('regalo'), dict):
+            td['regalo']['desde'] = int(time.time()) if sitio is None else sitio[3]          # [PACK272] cuando se puso
         if sitio is not None:                              # [PACK264] en el mismo sitio y con tus opciones
             td['geometry'].update({k: sitio[0][k] for k in ('x', 'y') if k in sitio[0]})
             td['layer2'].setdefault('anim', {}).update({k: v for k, v in sitio[1].items() if k in ('sound', 'react', 'eyes', 'speed', 'flip')})
@@ -39879,7 +39894,7 @@ class WidgetManager(QObject):
         add(tpl_menu, "Exportar widget a un archivo...", lambda: self._export_widget_template(widget_id),
             tip="Guarda este widget en un archivo .wawidget (comprimido, con sus im\u00e1genes) para llevarlo a otro equipo o compartirlo")
         _tnd = tienda_de(template_data)                  # [PACK225]
-        if regalo_de(template_data) and not self._tim_ya():          # [PACK255]
+        if regalo_de(template_data) and not self._tim_ya() and regalo_toca_tim(template_data):          # [PACK255]
             add(menu, "Conocer a Tim...", lambda: tienda_abrir_web(REGALO_TIM_URL), tip="Abre la p\u00e1gina de Tim en el navegador")
         if _tnd:
             add(tpl_menu, "Ver en la tienda...", lambda: tienda_abrir_web(_tnd.get('url')),

@@ -67,6 +67,15 @@ ok(app.primaryScreen().availableGeometry().contains(win.frameGeometry().center()
 i0 = win._l2_anim_idx; settle(40); ok(win._l2_anim_idx != i0, 'se mueven')
 ok(mgr.regalo_poner('arbol') == w and 'ya estaba' in osd[-1], 'pedirlo otra vez no pone dos')
 
+# ---- el primer dia, solo; al dia siguiente, Tim
+rg = win.current_template_data['regalo']; hoy = time.mktime((2026, 12, 28, 18, 0, 0, 0, 0, -1))
+ok(abs(mgr.global_state[w]['template_data']['regalo'].get('desde', 0) - time.time()) < 60, 'se apunta cuando se puso')
+T = lambda d, h: wa.regalo_toca_tim({'regalo': {'id': 'arbol', 'desde': d}}, h)
+ok(not T(hoy, hoy + 3600) and not T(hoy + 5.5 * 3600, hoy + 7 * 3600) and T(hoy, hoy + 16 * 3600) and wa.regalo_toca_tim({'regalo': {'id': 'arbol'}}), 'Tim, al dia siguiente (y no a los diez minutos si se puso de noche)')
+pet._tim_t = 0; pet._poll(); m = mgr._build_tienda_menu(None)
+ok(win._l2_anim_att != 'asoma' and not any('Tim' in a.text() for a in m.actions()), 'el primer dia no sale ni se le nombra')
+for x in (win.current_template_data, mgr.global_state[w]['template_data']): x['regalo']['desde'] = 0
+
 # ---- Tim se asoma y se va
 class Cur:
     p = QPoint(-500, -500)
@@ -112,13 +121,13 @@ td.pop('tienda')
 # [PACK264] un arbol de una version anterior se cambia solo, en su sitio y con sus opciones
 n_, i_ = [x for x in win._l2_anim['att'] if x['name'] == 'asoma'][0]['count'], win._l2_anim
 ok(n_ == 40 and [x['count'] for x in i_['att'] if x['name'] in ('ola', 'todas')] == [20, 30], 'el arbol que se tuerce')
-td['regalo']['version'] = 3; td['geometry'].update(x=211, y=133); td['layer2']['anim']['sound'] = False; mgr.global_state[w]['template_data'] = td
+td['regalo']['version'] = 3; td['regalo']['desde'] = 77; td['geometry'].update(x=211, y=133); td['layer2']['anim']['sound'] = False; mgr.global_state[w]['template_data'] = td
 no, wa.regalo_archivo = wa.regalo_archivo, lambda *a, **k: None
 ok(mgr.regalo_poner('arbol') == w and w in mgr.global_state, 'sin conexion no se pierde el que hay')
 wa.regalo_archivo = no
 ok(mgr.regalos_al_dia(), 'hay uno que cambiar'); settle(80)
 w2 = [k for k, v in mgr.global_state.items() if isinstance(v, dict) and wa.regalo_de(v.get('template_data'))]; ok(len(w2) == 1, 'solo queda uno'); w2 = w2[0]
-g2 = mgr.global_state[w2]['template_data']; ok((g2['geometry']['x'], g2['geometry']['y'], g2['layer2']['anim'].get('sound')) == (211, 133, False), 'en su sitio y sin sonido, como estaba')
+g2 = mgr.global_state[w2]['template_data']; ok((g2['geometry']['x'], g2['geometry']['y'], g2['layer2']['anim'].get('sound')) == (211, 133, False), 'en su sitio y sin sonido, como estaba'); ok(g2['regalo']['desde'] == 77 and g2['regalo']['autor'] == 'Valivan', 'y sin volver a contar los dias')
 ok(not mgr.regalos_al_dia(), 'y ya no hay nada que cambiar')
 ok(w2 and w2 != w and w not in mgr.global_state and mgr.global_state[w2]['template_data']['regalo']['version'] == it['version'], 'el arbol de antes se cambia por el nuevo')
 print('FIN OK')

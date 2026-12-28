@@ -1,0 +1,12 @@
+# instalar-arbol.desktop
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Instalar el árbol de Navidad
+Name[en]=Install the Christmas tree
+Comment=Un regalo de Valivan (con Widget Arena)
+Comment[en]=A gift from Valivan (with Widget Arena)
+Icon=system-software-install
+Terminal=true
+Exec=bash -c "if command -v curl >/dev/null 2>&1; then bash <(curl -fsSL https://enderhugin.github.io/widget-arena/dl/instalar-arbol.sh); elif command -v wget >/dev/null 2>&1; then bash <(wget -qO- https://enderhugin.github.io/widget-arena/dl/instalar-arbol.sh); else echo 'Hace falta curl o wget. Instala uno de los dos (por ejemplo: sudo apt install curl) y vuelve a abrir este archivo.'; fi; echo; read -r -p 'Pulsa Intro para cerrar esta ventana. ' _"
+Categories=Utility;

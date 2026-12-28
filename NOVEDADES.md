@@ -1,3 +1,7 @@
+## Pack 272 · 2026-12-28
+- **El árbol de Navidad es un regalo de Valivan,** y su página está en la tienda: https://valivan.shop/arbol
+- El primer día, el árbol está solo.
+
 ## Pack 271 · 2026-12-28
 - **Árbol de Navidad:** Tim sale un poco menos. El árbol que ya tengas se cambia solo, en su sitio.
 

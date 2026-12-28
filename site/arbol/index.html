@@ -1,68 +1,7 @@
 <!doctype html>
-<!-- index.html (arbol): "Un regalo de Valivan", la pagina para compartir el arbol de Navidad -->
+<!-- index.html (arbol): la pagina del arbol esta en la tienda de Valivan -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Un regalo de Valivan: un árbol de Navidad para tu escritorio</title>
-<meta name="description" content="Un árbol de Navidad gratis que vive en la pantalla de tu ordenador, con luces que se encienden solas. Para Windows, Mac y Linux.">
-<link rel="canonical" href="__BASE_URL__/arbol/"><link rel="icon" href="../favicon.png">
-<meta property="og:title" content="Un regalo de Valivan: tu árbol de Navidad"><meta property="og:description" content="Gratis para Windows, Mac y Linux.">
-<meta property="og:type" content="website"><meta property="og:url" content="__BASE_URL__/arbol/"><meta property="og:image" content="__BASE_URL__/img/arbol-compartir.jpg"><meta name="twitter:card" content="summary_large_image">
-<style>
-@font-face{font-family:"WA Kalam";src:url("../dl/fonts/Kalam-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
-*{box-sizing:border-box}body{margin:0;background:#143338;color:#eef5f2;font:18px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{min-height:calc(100vh - 56px);max-width:1080px;margin:0 auto;padding:36px 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 56px;align-items:center}
-.t{position:relative;width:min(100%,430px);aspect-ratio:330/368;margin:0 auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.t .a{position:relative;display:block;width:100%;height:auto;transform-origin:42% 96%}
-/* Tim, detras del arbol: solo se le ve la cabeza; el recorte lo tapa por debajo de las ramas */
-.r{position:absolute;left:50%;top:0;width:50%;height:81.5%;overflow:hidden}
-.r img{position:absolute;left:-24.8%;top:63.1%;width:75.8%;height:auto;transform-origin:50% 97%;transform:translateX(-64%);visibility:hidden;transition:transform .55s cubic-bezier(.5,0,.6,1),visibility 0s .55s}
-.t.f .r img{transform:rotate(14deg);visibility:visible;transition:transform .7s cubic-bezier(.2,1.25,.4,1),visibility 0s}
-.t.m .a{animation:m 1.2s ease-out}@keyframes m{0%,100%{transform:none}14%{transform:skewX(-5deg)}36%{transform:skewX(3.6deg)}58%{transform:skewX(-2deg)}78%{transform:skewX(.9deg)}}
-@media(prefers-reduced-motion:reduce){.r img,.t.f .r img{transition:none}.t.m .a{animation:none}}
-.o{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 10px;font-size:15.5px;color:#a9c2bd}.o a[aria-current]{color:#eef5f2;font-weight:700;text-decoration:none}.o a{padding:4px 0}
-footer{height:56px;padding:0 24px;text-align:center;font-size:13px;line-height:20px;color:#a9c0bb}footer a{color:inherit}
-.v{display:inline-block}.v img{display:block;height:56px;width:auto}
-h1{font:700 clamp(34px,5vw,54px)/1.12 "WA Kalam","Segoe Print",cursive;margin:22px 0 12px;text-wrap:balance}p{margin:0 0 16px;max-width:32em}
-.b{display:inline-block;background:#facc15;color:#2e2500;font-weight:700;font-size:20px;text-decoration:none;border-radius:12px;padding:14px 26px;margin:8px 0 14px;box-shadow:0 4px 0 #d9ad00}.b:hover{filter:brightness(1.05)}
-.s{color:#a9c2bd;font-size:15.5px}a{color:#facc15}:focus-visible{outline:3px solid #fff;outline-offset:3px}
-@media(max-width:780px){main{grid-template-columns:1fr;padding-top:24px;min-height:0}.t{width:min(78%,320px)}.x{text-align:left}}
-</style></head>
-<body><main>
-<div class="t" id="t"><span class="r" aria-hidden="true"><img src="../img/tim.png" width="300" height="300" alt=""></span><picture><source srcset="../img/arbol-quieto.png" media="(prefers-reduced-motion: reduce)"><img class="a" src="../img/arbol.webp" width="330" height="368" alt="Árbol de Navidad con luces de colores, lazos, campanas y regalos"></picture></div>
-<div class="x"><span class="v"><img src="../img/valivan.png" alt="Valivan"></span>
-<h1>Un árbol de Navidad para tu ordenador</h1>
-<p>Es un regalo. Se queda en tu escritorio con las luces encendidas, y si le haces clic, hace más cosas.</p>
-<a class="b" id="b" href="../dl/instalar-arbol.cmd" download>Instalar el árbol</a>
-<p class="o" id="o"><a href="../dl/instalar-arbol.cmd" download data-s="win">Windows</a><a href="../dl/instalar-arbol-macos.zip" download data-s="mac">Mac</a><a href="../dl/instalar-arbol.desktop" download data-s="linux">Linux</a></p>
-<p class="s" id="n">Para Windows 10 y 11, macOS 12 o posterior y Linux. Es gratis, tarda unos minutos y necesita 1,6 GB libres.</p></div>
-</main>
-<footer>Funciona con <a href="../">Widget Arena</a>, incluido en la instalación</footer>
-<script>
-(function () {
-  var u = navigator.userAgent, b = document.getElementById("b"), n = document.getElementById("n"), dnt = navigator.doNotTrack === "1";
-  if (/Android|iPhone|iPad|iPod/i.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) {
-    b.textContent = "Copiar el enlace"; b.removeAttribute("download"); b.href = "#";
-    b.addEventListener("click", function (e) { e.preventDefault(); (navigator.share ? navigator.share({ title: document.title, url: location.href }) : navigator.clipboard.writeText(location.href).then(function () { b.textContent = "Copiado"; })).catch(function () {}); });
-    n.textContent = "El árbol es para ordenador: Windows, Mac o Linux. Manda este enlace a tu ordenador y ábrelo allí.";
-    document.getElementById("o").remove();
-  } else {
-    var T = {
-      win: "Para Windows 10 y 11. Descarga el archivo, ábrelo y pulsa Instalar. Tarda unos minutos y necesita 1,6 GB libres. Si Windows avisa de que no lo conoce: <b>Más información › Ejecutar de todas formas</b>.",
-      mac: "Para macOS 12 o posterior. Abre el archivo descargado y haz doble clic en <b>Instalar el árbol de Navidad</b>. Si macOS no te deja: <b>Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente</b>. Tarda unos minutos.",
-      linux: "Para Linux. Abre el archivo descargado; si tu escritorio pregunta, dale permiso para ejecutarse (clic derecho › Propiedades › Permisos). Tarda unos minutos."
-    }, L = document.querySelectorAll("#o a");
-    var pon = function (k) { L.forEach(function (a) { if (a.dataset.s === k) { a.setAttribute("aria-current", "true"); b.href = a.getAttribute("href"); } else a.removeAttribute("aria-current"); }); n.innerHTML = T[k]; };
-    L.forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); pon(a.dataset.s); }); });
-    pon(/Macintosh/.test(u) ? "mac" : /Linux|X11/.test(u) ? "linux" : "win");
-  }
-  // Tim: sale al abrir la pagina y se esconde; luego, muy de vez en cuando, y siempre que se pasa por el arbol o se le hace clic
-  var t = document.getElementById("t"), h = 0, enc = false, quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function sale(ms) { clearTimeout(h); t.classList.add("f"); if (ms) h = setTimeout(function () { if (!enc) t.classList.remove("f"); }, ms); }
-  function luego() { setTimeout(function () { if (!document.hidden && !enc) sale(1900); luego(); }, 22000 + Math.random() * 20000); }
-  if (!quieto) { setTimeout(function () { sale(2300); }, 1300); luego(); }
-  t.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") { enc = true; sale(0); } });
-  t.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") { enc = false; sale(700); } });
-  t.addEventListener("click", function () { sale(2600); t.classList.remove("m"); void t.offsetWidth; t.classList.add("m"); });
-  if (!dnt) { var s = document.createElement("script"); s.async = true; s.src = "https://gc.zgo.at/count.js"; s.setAttribute("data-goatcounter", "https://enderhugin.goatcounter.com/count"); document.head.appendChild(s);
-    b.addEventListener("click", function () { try { goatcounter.count({ path: "dl-" + b.getAttribute("href").split("/").pop(), title: "arbol", event: true }); } catch (e) {} }); }
-})();
-</script></body></html>
+<title>Un regalo de Valivan: un árbol de Navidad para tu escritorio</title><meta name="robots" content="noindex">
+<link rel="canonical" href="https://valivan.shop/arbol"><meta http-equiv="refresh" content="0; url=https://valivan.shop/arbol">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#143338;color:#eef5f2;font:18px/1.6 system-ui,sans-serif}a{color:#facc15}</style></head>
+<body><p>El árbol está en <a href="https://valivan.shop/arbol">valivan.shop/arbol</a></p><script>location.replace("https://valivan.shop/arbol");</script></body></html>

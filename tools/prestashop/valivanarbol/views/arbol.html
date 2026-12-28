@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- arbol.html: "Un regalo de Valivan", la pagina del arbol de Navidad en la tienda -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Un regalo de Valivan: un árbol de Navidad para tu escritorio</title>
+<meta name="description" content="Un árbol de Navidad gratis que vive en la pantalla de tu ordenador, con luces que se encienden solas. Para Windows, Mac y Linux.">
+<link rel="canonical" href="{url}"><link rel="icon" href="/favicon.ico">
+<meta property="og:title" content="Un regalo de Valivan: tu árbol de Navidad"><meta property="og:description" content="Gratis para Windows, Mac y Linux.">
+<meta property="og:type" content="website"><meta property="og:url" content="{url}"><meta property="og:image" content="{compartir}"><meta name="twitter:card" content="summary_large_image">
+<style>
+@font-face{font-family:"WA Kalam";src:url("{fuente}") format("truetype");font-weight:700;font-display:swap}
+*{box-sizing:border-box}body{margin:0;background:#143338;color:#eef5f2;font:18px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{min-height:calc(100vh - 56px);max-width:1080px;margin:0 auto;padding:36px 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 56px;align-items:center}
+.t{position:relative;width:min(100%,430px);aspect-ratio:330/368;margin:0 auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.t .a{position:relative;display:block;width:100%;height:auto;transform-origin:42% 96%}
+.t.m .a{animation:m 1.2s ease-out}@keyframes m{0%,100%{transform:none}14%{transform:skewX(-5deg)}36%{transform:skewX(3.6deg)}58%{transform:skewX(-2deg)}78%{transform:skewX(.9deg)}}
+@media(prefers-reduced-motion:reduce){.t.m .a{animation:none}}
+.o{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 10px;font-size:15.5px;color:#a9c2bd}.o a[aria-current]{color:#eef5f2;font-weight:700;text-decoration:none}.o a{padding:4px 0}
+footer{height:56px;padding:0 24px;text-align:center;font-size:13px;line-height:20px;color:#a9c0bb}footer a{color:inherit}
+.v{display:inline-block}.v img{display:block;height:56px;width:auto}
+h1{font:700 clamp(34px,5vw,54px)/1.12 "WA Kalam","Segoe Print",cursive;margin:22px 0 12px;text-wrap:balance}p{margin:0 0 16px;max-width:32em}
+.b{display:inline-block;background:#facc15;color:#2e2500;font-weight:700;font-size:20px;text-decoration:none;border-radius:12px;padding:14px 26px;margin:8px 0 14px;box-shadow:0 4px 0 #d9ad00}.b:hover{filter:brightness(1.05)}
+.s{color:#a9c2bd;font-size:15.5px}a{color:#facc15}:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(max-width:780px){main{grid-template-columns:1fr;padding-top:24px;min-height:0}.t{width:min(78%,320px)}.x{text-align:left}}
+</style></head>
+<body><main>
+<div class="t" id="t"><picture><source srcset="{quieto}" media="(prefers-reduced-motion: reduce)"><img class="a" src="{arbol}" width="330" height="368" alt="Árbol de Navidad con luces de colores, lazos, campanas y regalos"></picture></div>
+<div class="x"><a class="v" href="{tienda}"><img src="{logo}" alt="Valivan"></a>
+<h1>Un árbol de Navidad para tu ordenador</h1>
+<p>Es un regalo de Valivan. Se queda en tu escritorio con las luces encendidas, y si le haces clic, hace más cosas.</p>
+<a class="b" id="b" href="{win}" download>Instalar el árbol</a>
+<p class="o" id="o"><a href="{win}" download data-s="win">Windows</a><a href="{mac}" download data-s="mac">Mac</a><a href="{linux}" download data-s="linux">Linux</a></p>
+<p class="s" id="n">Para Windows 10 y 11, macOS 12 o posterior y Linux. Es gratis, tarda unos minutos y necesita 1,6 GB libres.</p></div>
+</main>
+<footer><a href="{tienda}">valivan.shop</a> · Funciona con Widget Arena, incluido en la instalación</footer>
+<script>
+(function () {
+  var u = navigator.userAgent, b = document.getElementById("b"), n = document.getElementById("n");
+  if (/Android|iPhone|iPad|iPod/i.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) {
+    b.textContent = "Copiar el enlace"; b.removeAttribute("download"); b.href = "#";
+    b.addEventListener("click", function (e) { e.preventDefault(); (navigator.share ? navigator.share({ title: document.title, url: location.href }) : navigator.clipboard.writeText(location.href).then(function () { b.textContent = "Copiado"; })).catch(function () {}); });
+    n.textContent = "El árbol es para ordenador: Windows, Mac o Linux. Manda este enlace a tu ordenador y ábrelo allí.";
+    document.getElementById("o").remove();
+  } else {
+    var T = {
+      win: "Para Windows 10 y 11. Descarga el archivo, ábrelo y pulsa Instalar. Tarda unos minutos y necesita 1,6 GB libres. Si Windows avisa de que no lo conoce: <b>Más información › Ejecutar de todas formas</b>.",
+      mac: "Para macOS 12 o posterior. Abre el archivo descargado y haz doble clic en <b>Instalar el árbol de Navidad</b>. Si macOS no te deja: <b>Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente</b>. Tarda unos minutos.",
+      linux: "Para Linux. Abre el archivo descargado; si tu escritorio pregunta, dale permiso para ejecutarse (clic derecho › Propiedades › Permisos). Tarda unos minutos."
+    }, L = document.querySelectorAll("#o a");
+    var pon = function (k) { L.forEach(function (a) { if (a.dataset.s === k) { a.setAttribute("aria-current", "true"); b.href = a.getAttribute("href"); } else a.removeAttribute("aria-current"); }); n.innerHTML = T[k]; };
+    L.forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); pon(a.dataset.s); }); });
+    pon(/Macintosh/.test(u) ? "mac" : /Linux|X11/.test(u) ? "linux" : "win");
+  }
+  var t = document.getElementById("t");
+  t.addEventListener("click", function () { t.classList.remove("m"); void t.offsetWidth; t.classList.add("m"); });
+})();
+</script></body></html>
