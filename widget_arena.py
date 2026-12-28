@@ -17929,7 +17929,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 268                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 269                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20302,10 +20302,10 @@ SONIDO_SINO = {'asoma': 'encima', 'tienda': 'clic'}      # [PACK258] mientras no
 SONIDO_PAUSA = {'encima': 8.0, 'salir': 12.0, 'coge': 4.0}          # segundos como minimo entre dos iguales (que no canse)
 _SONIDOS, _SONIDO_T, _SONIDO_ULT = {}, {}, {}
 SONIDOS_WEB = {                          # los del programa y su huella. [PACK263] Los de Tim, con su voz (la pone su autor)
-    'tim-andar-1.wav': 'c4606d9f195bdf0f2bc57fba03098b6600008de5bd053a87f54952a116f2c7e7',
-    'tim-andar-2.wav': '73641555c20514ac0c2b5db5fe0a4b4b1d23191dfc7cb46f27d37c92c7d4427b',
-    'tim-andar-3.wav': 'f504819cc15560f5d7adff94ffd0cfdcec46f4ecf31fac5db589e786323c4ac3',
-    'tim-andar-4.wav': '917566adca6c6e486dc2421ef7735750c5841322a2c09623b1693129ad342c61',
+    'tim-andar-1.wav': '21de529e58bf6349a7bc64afad549c4d7e6275e8a6f7d632026e564f448f7451',
+    'tim-andar-2.wav': 'af57ffe5d8c728fc914bc8b0b8ab55a04418d6b0252b7694457cfc454207499d',
+    'tim-andar-3.wav': '708c06c05a8abd1880a9d63512f3449f827144af78db11b436bf2dd0e3f650e5',
+    'tim-andar-4.wav': 'cf7b77d57236896721651b93fcaee69b8e256922f854b10a41390e0aee696e28',
     'tim-asoma.wav': 'a96b74a3ce47074d99bc920b592c90a386de7dd36514a7997fa928a03a57949b',
     'tim-clic-1.wav': 'bc81bfdf6ef8b176f6da9aebf0fddd2779c8436f32d521732846ea0eb837573f',
     'tim-clic-2.wav': 'a57f23c59ae307198a7efd481c0d5d7333390024a23566c41f7c3b2dd3aa43da',

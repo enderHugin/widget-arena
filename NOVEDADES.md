@@ -1,3 +1,6 @@
+## Pack 269 · 2026-12-28
+- **Los pasos de Tim, otra vez los grabados,** tal cual y muy bajitos.
+
 ## Pack 268 · 2026-12-28
 - **Los pasos de Tim, de ratón de verdad:** más pequeños, más cortos y apenas se oyen.
 
