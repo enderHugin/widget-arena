@@ -4396,7 +4396,6 @@ class _AnimPet(QObject):
     def stop(self):
         self.t.stop()
         self.wt.stop()
-        self._andar_calla()
 
     def _paused_all(self):
         try:
@@ -4409,7 +4408,6 @@ class _AnimPet(QObject):
         w = self.w
         was_walk = self.state in ('walk', 'sigue')
         self.wt.stop()
-        self._andar_calla()
         self.walk = None
         self.state = 'idle'
         w.anim_paso(1.0)
@@ -4440,7 +4438,6 @@ class _AnimPet(QObject):
         """Una reaccion: la actitud desde el principio; hasta que termine (o un rato, si se repite) no se vuelve a la suya."""
         att = anim_att(self.w._l2_anim, name)
         self.wt.stop()
-        self._andar_calla()
         self.walk = None
         self.state = 'click'
         spd = max(0.05, float(self.w._l2_anim_speed or 1.0))
@@ -4578,13 +4575,24 @@ class _AnimPet(QObject):
         q = personaje_de(td)
         return sonar(q, papel, bucle) if q else None
 
-    def _andar_calla(self):
-        e, self._pasos = getattr(self, '_pasos', None), None
-        if e is not None:
-            try:
-                e.stop()
-            except RuntimeError:
-                pass
+    PASO_MIN = 0.27                                    # segundos entre dos pasos: si va con prisa, suena uno de cada dos
+
+    def _pisada(self, i):
+        """[PACK265] Un paso suena justo cuando pisa: el fotograma 1 y el de la mitad del ciclo de andar."""
+        if self.state != 'walk' and not (self.state == 'sigue' and self._sg['anda']):
+            return
+        w = self.w
+        n = anim_att(w._l2_anim, w._l2_anim_att)['count']
+        now = time.monotonic()
+        if i in ((0, n // 2) if n >= 4 else (0,)) and now - getattr(self, '_paso_t', -1e9) >= self.PASO_MIN:
+            self._paso_t = now
+            self.suena('andar')
+
+    def cogido(self):
+        """[PACK265] Lo llevan a otro sitio con el raton: se rie (si no se acaba de reir)."""
+        q = personaje_de(self.w.current_template_data)
+        if q and self.cfg()['react'] and time.monotonic() - max(_SONIDO_T.get((q, x), -1e9) for x in ('encima', 'clic')) > 1.5:
+            self.suena('coge')
 
     def _tim_fuera(self, cur=None):
         """Tim esta asomado (y, si se da el cursor, esta debajo de el)."""
@@ -4691,8 +4699,6 @@ class _AnimPet(QObject):
         self.state = 'walk'
         w.anim_runtime(att=att, hold=False, rflip=rflip, restart=True)
         self.wt.start()
-        self._andar_calla()
-        self._pasos = self.suena('andar', bucle=True)
         log_info(w.widget_id, "[animaci\u00f3n] paseo de %d px" % int(tx - g.x()))
         return True
 
@@ -4706,7 +4712,6 @@ class _AnimPet(QObject):
         if w._l2_anim is None or w._l2_anim_paused or self._paused_all() or 'andar' not in self.roles():
             return False
         self.wt.stop()
-        self._andar_calla()
         self.walk, self.pending = None, None
         self.state = 'sigue'
         self._sg = {'x': float(w.pos().x()), 'y': float(w.pos().y()), 't': time.monotonic(), 'anda': False, 'izq': None}
@@ -4737,7 +4742,6 @@ class _AnimPet(QObject):
         if k < (1.0 if s['anda'] else 1.3):            # ya esta al lado
             if s['anda']:
                 s['anda'] = False
-                self._andar_calla()
                 w.anim_paso(1.0)
                 w.anim_runtime(att=w._l2_anim_base_att, hold=False, rflip=False, restart=True)
             return
@@ -4746,8 +4750,6 @@ class _AnimPet(QObject):
         if not s['anda'] or izq != s['izq']:
             propia = izq and 'andar_izq' in r
             w.anim_runtime(att=r['andar_izq'] if propia else r['andar'], hold=False, rflip=izq and not propia)
-            if not s['anda']:
-                self._pasos = self.suena('andar', bucle=True)
             s['anda'], s['izq'] = True, izq
         prisa = max(1.5, min(3.0, d / (lw * 1.5)))     # cuanto mas lejos, mas deprisa (tambien las piernas)
         w.anim_paso(prisa)
@@ -7023,6 +7025,8 @@ class StickerWindow(QMainWindow):
             if distance > min(QApplication.startDragDistance(), 5):
                 if self._potential_drag_target == 'window':
                     self._is_window_dragging = True
+                    if self._pet is not None:
+                        self._pet.cogido()                 # [PACK265]
                 elif self._potential_drag_target == 'link':
                     self._is_link_dragging = True
                 elif self._potential_drag_target.startswith('layer'):
@@ -9280,6 +9284,8 @@ class StickerWindow(QMainWindow):
                 self._anim_timer_obj().stop()
                 return
         self._l2_anim_idx = i
+        if self._pet is not None:
+            self._pet._pisada(i)                           # [PACK265]
         self._anim_show()
 
     def _anim_show(self):
@@ -17923,7 +17929,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 264                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 265                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20290,23 +20296,34 @@ def regalo_temporada(d=None):
 
 # [PACK257] Sonidos de los personajes: defaults/sonidos/<personaje>-<papel>[-N].wav (con varios, uno al azar). Un .wav con el mismo nombre
 # en la carpeta "sonidos" de tus datos manda sobre el del programa.
-SONIDO_VOL = {'clic': 0.55, 'doble': 0.55, 'encima': 0.30, 'salir': 0.30, 'andar': 0.16, 'llega': 0.60, 'asoma': 0.45, 'tienda': 0.60,
-              'sigue': 0.50}
+SONIDO_VOL = {'clic': 0.55, 'doble': 0.55, 'encima': 0.30, 'salir': 0.30, 'andar': 0.50, 'llega': 0.60, 'asoma': 0.45, 'tienda': 0.60,
+              'sigue': 0.50, 'coge': 0.45}
 SONIDO_SINO = {'asoma': 'encima', 'tienda': 'clic'}      # [PACK258] mientras no tenga el suyo, suena este
-SONIDO_PAUSA = {'encima': 12.0, 'salir': 12.0}          # segundos como minimo entre dos iguales (que no canse)
-_SONIDOS, _SONIDO_T = {}, {}
+SONIDO_PAUSA = {'encima': 8.0, 'salir': 12.0, 'coge': 4.0}          # segundos como minimo entre dos iguales (que no canse)
+_SONIDOS, _SONIDO_T, _SONIDO_ULT = {}, {}, {}
 SONIDOS_WEB = {                          # los del programa y su huella. [PACK263] Los de Tim, con su voz (la pone su autor)
-    'tim-andar.wav': '24e711e5e9b0edaa55f335e75e22d6df78a5d6274563915e8447820305ea2bf1',
+    'tim-andar-1.wav': 'b0ae5ec09647162730ebbe057b36fc1ef188e7bac9a2ae2bca68139d1ff1c5fa',
+    'tim-andar-2.wav': '43dbae187aa5789d77385cceef4c443aedd2c7e1425f984315ea58d4d893ca01',
+    'tim-andar-3.wav': '3f541cea5bd56263efe4a36ff03a396fd4f6735c84174bd81c7da97d4e8de1f6',
+    'tim-andar-4.wav': 'c822dc7570e8752dd0b6af1f7f22bb13bd87efdbea23b48fd0a5fedc8b32c446',
     'tim-asoma.wav': 'a96b74a3ce47074d99bc920b592c90a386de7dd36514a7997fa928a03a57949b',
-    'tim-clic-1.wav': 'a57f23c59ae307198a7efd481c0d5d7333390024a23566c41f7c3b2dd3aa43da',
-    'tim-clic-2.wav': '964d9d8faceb8661bec462088586b48bc144d90a9647399c28c7ccb0355ac78f',
-    'tim-doble.wav': 'bc81bfdf6ef8b176f6da9aebf0fddd2779c8436f32d521732846ea0eb837573f',
-    'tim-encima-1.wav': 'a07e894200780afcd5c867cd3bf9b06f47f7d7b40900b519f2ad6fc6fae54843',
-    'tim-encima-2.wav': '10ac3a9127d6df90263afc85830668128b34cacfa1633a556945b62766652295',
+    'tim-clic-1.wav': 'bc81bfdf6ef8b176f6da9aebf0fddd2779c8436f32d521732846ea0eb837573f',
+    'tim-clic-2.wav': 'a57f23c59ae307198a7efd481c0d5d7333390024a23566c41f7c3b2dd3aa43da',
+    'tim-clic-3.wav': '964d9d8faceb8661bec462088586b48bc144d90a9647399c28c7ccb0355ac78f',
+    'tim-coge-1.wav': 'bc81bfdf6ef8b176f6da9aebf0fddd2779c8436f32d521732846ea0eb837573f',
+    'tim-coge-2.wav': 'a57f23c59ae307198a7efd481c0d5d7333390024a23566c41f7c3b2dd3aa43da',
+    'tim-coge-3.wav': '964d9d8faceb8661bec462088586b48bc144d90a9647399c28c7ccb0355ac78f',
+    'tim-doble-1.wav': 'bc81bfdf6ef8b176f6da9aebf0fddd2779c8436f32d521732846ea0eb837573f',
+    'tim-doble-2.wav': 'a57f23c59ae307198a7efd481c0d5d7333390024a23566c41f7c3b2dd3aa43da',
+    'tim-doble-3.wav': '964d9d8faceb8661bec462088586b48bc144d90a9647399c28c7ccb0355ac78f',
+    'tim-encima-1.wav': 'bc81bfdf6ef8b176f6da9aebf0fddd2779c8436f32d521732846ea0eb837573f',
+    'tim-encima-2.wav': 'a57f23c59ae307198a7efd481c0d5d7333390024a23566c41f7c3b2dd3aa43da',
+    'tim-encima-3.wav': '964d9d8faceb8661bec462088586b48bc144d90a9647399c28c7ccb0355ac78f',
     'tim-llega.wav': '577939f94c1b1fba1ecaf4a70463bb5e7ea3f80f69803674cbd507fec545ff91',
     'tim-salir.wav': '0c0962f56726d1e17eea9337b0c73f3604fd20b885e6425cdaf00a19e2264c82',
     'tim-sigue-1.wav': 'f3e114801912828270f8d1effea51f82638805ecd683fd4a1dbab2b5673accae',
     'tim-sigue-2.wav': 'e7a76c303b80236ed64e9a720373b1e94305f6c40d0bac8dc6b589851210de2b',
+    'tim-sigue-3.wav': 'a81e9b9ae20f0bf4f3dc1b1658b92f1882ab516e9f8909175bc02ac79b215f0e',
     'tim-tienda.wav': 'a81e9b9ae20f0bf4f3dc1b1658b92f1882ab516e9f8909175bc02ac79b215f0e',
 }
 SONIDOS_DIR = os.path.join(TIENDA_DIR, "sonidos")
@@ -20386,7 +20403,8 @@ def sonar(quien, papel, bucle=False):
         if not l:
             return None
         from PySide6.QtMultimedia import QSoundEffect
-        p = random.choice(l)
+        l = [x for x in l if x != _SONIDO_ULT.get(k)] or l          # [PACK265] no dos veces seguidas el mismo
+        p = _SONIDO_ULT[k] = random.choice(l)
         k_ = (p, os.path.getmtime(p))
         e = _SONIDOS.get(k_)
         if e is None:

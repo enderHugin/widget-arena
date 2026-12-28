@@ -1,3 +1,8 @@
+## Pack 265 · 2026-12-28
+- **Los pasos de Tim, en su sitio.** Suenan justo cuando pisa (antes iban por libre y más del triple de rápidos) y son golpes suaves y graves.
+- **Tim se ríe** con las tres risitas, al azar, cuando le haces clic, cuando le pasas el ratón por encima y cuando lo arrastras a otro sitio. Ya no pregunta «¿qué?».
+- Con **Ctrl + clic** contesta «sí», «voy» o «voy, sí».
+
 ## Pack 264 · 2026-12-28
 - **El árbol de Navidad se tuerce.** Con un clic se dobla y vuelve como un muelle, con doble clic se menea más, con el ratón encima se mece un poco y, cuando Tim se asoma, lo aparta. Los regalos de abajo no se mueven. En reposo solo se mueven las luces.
 - Si ya tenías el árbol, se cambia solo por el nuevo, en el mismo sitio y con tus opciones.

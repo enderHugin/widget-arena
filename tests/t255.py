@@ -49,7 +49,7 @@ wa._tienda_get = web
 p = wa.regalo_archivo(it['archivo'], it['sha256'])
 ok(p and p.startswith(wa.TIENDA_DIR) and ask[-1] == wa.UPDATE_BASE + 'regalos/arbol.wawidget', 'se baja de la web')
 h = wa.sonidos_traer('tim'); h.join(20)
-ok(len(wa.sonidos_de('tim', 'clic')) == 2 and len(wa.sonidos_de('tim', 'andar')) == 1 and wa.sonidos_traer('tim') is None, 'los sonidos, tambien, y una sola vez')
+ok(len(wa.sonidos_de('tim', 'clic')) == 3 and len(wa.sonidos_de('tim', 'andar')) == 4 and wa.sonidos_traer('tim') is None, 'los sonidos, tambien, y una sola vez')
 os.environ['WA_OFFLINE'] = '1'
 os.makedirs(wa.DATA_DIR + '/sonidos', exist_ok=True); shutil.copy(R + '/defaults/sonidos/tim-salir.wav', wa.DATA_DIR + '/sonidos/tim-clic.wav')
 ok([os.path.dirname(x) for x in wa.sonidos_de('tim', 'clic')] == [os.path.join(wa.DATA_DIR, 'sonidos')], 'el tuyo manda sobre el del programa')
@@ -106,8 +106,8 @@ m = mgr._build_tienda_menu(None); ok(not any('Conocer a Tim' in a.text() for a i
 
 # ---- los papeles de Tim suenan
 td = mgr.global_state[w]['template_data']; td['tienda'] = {'producto': 'tim', 'nombre': 'Tim'}; win.current_template_data = td
-suena.clear(); pet.state = 'idle'; pet.pending = None; win.anim_runtime(att='quieto', idx=0); pet.clicked('clic'); pet.state = 'idle'; win.anim_runtime(att='quieto', idx=0); pet.clicked('doble'); pet.suena('andar', True)
-ok([x[:2] for x in suena] == [('tim', 'clic'), ('tim', 'doble'), ('tim', 'andar')] and suena[-1][2], 'clic, doble clic y pasitos (%s)' % suena)
+suena.clear(); pet.state = 'idle'; pet.pending = None; win.anim_runtime(att='quieto', idx=0); pet.clicked('clic'); pet.state = 'idle'; win.anim_runtime(att='quieto', idx=0); pet.clicked('doble'); pet.suena('andar')
+ok([x[:2] for x in suena] == [('tim', 'clic'), ('tim', 'doble'), ('tim', 'andar')], 'clic, doble clic y pasitos (%s)' % suena)
 td.pop('tienda')
 # [PACK264] un arbol de una version anterior se cambia solo, en su sitio y con sus opciones
 n_, i_ = [x for x in win._l2_anim['att'] if x['name'] == 'asoma'][0]['count'], win._l2_anim

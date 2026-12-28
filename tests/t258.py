@@ -47,19 +47,19 @@ wa.tienda_compras_guardar({'tim': {'codigo': 'x'}}); suena.clear()
 menu()['Que se asome Tim ahora'].trigger()
 ok(win._l2_anim_att == 'asoma' and suena == [('tim', 'asoma')], 'se asoma cuando se le pide')
 b = lambda x: [os.path.basename(f) for f in wa.sonidos_de('tim', x)]
-ok(b('asoma') == ['tim-asoma.wav'] and b('tienda') == ['tim-tienda.wav'] and len(b('sigue')) == 2 and len(b('encima')) == 2, '[PACK263] la voz de Tim, en cada papel')
+ok(b('asoma') == ['tim-asoma.wav'] and b('tienda') == ['tim-tienda.wav'] and len(b('sigue')) == 3 and len(b('encima')) == 3 == len(b('coge')), '[PACK263] la voz de Tim, en cada papel')
 vz = wa.SONIDOS_WEB.pop('tim-asoma.wav'); wa._SONIDO_OK.clear()
 ok(b('asoma') == b('encima'), 'si no hubiera el de asomarse, el de encima')
 wa.SONIDOS_WEB['tim-asoma.wav'] = vz; wa._SONIDO_OK.clear()
 # una instalacion de antes: los chillidos viejos (mismo nombre u otro) no se usan, y se bajan los nuevos
-os.makedirs(D + '/viejo/defaults/sonidos'); shutil.copy(R + '/defaults/sonidos/tim-andar.wav', D + '/viejo/defaults/sonidos/')
+os.makedirs(D + '/viejo/defaults/sonidos'); shutil.copy(R + '/defaults/sonidos/tim-andar-1.wav', D + '/viejo/defaults/sonidos/')
 for f in ('tim-llega.wav', 'tim-clic-1.wav', 'tim-clic-3.wav'): open(D + '/viejo/defaults/sonidos/' + f, 'wb').write(b'RIFFviejo')
-app0, wa.APP_DIR = wa.APP_DIR, D + '/viejo'; os.makedirs(wa.SONIDOS_DIR, exist_ok=True); open(wa.SONIDOS_DIR + '/tim-doble.wav', 'wb').write(b'RIFFviejo')
-ok(b('llega') == [] and b('clic') == [] and b('doble') == [] and b('andar') == ['tim-andar.wav'], 'los viejos no suenan')
+app0, wa.APP_DIR = wa.APP_DIR, D + '/viejo'; os.makedirs(wa.SONIDOS_DIR, exist_ok=True); open(wa.SONIDOS_DIR + '/tim-doble-1.wav', 'wb').write(b'RIFFviejo')
+ok(b('llega') == [] and b('clic') == [] and b('doble') == [] and b('andar') == ['tim-andar-1.wav'], 'los viejos no suenan')
 off = os.environ.pop('WA_OFFLINE', None); ped = []
 get0, wa._tienda_get = wa._tienda_get, lambda u, lim: ped.append(u) or open(R + '/defaults/sonidos/' + u.rsplit('/', 1)[1], 'rb').read()
 wa.sonidos_traer('tim').join(20); wa._tienda_get = get0; os.environ['WA_OFFLINE'] = off or '1'
-ok(len(ped) == len(wa.SONIDOS_WEB) - 1 and b('llega') == ['tim-llega.wav'] and b('clic') == ['tim-clic-1.wav', 'tim-clic-2.wav'] and b('doble') == ['tim-doble.wav'], 'y se cambian por los nuevos')
+ok(len(ped) == len(wa.SONIDOS_WEB) - 1 and b('llega') == ['tim-llega.wav'] and len(b('clic')) == 3 == len(b('doble')), 'y se cambian por los nuevos')
 wa.APP_DIR = app0
 os.makedirs(wa.DATA_DIR + '/sonidos', exist_ok=True); shutil.copy(R + '/defaults/sonidos/tim-salir.wav', wa.DATA_DIR + '/sonidos/tim-asoma.wav')
 ok(os.path.basename(wa.sonidos_de('tim', 'asoma')[0]) == 'tim-asoma.wav', 'y cuando los tiene, los suyos')
@@ -101,7 +101,13 @@ raton(QEvent.MouseMove, Qt.LeftButton); ok(not win._is_link_dragging and win._po
 raton(QEvent.MouseButtonRelease, Qt.NoButton); ok(pet.state == 'sigue' and not win._sigue_btn, 'soltar el boton no lo para')
 settle(40)
 ok(win.pos().x() < x0 and win._l2_anim_att == 'rapidas' and win._l2_anim_rflip, 'camina hacia la izquierda (%d -> %d), mirando hacia alli' % (x0, win.pos().x()))
-ok(('arbol', 'andar') in suena and win._l2_anim_paso > 1, 'con pasos, y deprisa si esta lejos')
+ok(win._l2_anim_paso > 1, 'deprisa si esta lejos')
+# [PACK265] un paso por pisada
+suena.clear(); pet._paso_t = -1e9; n = [a for a in meta['att'] if a['name'] == 'rapidas'][0]['count']
+for i in range(n):
+    pet._paso_t = -1e9; pet._pisada(i)
+ok(suena == [('arbol', 'andar')] * 2, 'dos pasos en cada vuelta, cuando pisa')
+pet._paso_t = time.monotonic(); pet._pisada(0); ok(len(suena) == 2, 'nunca demasiado seguidos')
 Cur.p = QPoint(ag.right() - 5, c0.y()); x1 = win.pos().x(); settle(40)
 ok(win.pos().x() > x1 and not win._l2_anim_rflip, 'el puntero cambia de lado: se da la vuelta')
 Cur.p = QPoint(centro().x(), ag.top() + 10); y1 = win.pos().y(); settle(30)
@@ -123,4 +129,12 @@ for _ in range(2): raton(QEvent.MouseButtonPress, Qt.LeftButton); raton(QEvent.M
 settle(5); ok(not ocultar and pet.state == 'sigue', 'dos seguidos no preguntan si ocultar todo')
 raton(QEvent.MouseButtonPress, Qt.LeftButton, Qt.NoModifier); ok(pet.state == 'idle', 'cogerlo sin Ctrl: se para')
 raton(QEvent.MouseButtonRelease, Qt.NoButton, Qt.NoModifier)
+# llevarlo a un sitio: se rie
+win.move(300, 200); settle(3); suena.clear(); wa._SONIDO_T.clear()
+raton(QEvent.MouseButtonPress, Qt.LeftButton, Qt.NoModifier)
+q = QPointF(win.width() * .42, win.height() * .5); g = QPointF(win.mapToGlobal(q.toPoint()))
+for k in (12, 30, 60): win.mouseMoveEvent(QMouseEvent(QEvent.MouseMove, q + QPointF(k, 0), g + QPointF(k, 0), Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+ok(win._is_window_dragging and suena == [('arbol', 'coge')], 'al llevarlo a otro sitio se rie, una vez')
+raton(QEvent.MouseButtonRelease, Qt.NoButton, Qt.NoModifier)
+pet._pisada(0); ok(suena == [('arbol', 'coge')], 'arrastrado no suenan pasos')
 print('FIN OK')
