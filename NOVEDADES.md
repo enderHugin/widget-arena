@@ -1,3 +1,6 @@
+## Pack 266 · 2026-12-28
+- **Los pasos de Tim, grabados de verdad:** un «tuc» seco y corto en cada pisada, en lugar del golpe largo de antes.
+
 ## Pack 265 · 2026-12-28
 - **Los pasos de Tim, en su sitio.** Suenan justo cuando pisa (antes iban por libre y más del triple de rápidos) y son golpes suaves y graves.
 - **Tim se ríe** con las tres risitas, al azar, cuando le haces clic, cuando le pasas el ratón por encima y cuando lo arrastras a otro sitio. Ya no pregunta «¿qué?».
