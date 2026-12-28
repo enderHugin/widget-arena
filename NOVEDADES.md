@@ -1,3 +1,10 @@
+## Pack 262 · 2026-12-28
+- **Vuelve la lupa, como una malla que se deforma.** Cada widget se deforma con la misma malla que el mapa, así que su tamaño y su distancia a los demás crecen o se encogen juntos.
+  - Antes, cada widget se encogía para no perder su forma dentro del sitio que le tocaba, y por eso parecían más juntos o más separados de lo que están.
+  - Deshace el Pack 261, que había quitado la lupa del mapa de otro PC y de la página del móvil.
+- En el mapa de otro PC, el ratón sobre un widget va al punto exacto del widget, aunque la lupa lo esté deformando.
+- La página del móvil, igual: la lupa deforma como una malla, y se mueve con el dedo o el ratón, como antes del Pack 261.
+
 ## Pack 261 · 2026-12-28
 - **El mapa de tu otro PC ya no deforma: cada widget a su tamaño y a su distancia de verdad.** Antes, la lupa agrandaba lo que tenía cerca y encogía lo de alrededor, y los widgets parecían más juntos o más separados de lo que están.
   - Ahora todo va a la misma escala: al 100 % (lo de siempre), a su tamaño real.
