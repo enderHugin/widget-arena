@@ -61,7 +61,7 @@ ok(True, 'hacer sonar no rompe nada (ni sin tarjeta de sonido)')
 wa.REGALO_ARRANQUE = True
 w = mgr.regalo_poner('arbol'); settle(20)
 win = mgr.widgets[w]; pet = win._pet
-ok('regalo de Valivan' in osd[-1], 'dice de quien es')
+ok('Valivan te regala' in osd[-1], 'dice de quien es')
 ok(win.isVisible() and wa.anim_roles(win._l2_anim) == {'encima': 'rapidas', 'clic': 'ola', 'doble': 'todas'}, 'el arbol sale, con sus luces')
 ok(app.primaryScreen().availableGeometry().contains(win.frameGeometry().center()), 'dentro de la pantalla')
 i0 = win._l2_anim_idx; settle(40); ok(win._l2_anim_idx != i0, 'se mueven')

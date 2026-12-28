@@ -108,7 +108,7 @@ def main(out, base):
     if os.path.isfile(os.path.join(dl, 'instalar-arbol.sh')):            # el mismo, para el arbol de regalo
         t = DESKTOP_LINUX.replace('{url}', base + '/dl/instalar-arbol.sh').replace('# instalar-widget-arena.desktop', '# instalar-arbol.desktop')
         t = t.replace('Name=Instalar Widget Arena', 'Name=Instalar el árbol de Navidad').replace('Name[en]=Install Widget Arena', 'Name[en]=Install the Christmas tree')
-        t = t.replace('Comment=Instala o actualiza Widget Arena para tu usuario', 'Comment=Un regalo de Valivan (con Widget Arena)').replace('Comment[en]=Installs or updates Widget Arena for your user', 'Comment[en]=A gift from Valivan (with Widget Arena)')
+        t = t.replace('Comment=Instala o actualiza Widget Arena para tu usuario', 'Comment=Valivan te lo regala (con Widget Arena)').replace('Comment[en]=Installs or updates Widget Arena for your user', 'Comment[en]=A gift from Valivan (with Widget Arena)')
         with open(os.path.join(dl, 'instalar-arbol.desktop'), 'w', encoding='utf-8', newline='\n') as fh:
             fh.write(t)
     # sitemap (se envia a mano una vez a Search Console: <base>/sitemap.xml)

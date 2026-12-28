@@ -1,3 +1,6 @@
+## Pack 273 · 2026-12-28
+- El instalador del árbol dice ahora «Valivan te regala un árbol de Navidad».
+
 ## Pack 272 · 2026-12-28
 - **El árbol de Navidad es un regalo de Valivan,** y su página está en la tienda: https://valivan.shop/arbol
 - El primer día, el árbol está solo.

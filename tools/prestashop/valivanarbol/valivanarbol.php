@@ -20,13 +20,13 @@ class ValivanArbol extends Module
     {
         $this->name = 'valivanarbol';
         $this->tab = 'front_office_features';
-        $this->version = '1.1.1';
+        $this->version = '1.2.0';
         $this->author = 'Valivan';
         $this->need_instance = 0;
         $this->bootstrap = true;
         $this->controllers = array('arbol');
         parent::__construct();
-        $this->displayName = 'Un regalo de Valivan: el árbol de Navidad';
+        $this->displayName = 'Valivan te regala un árbol de Navidad';
         $this->description = 'La página para descargar el árbol de Navidad para el ordenador (/arbol) y un aviso en la portada.';
         $this->ps_versions_compliancy = array('min' => '1.6', 'max' => _PS_VERSION_);
     }
@@ -96,8 +96,8 @@ class ValivanArbol extends Module
         return '<div id="valivan-arbol" style="clear:both;margin:0 0 14px;border-radius:10px;background:#143338;overflow:hidden">'
             .'<a href="'.$u.'" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 26px;padding:10px 18px;color:#eef5f2;text-decoration:none">'
             .'<img src="'.Tools::safeOutput($this->img('arbol-quieto.png')).'" width="72" height="80" alt="" style="width:72px;height:80px;flex:none">'
-            .'<span style="flex:0 1 auto;min-width:200px;font-size:16px;line-height:1.4"><strong style="display:block;font-size:21px;line-height:1.25;color:#fff">Un regalo de Valivan</strong>'
-            .'Un árbol de Navidad para la pantalla de tu ordenador. Gratis.</span>'
+            .'<span style="flex:0 1 auto;min-width:200px;font-size:16px;line-height:1.4"><strong style="display:block;font-size:21px;line-height:1.25;color:#fff">Valivan te regala un árbol de Navidad</strong>'
+            .'Para la pantalla de tu ordenador, con las luces encendidas.</span>'
             .'<span style="background:#facc15;color:#2e2500;font-weight:bold;font-size:16px;line-height:1.3;border-radius:9px;padding:10px 20px">Ver el árbol</span></a></div>';
     }
 
@@ -119,7 +119,7 @@ class ValivanArbol extends Module
         foreach (array_keys(self::$sistemas) as $s) {
             $n[] = Tools::ucfirst($s).': <strong>'.(int)Configuration::getGlobalValue('VALIVAN_ARBOL_N_'.Tools::strtoupper($s)).'</strong>';
         }
-        return $html.'<form method="post" class="panel"><h3>Un regalo de Valivan</h3>'
+        return $html.'<form method="post" class="panel"><h3>Valivan te regala un árbol de Navidad</h3>'
             .'<p>La página: <a href="'.$u.'" target="_blank">'.$u.'</a></p><p>Descargas. '.implode(' · ', $n).'</p>'
             .'<p><label><input type="checkbox" name="va_portada" value="1"'.(Configuration::get('VALIVAN_ARBOL_PORTADA') ? ' checked' : '').'> '
             .'Avisar en la portada (solo del 1 de diciembre al 6 de enero)</label></p>'

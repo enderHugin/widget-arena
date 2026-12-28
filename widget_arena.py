@@ -17931,7 +17931,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 272                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 273                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -38669,7 +38669,7 @@ class WidgetManager(QObject):
             log_info("Regalo", "Puesto: %s" % rid)
             sonidos_traer('tim')
             if aviso:
-                self._osd("Un regalo de Valivan: haz clic en el \u00e1rbol" if REGALO_ARRANQUE else "%s: haz clic en \u00e9l" % it['nombre'], 4500)
+                self._osd("Valivan te regala este \u00e1rbol: haz clic en \u00e9l" if REGALO_ARRANQUE else "%s: haz clic en \u00e9l" % it['nombre'], 4500)
         return wid
 
     def tienda_canjear(self, codigo='', auto=False):
