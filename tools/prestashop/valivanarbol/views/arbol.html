@@ -19,10 +19,9 @@ main{min-height:calc(100vh - 56px);max-width:1480px;margin:0 auto;padding:20px 3
 .q{min-width:0}.q h2{font:700 clamp(20px,2vw,28px)/1.15 "WA Kalam","Segoe Print",cursive;text-align:center;margin:0 0 12px}
 .e{container-type:inline-size;border:10px solid #0a1a1d;border-radius:18px;background:#0a1a1d;box-shadow:0 18px 50px #0007}
 .d{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:8px;font:1.35cqw/1.3 "Segoe UI",system-ui,sans-serif;color:#1d2430}
-.d .fo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.d .no{opacity:0;transition:opacity .5s}.e[data-f=noche] .no{opacity:1}
+.d .fo{position:absolute;inset:0;background:radial-gradient(90% 120% at 100% 0,#8fd3e8 0,#8fd3e800 60%),radial-gradient(80% 110% at 0 100%,#2f7fb8 0,#2f7fb800 65%),radial-gradient(70% 90% at 75% 100%,#5fb7c9 0,#5fb7c900 70%),#4a9cc9}.d .no{background:radial-gradient(90% 120% at 100% 0,#2c6480 0,#2c648000 60%),radial-gradient(80% 110% at 0 100%,#0c2140 0,#0c214000 65%),radial-gradient(70% 90% at 75% 100%,#1f5066 0,#1f506600 70%),#173a5a}.d .no{opacity:0;transition:opacity .5s}.e[data-f=noche] .no{opacity:1}
 .w,.w .y,.w p,.u{transition:background .5s,color .5s}.e[data-f=noche] .w{background:#1c242e}.e[data-f=noche] .w .y{background:#28323e}.e[data-f=noche] .w p{background:#34404d!important}.e[data-f=noche] .w p:first-of-type{background:#51606f!important}.e[data-f=noche][data-so] .u{background:#0e151de6;color:#e6edf3}.e[data-f=noche][data-so=mac] .k{background:#0e151d80}
-.fd{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px;margin:16px auto 0}.dn{display:inline-flex;border:2px solid #45676c;border-radius:11px;overflow:hidden}.dn button{font-family:inherit;font-weight:600;font-size:16px;line-height:1.4;color:#c4d6d2;background:none;border:0;padding:10px 20px;cursor:pointer}.dn button[aria-pressed=true]{background:#eef5f2;color:#143338}.dn button:focus-visible{outline-offset:-5px}
-.fd a{display:inline-block;padding:10px 20px;border:2px solid #facc15;border-radius:11px;font-weight:700;text-decoration:none}.fd a:hover{background:#facc15;color:#2e2500}.d .z{position:absolute;right:3cqw;bottom:5.4cqw;width:18.5cqw;height:auto;cursor:pointer;transform-origin:42% 96%}
+.d .z{position:absolute;right:3cqw;bottom:5.4cqw;width:18.5cqw;height:auto;cursor:pointer;transform-origin:42% 96%}
 .w{position:absolute;left:15cqw;top:7.5cqw;width:45cqw;height:29cqw;background:#fdfdfd;border-radius:.8cqw;box-shadow:0 1.2cqw 3.5cqw #0006;overflow:hidden}
 .w .y{height:3cqw;background:#eceff2;display:flex;align-items:center;gap:.8cqw;padding:0 1.1cqw}.w .y i{width:1.05cqw;height:1.05cqw;border-radius:50%;background:#c3cad1}
 .w p{margin:0;max-width:none;height:1.05cqw;border-radius:1cqw;background:#e3e7eb;position:absolute;left:4cqw}
@@ -46,12 +45,11 @@ h1{font:700 clamp(38px,4.1vw,62px)/1.06 "WA Kalam","Segoe Print",cursive;margin:
 <body><main>
 <section class="q"><h2>Así queda en tu pantalla</h2>
 <div class="e" id="e" data-so="win"><div class="d" role="img" aria-label="Un escritorio de ordenador con el árbol de Navidad encendido abajo a la derecha">
-<img class="fo" src="{dia}" width="1600" height="900" alt=""><img class="fo no" src="{noche}" width="1600" height="900" alt="">
+<div class="fo"></div><div class="fo no"></div>
 <div class="w"><div class="y"><i></i><i></i><i></i></div><p style="top:6cqw;width:20cqw;height:1.8cqw;background:#cfd6dc"></p><p style="top:10cqw;width:36cqw"></p><p style="top:12.4cqw;width:34cqw"></p><p style="top:14.8cqw;width:37cqw"></p><p style="top:17.2cqw;width:22cqw"></p><p style="top:21cqw;width:35cqw"></p><p style="top:23.4cqw;width:29cqw"></p></div>
 <div class="u"><span class="b2">Archivo Edición Ver Ventana</span><span id="hr">18:30</span></div><div class="k"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <picture><source srcset="{quieto}" media="(prefers-reduced-motion: reduce)"><img class="z" id="z" src="{arbol}" width="330" height="368" alt=""></picture>
-</div></div>
-<div class="fd"><div class="dn" role="group" aria-label="Fondo"><button type="button" data-f="dia" aria-pressed="true">Día</button><button type="button" data-f="noche" aria-pressed="false">Noche</button></div><a id="fd" href="{dia4k}" data-dia="{dia4k}" data-noche="{noche4k}" download="fondo-valivan-dia.jpg">Descargar este fondo</a></div></section>
+</div></div></section>
 <div class="t" id="t"><picture><source srcset="{quieto}" media="(prefers-reduced-motion: reduce)"><img class="a" src="{arbol}" width="330" height="368" alt="Árbol de Navidad con luces de colores, lazos, campanas y regalos"></picture></div>
 <div class="x"><p class="l"><a class="v" href="{tienda}"><img src="{logo}" alt="Valivan"></a> <span>te regala</span></p>
 <h1>un árbol de Navidad</h1>
@@ -81,9 +79,7 @@ h1{font:700 clamp(38px,4.1vw,62px)/1.06 "WA Kalam","Segoe Print",cursive;margin:
     pon(/Macintosh/.test(u) ? "mac" : /Linux|X11/.test(u) ? "linux" : "win");
   }
   [document.getElementById("t"), document.getElementById("z")].forEach(function (t) { t.addEventListener("click", function () { t.classList.remove("m"); void t.offsetWidth; t.classList.add("m"); }); });
-  var fd = document.getElementById("fd"), B = document.querySelectorAll(".dn button");
-  function fondo(f) { e.dataset.f = f; B.forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.f === f); }); fd.href = fd.dataset[f]; fd.download = "fondo-valivan-" + f + ".jpg"; }
-  B.forEach(function (x) { x.addEventListener("click", function () { fondo(x.dataset.f); }); }); if (matchMedia("(prefers-color-scheme: dark)").matches) fondo("noche");
+  if (matchMedia("(prefers-color-scheme: dark)").matches) e.dataset.f = "noche";
   function hora() { var d = new Date(); document.getElementById("hr").textContent = d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2); } hora(); setInterval(hora, 20000);
 })();
 </script></body></html>

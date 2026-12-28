@@ -1,12 +1,11 @@
-## Pack 276 · 2026-12-28
-- El tamaño (pequeño, mediano o grande) se elige solo en el árbol de Navidad: Tim se queda como es.
+## Pack 277 · 2026-12-28
+- El árbol de Navidad vuelve a tener un solo tamaño. Si lo pusiste más grande: clic derecho > Animación > Tamaño > Pequeño.
 
 ## Pack 275 · 2026-12-28
 - **Árbol de Navidad:** la sorpresa llega antes, a los pocos minutos de ponerlo.
 
 ## Pack 274 · 2026-12-28
-- **Árbol de Navidad pequeño, mediano o grande:** clic derecho > Animación > Tamaño. Crece sin moverse del suelo.
-- **El árbol de Navidad, con más detalle:** en grande se ve nítido. El que ya tengas se cambia solo, en su sitio.
+- **El árbol de Navidad, con más detalle.** El que ya tengas se cambia solo, en su sitio.
 
 ## Pack 273 · 2026-12-28
 - El instalador del árbol dice ahora «Valivan te regala un árbol de Navidad».
