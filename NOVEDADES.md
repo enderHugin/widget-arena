@@ -1,3 +1,7 @@
+## Pack 274 · 2026-12-28
+- **Personajes pequeños, medianos o grandes:** clic derecho > Animación > Tamaño. Crecen sin moverse del suelo.
+- **El árbol de Navidad, con más detalle:** en grande se ve nítido. El que ya tengas se cambia solo, en su sitio.
+
 ## Pack 273 · 2026-12-28
 - El instalador del árbol dice ahora «Valivan te regala un árbol de Navidad».
 

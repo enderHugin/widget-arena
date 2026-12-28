@@ -3264,6 +3264,7 @@ ANIM_KEY = "WidgetArenaAnim"
 ANIM_EXT = ".anim.png"
 ANIM_DEFAULT_FPS = 12.0
 ANIM_MAX_PX = 24 * 1000 * 1000            # pixeles de la hoja como mucho: si no caben, se reducen todos los fotogramas por igual
+ANIM_TALLAS = ((1.0, "Peque\u00f1o"), (1.5, "Mediano"), (2.0, "Grande"))          # [PACK274] veces el tamano con el que viene
 ANIM_MAX_SIDE = 16000
 ANIM_IDLE_NAMES = ('quieto', 'parado', 'reposo', 'idle', 'stand', 'base')
 ANIM_IMG_EXT = ('.png', '.webp', '.gif', '.jpg', '.jpeg', '.bmp')
@@ -17931,7 +17932,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 273                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 274                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20242,7 +20243,7 @@ def wa_canjear_args(argv=None):
 # en el abre su pagina en la tienda. El archivo viene con el programa (defaults/regalos) o, en una instalacion de antes, se baja de la
 # web; en los dos casos se comprueba su huella.
 REGALOS = {'arbol': {'nombre': "\u00c1rbol de Navidad", 'archivo': 'arbol.wawidget',
-                     'sha256': 'cb0858ab4488b34b4be8ccc16ee7588019bd6b2aba617c78ff90f8977e5927ac', 'version': 6}}
+                     'sha256': '86e90b33879877f3e5fba539e074d1e8228126e1e554c02e02bfcd294210d756', 'version': 7}}
 REGALO_TIM_URL = "https://enderhugin.github.io/widget-arena/tim/"          # lleva a la tienda (asi se puede cambiar el destino sin tocar el programa)
 REGALO_TIM_ATT = 'asoma'                 # la actitud en la que sale Tim
 REGALO_TIM_ZONA = (0.60, 0.62)           # Tim: a la derecha de esta fraccion del ancho y por debajo de esta del alto
@@ -38285,6 +38286,61 @@ class WidgetManager(QObject):
             self.save_global_state()
         return win.anim_apply(kw) if win is not None else False
 
+    # ---- [PACK274] tamano de un personaje: pequeno (el suyo), mediano o grande
+    def _anim_base(self, td):
+        """(ancho, alto) de la capa 2 con el tamano con el que vino el personaje, o None."""
+        l2 = td.get('layer2') or {}
+        b, g = (l2.get('anim') or {}).get('base'), l2.get('geometry') or {}
+        try:
+            w, h = (float(b[0]), float(b[1])) if isinstance(b, (list, tuple)) and len(b) == 2 else (float(g['w']), float(g['h']))
+        except (KeyError, TypeError, ValueError):
+            return None
+        return (w, h) if w >= 1 and h >= 1 else None
+
+    def anim_talla(self, widget_id):
+        """Cuantas veces su tamano de origen (1.0 = pequeno), o None."""
+        td = (self.global_state.get(widget_id) or {}).get('template_data') or {}
+        b, g = self._anim_base(td), (td.get('layer2') or {}).get('geometry') or {}
+        try:
+            return float(g['w']) / b[0]
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def anim_talla_poner(self, widget_id, veces):
+        """Cambia el tamano con los pies quietos en su sitio y sin salirse de la pantalla. La hoja se lee otra vez a la escala que toque."""
+        st, win = self.global_state.get(widget_id), self.widgets.get(widget_id)
+        td = st.get('template_data') if isinstance(st, dict) else None
+        b = self._anim_base(td) if isinstance(td, dict) else None
+        if b is None or win is None:
+            return False
+        if win._pet is not None and win._pet.walk is not None:          # a medio paseo: se queda donde esta
+            win._pet.stop()
+        antes = win.geometry()
+        tds = [td] + ([win.current_template_data] if win.current_template_data is not td else [])
+        g0 = dict((td.get('layer2') or {}).get('geometry') or {})
+        k = b[0] * veces / float(g0['w'])
+        for t in tds:
+            l2 = t.setdefault('layer2', {})
+            a = dict(l2.get('anim') or {}) if isinstance(l2.get('anim'), dict) else {}
+            a['base'] = [round(b[0]), round(b[1])]
+            l2['anim'] = a
+            g1 = (t.get('layer1') or {}).get('geometry')
+            if isinstance(g1, dict) and g1.get('w') and g1.get('h'):
+                g1.update(w=max(1, round(g1['w'] * k)), h=max(1, round(g1['h'] * k)))
+            l2['geometry'] = dict(g0, w=round(b[0] * veces), h=round(b[1] * veces))
+        win.load_template_data(win.current_template_data)
+        ya = win.geometry()
+        x, y = antes.center().x() - ya.width() // 2, antes.bottom() + 1 - ya.height()
+        scr = QGuiApplication.screenAt(antes.center()) or win.screen() or QGuiApplication.primaryScreen()
+        ag = scr.availableGeometry()
+        x = max(ag.left(), min(x, ag.right() + 1 - ya.width()))
+        y = max(ag.top(), min(y, ag.bottom() + 1 - ya.height()))
+        win.move(x, y)
+        for t in tds:
+            t.setdefault('geometry', {}).update(x=x, y=y)
+        self.save_global_state()
+        return True
+
     def _anim_menu(self, parent_menu, widget_id, meta, ld):
         """Submenu Animacion del widget: actitud, pausa, velocidad, espejo y pausa general."""
         st = ld.get('anim') if isinstance(ld.get('anim'), dict) else {}
@@ -38333,6 +38389,16 @@ class WidgetManager(QObject):
             act.triggered.connect(lambda _c=False, v_=v: self.anim_set(widget_id, speed=v_))
             sp_m.addAction(act)
         am.addMenu(sp_m)
+        tm = QMenu("Tama\u00f1o", am)                       # [PACK274]
+        g4, cur_t = QActionGroup(tm), self.anim_talla(widget_id)
+        for f_, t in ANIM_TALLAS:
+            act = QAction(t, tm)
+            act.setCheckable(True)
+            act.setChecked(cur_t is not None and abs(cur_t - f_) < 0.03)
+            g4.addAction(act)
+            act.triggered.connect(lambda _c=False, v_=f_: self.anim_talla_poner(widget_id, v_))
+            tm.addAction(act)
+        am.addMenu(tm)
         roles = anim_roles(meta)                           # [PACK220] comportamiento
         am.addSeparator()
         for key, txt, need, tip in (('eyes', "Mirar al rat\u00f3n", ('mirar',), "Necesita una actitud con el papel \u00abMirar al rat\u00f3n\u00bb"),
@@ -38565,7 +38631,7 @@ class WidgetManager(QObject):
         c.triggered.connect(lambda _c=False: self.tienda_canjear())
         m.addAction(c)
         m.addSeparator()
-        g = QAction("Poner el \u00e1rbol de Navidad (gratis)", self)          # [PACK255]
+        g = QAction("Poner el \u00e1rbol de Navidad (un regalo)", self)          # [PACK255]
         g.setToolTip("Un \u00e1rbol de regalo con luces que se encienden por turnos: haz clic, doble clic o pasa el rat\u00f3n por encima")
         g.triggered.connect(lambda _c=False: self.regalo_poner('arbol'))
         m.addAction(g)
@@ -38624,7 +38690,8 @@ class WidgetManager(QObject):
                     if regalo_archivo(it['archivo'], it['sha256']) is None:          # [PACK264] sin el nuevo a mano, se queda el que hay
                         return w
                     ant = st.get('template_data') or {}
-                    sitio = (dict(ant.get('geometry') or {}), dict((ant.get('layer2') or {}).get('anim') or {}), st.get('always_on_top', True), (ant.get('regalo') or {}).get('desde', 0))
+                    sitio = (dict(ant.get('geometry') or {}), dict((ant.get('layer2') or {}).get('anim') or {}), st.get('always_on_top', True), (ant.get('regalo') or {}).get('desde', 0),
+                             {c: dict((ant.get(c) or {}).get('geometry') or {}) for c in ('layer1', 'layer2')})          # [PACK274] y su tamano
                     self.remove_widget(w)
                     break
                 if self.widgets.get(w) is not None:
@@ -38661,7 +38728,10 @@ class WidgetManager(QObject):
             td['regalo']['desde'] = int(time.time()) if sitio is None else sitio[3]          # [PACK272] cuando se puso
         if sitio is not None:                              # [PACK264] en el mismo sitio y con tus opciones
             td['geometry'].update({k: sitio[0][k] for k in ('x', 'y') if k in sitio[0]})
-            td['layer2'].setdefault('anim', {}).update({k: v for k, v in sitio[1].items() if k in ('sound', 'react', 'eyes', 'speed', 'flip')})
+            td['layer2'].setdefault('anim', {}).update({k: v for k, v in sitio[1].items() if k in ('sound', 'react', 'eyes', 'speed', 'flip', 'base')})
+            for c, g_ in sitio[4].items():                 # [PACK274]
+                if g_.get('w') and g_.get('h') and isinstance(td.get(c), dict):
+                    td[c].setdefault('geometry', {}).update(w=g_['w'], h=g_['h'])
         wid = self.add_new_widget(state={"enabled": True, "always_on_top": self._default_always_on_top() if sitio is None else sitio[2], "template_name": "",
                                          "custom_name": it['nombre'], "template_data": td})
         if wid and self.widgets.get(wid) is not None:
