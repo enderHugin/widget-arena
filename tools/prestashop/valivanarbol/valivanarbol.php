@@ -11,7 +11,7 @@ class ValivanArbol extends Module
 {
     /** sistema => archivo que recibe quien lo descarga (en views/descargas estan como <sistema>.dat) */
     public static $sistemas = array(
-        'windows' => 'instalar-arbol.cmd',
+        'windows' => 'instalar-arbol.exe',
         'mac' => 'instalar-arbol-macos.zip',
         'linux' => 'instalar-arbol.desktop',
     );
@@ -20,7 +20,7 @@ class ValivanArbol extends Module
     {
         $this->name = 'valivanarbol';
         $this->tab = 'front_office_features';
-        $this->version = '1.2.0';
+        $this->version = '1.3.0';
         $this->author = 'Valivan';
         $this->need_instance = 0;
         $this->bootstrap = true;
