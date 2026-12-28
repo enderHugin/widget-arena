@@ -1,3 +1,6 @@
+## Pack 268 · 2026-12-28
+- **Los pasos de Tim, de ratón de verdad:** más pequeños, más cortos y apenas se oyen.
+
 ## Pack 267 · 2026-12-28
 - **Los pasos de Tim, mucho más bajitos:** son los de un ratón.
 
