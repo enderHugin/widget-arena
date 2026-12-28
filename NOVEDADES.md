@@ -1,3 +1,6 @@
+## Pack 270 · 2026-12-28
+- **Los pasos de Tim, al volumen con el que se grabaron:** casi no se oyen.
+
 ## Pack 269 · 2026-12-28
 - **Los pasos de Tim, otra vez los grabados,** tal cual y muy bajitos.
 
