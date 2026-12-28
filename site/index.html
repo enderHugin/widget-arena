@@ -244,12 +244,11 @@
   .comm ul { margin: 12px 0 18px; padding-left: 20px; color: var(--muted); max-width: 40em; }
   .comm li { margin: 5px 0; }
 
-  /* personajes: el arbol gratis y Tim */
-  .pets { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 22px; margin-top: 24px; }
+  /* el arbol de Navidad */
+  .pets { display: grid; grid-template-columns: minmax(0, 44rem); gap: 22px; margin-top: 24px; }
   .pet { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 24px 26px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 26px; align-items: center; }
   .pet h3 { margin: 0 0 6px; } .pet p { margin: 0 0 14px; color: var(--muted); }
   .pet img { display: block; width: 200px; height: auto; }
-  .pet.tim { grid-template-columns: minmax(0, 1fr); align-content: center; } .pet.tim img { width: 120px; }
 
   /* instalar */
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; counter-reset: s; padding: 0; margin: 22px 0 0; list-style: none; border-top: 1px solid var(--line); }
@@ -373,22 +372,14 @@
 
 <div class="wrap">
   <section class="block" id="pets">
-    <h2 data-i="h_pets">Personajes que viven en tu escritorio</h2>
+    <h2 data-i="h_pets">Un árbol para tu escritorio</h2>
     <div class="pets">
       <div class="pet">
         <picture><source srcset="img/arbol-quieto.png" media="(prefers-reduced-motion: reduce)"><img src="img/arbol.webp" width="330" height="368" loading="lazy" alt="Árbol de Navidad con luces de colores, lazos, campanas y regalos"></picture>
         <div>
-          <h3 data-i="arbol_t">El árbol de Navidad, gratis</h3>
+          <h3 data-i="arbol_t">El árbol de Navidad</h3>
           <p data-i="arbol_p">Sus luces de colores se encienden por turnos. Te lo regala Valivan. Si ya tienes Widget Arena: icono junto al reloj › Tienda de widgets › Poner el árbol de Navidad.</p>
           <a class="btn2" id="cta2" href="https://valivan.shop/arbol" data-i="arbol_b">Instalar el árbol</a>
-        </div>
-      </div>
-      <div class="pet tim">
-        <img src="img/tim.png" width="300" height="300" loading="lazy" alt="Tim, un ratón gris con jersey de rayas">
-        <div>
-          <h3 data-i="tim_t">¿Te funciona? Llévate a Tim</h3>
-          <p data-i="tim_p">Te sigue con la mirada, chilla, salta y, con Ctrl + clic, camina hacia tu puntero. Es de pago y se añade con un código.</p>
-          <a class="btn2" id="btim" href="tim/" target="_blank" rel="noopener" data-i="tim_b">Conocer a Tim</a>
         </div>
       </div>
     </div>
@@ -579,9 +570,8 @@
       h_share: "Llévatelo a otro equipo o compártelo",
       p_share: "Lo que creas (widgets, sets enlazados, formas de papel, marcos, packs) se guarda en un archivo comprimido con sus imágenes dentro. Se abre arrastrándolo a la ventana «Guardar y cargar» (menú del icono de la bandeja) o con «Cargar un archivo»: el programa averigua qué es.",
       b_example: "Descargar un pack de ejemplo",
-      h_pets: "Personajes que viven en tu escritorio", arbol_t: "El árbol de Navidad, gratis", arbol_b: "Instalar el árbol",
+      h_pets: "Un árbol para tu escritorio", arbol_t: "El árbol de Navidad", arbol_b: "Instalar el árbol",
       arbol_p: "Sus luces de colores se encienden por turnos. Te lo regala Valivan. Si ya tienes Widget Arena: icono junto al reloj › Tienda de widgets › Poner el árbol de Navidad.",
-      tim_t: "¿Te funciona? Llévate a Tim", tim_p: "Te sigue con la mirada, chilla, salta y, con Ctrl + clic, camina hacia tu puntero. Es de pago y se añade con un código.", tim_b: "Conocer a Tim",
       h_comm: "Galería: en preparación",
       p_comm: "Muestra a todos tu talento: comparte lo que hayas creado (un widget, un escritorio, un marco, lo que sea), explora y puntúa lo de otras personas y compite por el premio al mejor diseño semanal (participando por 1 €).",
       c1: "Cada envío se revisa antes de publicarse.",
@@ -653,9 +643,8 @@
       h_share: "Take it to another computer or share it",
       p_share: "What you create (widgets, linked sets, paper shapes, frames, packs) is saved in a compressed file with its images inside. Open it by dragging it onto the “Save and load” window (tray icon menu) or with “Load a file”: the program works out what it is.",
       b_example: "Download an example pack",
-      h_pets: "Characters that live on your desktop", arbol_t: "The Christmas tree, free", arbol_b: "Get the tree",
+      h_pets: "A tree for your desktop", arbol_t: "The Christmas tree", arbol_b: "Get the tree",
       arbol_p: "Its coloured lights take turns. A gift from Valivan. Already have Widget Arena? Tray icon › Tienda de widgets › Poner el árbol de Navidad.",
-      tim_t: "Does it work for you? Get Tim", tim_p: "He follows your mouse with his eyes, jumps and, with Ctrl + click, walks towards your pointer. He is a paid extra, added with a code. The shop is in Spanish.", tim_b: "Meet Tim",
       h_comm: "Gallery: coming soon",
       p_comm: "Show everyone your talent: share what you have made (a widget, a desktop, a frame, anything), explore and rate other people's work, and compete for the best design of the week (entry for €1).",
       c1: "Every submission is reviewed before it is published.",
@@ -1042,7 +1031,6 @@
     paintCounts();
     hero.fit(); tree.fit();
   }
-  $("#btim").addEventListener("click", function () { track("tim-desde-la-web"); });
   $("#lang").addEventListener("click", function () { lang = lang === "es" ? "en" : "es"; try { localStorage.setItem("wa-lang", lang); } catch (e) {} render(); });
   $$("#tabs button").forEach(function (b) { b.addEventListener("click", function () { shown = b.getAttribute("data-os"); render(); }); });
   render();
