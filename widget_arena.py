@@ -17929,7 +17929,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 270                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 271                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20240,7 +20240,7 @@ def wa_canjear_args(argv=None):
 # en el abre su pagina en la tienda. El archivo viene con el programa (defaults/regalos) o, en una instalacion de antes, se baja de la
 # web; en los dos casos se comprueba su huella.
 REGALOS = {'arbol': {'nombre': "\u00c1rbol de Navidad", 'archivo': 'arbol.wawidget',
-                     'sha256': '185e482c6b22030abd5ab4ae79942ccc9d73a87f461c1154b373570253c99e86', 'version': 4}}
+                     'sha256': 'bfcf0ce74c48ce09d595650675bc167865afeda014d3235d4273d4e41f2b75d8', 'version': 5}}
 REGALO_TIM_URL = "https://enderhugin.github.io/widget-arena/tim/"          # lleva a la tienda (asi se puede cambiar el destino sin tocar el programa)
 REGALO_TIM_ATT = 'asoma'                 # la actitud en la que sale Tim
 REGALO_TIM_ZONA = (0.60, 0.62)           # Tim: a la derecha de esta fraccion del ancho y por debajo de esta del alto

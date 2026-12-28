@@ -1,0 +1,35 @@
+# mac.yml
+name: Probar en un Mac
+# Instala "Instalar el arbol" publicado en la web en un Mac de verdad (los de GitHub), lo abre y guarda capturas y registros.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/mac.yml']
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Instalar
+        run: |
+          sw_vers; uname -m
+          mkdir -p /tmp/a && cd /tmp/a
+          curl -fsSLO https://enderhugin.github.io/widget-arena/dl/instalar-arbol-macos.zip
+          unzip -o instalar-arbol-macos.zip && ls -la
+          bash "$(ls *.command | head -1)" 2>&1 | tee /tmp/a/instalar.txt
+      - name: Mirar
+        if: always()
+        run: |
+          cd /tmp/a
+          for s in 20 15 25 60; do sleep $s; n=$((n+1)); screencapture -x captura-$n.png || echo "sin captura"; done
+          ps aux | grep -i "widget" | grep -v grep | tee procesos.txt
+          ls -la "$HOME/Applications" "$HOME/Library/Application Support/WidgetArena" || true
+          find "$HOME/Library" "$HOME/.local" -name "widget_arena_app_debug.log" -o -name "widget_arena_crash.log" -o -name "lanzador*.log" 2>/dev/null | while read f; do cp "$f" "./$(basename "$f")"; done
+          tail -60 widget_arena_app_debug.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: /tmp/a/*
