@@ -67,13 +67,13 @@ ok(app.primaryScreen().availableGeometry().contains(win.frameGeometry().center()
 i0 = win._l2_anim_idx; settle(40); ok(win._l2_anim_idx != i0, 'se mueven')
 ok(mgr.regalo_poner('arbol') == w and 'ya estaba' in osd[-1], 'pedirlo otra vez no pone dos')
 
-# ---- el primer dia, solo; al dia siguiente, Tim
+# ---- al principio, solo; a los dos minutos, Tim [PACK275]
 rg = win.current_template_data['regalo']; hoy = time.mktime((2026, 12, 28, 18, 0, 0, 0, 0, -1))
 ok(abs(mgr.global_state[w]['template_data']['regalo'].get('desde', 0) - time.time()) < 60, 'se apunta cuando se puso')
 T = lambda d, h: wa.regalo_toca_tim({'regalo': {'id': 'arbol', 'desde': d}}, h)
-ok(not T(hoy, hoy + 3600) and not T(hoy + 5.5 * 3600, hoy + 7 * 3600) and T(hoy, hoy + 16 * 3600) and wa.regalo_toca_tim({'regalo': {'id': 'arbol'}}), 'Tim, al dia siguiente (y no a los diez minutos si se puso de noche)')
+ok(not T(hoy, hoy) and not T(hoy, hoy + 100) and T(hoy, hoy + 130) and T(hoy, hoy - 500) and wa.regalo_toca_tim({'regalo': {'id': 'arbol'}}), 'Tim, a los dos minutos')
 pet._tim_t = 0; pet._poll(); m = mgr._build_tienda_menu(None)
-ok(win._l2_anim_att != 'asoma' and not any('Tim' in a.text() for a in m.actions()), 'el primer dia no sale ni se le nombra')
+ok(win._l2_anim_att != 'asoma' and not any('Tim' in a.text() for a in m.actions()), 'recien puesto no sale ni se le nombra')
 for x in (win.current_template_data, mgr.global_state[w]['template_data']): x['regalo']['desde'] = 0
 
 # ---- Tim se asoma y se va

@@ -4610,7 +4610,7 @@ class _AnimPet(QObject):
         w = self.w
         if REGALO_TIM_ATT not in [a['name'] for a in w._l2_anim.get('att') or []] or not regalo_de(w.current_template_data):
             return
-        if not regalo_toca_tim(w.current_template_data) and not self._tim_fuera():          # [PACK272] el primer dia, el arbol solo
+        if not regalo_toca_tim(w.current_template_data) and not self._tim_fuera():          # [PACK272] al principio, el arbol solo
             return
         if self._tim_fuera(cur):
             if not getattr(self, '_tim_dicho', False):
@@ -4631,6 +4631,7 @@ class _AnimPet(QObject):
             self._react(REGALO_TIM_ATT)
             if not getattr(w.manager, '_tim_saludo', False):          # solo la primera vez suena
                 w.manager._tim_saludo = True
+                QTimer.singleShot(8000, w.manager.build_tray_menu)          # [PACK275] ya se puede decir quien es: "Conocer a Tim..."
                 if ((w.current_template_data.get('layer2') or {}).get('anim') or {}).get('sound', True) is not False:
                     sonar('tim', 'asoma')
 
@@ -17932,7 +17933,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 274                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 275                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20248,6 +20249,7 @@ REGALO_TIM_URL = "https://enderhugin.github.io/widget-arena/tim/"          # lle
 REGALO_TIM_ATT = 'asoma'                 # la actitud en la que sale Tim
 REGALO_TIM_ZONA = (0.60, 0.62)           # Tim: a la derecha de esta fraccion del ancho y por debajo de esta del alto
 REGALO_TIM_CADA = (50.0, 110.0)          # cada cuantos segundos se asoma
+REGALO_TIM_ESPERA = 120.0                # [PACK275] segundos que el arbol esta solo al principio
 REGALO_ARRANQUE = False                  # [PACK257] este arranque lo ha abierto "Instalar el arbol"
 
 
@@ -20265,13 +20267,14 @@ def regalo_de(td):
 
 
 def regalo_toca_tim(td, ahora=None):
-    """[PACK272] Tim no sale el primer dia: el arbol se queda solo, y Tim aparece al dia siguiente de ponerlo (y pasadas al menos 6 horas)."""
+    """[PACK272] Al principio, el arbol solo. [PACK275] Tim se asoma a los dos minutos de ponerlo (antes, al dia siguiente: quien quitaba
+    el arbol el primer dia no llegaba a verlo). Si el reloj va hacia atras, se da por pasado."""
     try:
         t = float(((td or {}).get('regalo') or {}).get('desde') or 0)
     except (TypeError, ValueError):
         t = 0.0
     n = time.time() if ahora is None else ahora
-    return n - t >= 6 * 3600 and time.localtime(n)[:3] != time.localtime(t)[:3]
+    return not 0 <= n - t < REGALO_TIM_ESPERA
 
 
 def regalo_archivo(nombre, sha, red=True):
