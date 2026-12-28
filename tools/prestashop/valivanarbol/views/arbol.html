@@ -31,7 +31,7 @@ h1{font:700 clamp(40px,5.6vw,64px)/1.08 "WA Kalam","Segoe Print",cursive;margin:
 <p>Se queda en la pantalla con las luces encendidas, y si le haces clic, hace más cosas.</p>
 <a class="b" id="b" href="{win}" download>Instalar el árbol</a>
 <p class="o" id="o"><a href="{win}" download data-s="win">Windows</a><a href="{mac}" download data-s="mac">Mac</a><a href="{linux}" download data-s="linux">Linux</a></p>
-<p class="s" id="n">Para Windows 10 y 11, macOS 12 o posterior y Linux. Es gratis, tarda unos minutos y necesita 1,6 GB libres.</p></div>
+<p class="s" id="n">Tarda unos minutos y ocupa 1,6 GB.</p></div>
 </main>
 <footer><a href="{tienda}">valivan.shop</a> · Funciona con Widget Arena, incluido en la instalación</footer>
 <script>
@@ -44,9 +44,9 @@ h1{font:700 clamp(40px,5.6vw,64px)/1.08 "WA Kalam","Segoe Print",cursive;margin:
     document.getElementById("o").remove();
   } else {
     var T = {
-      win: "Para Windows 10 y 11. Descarga el archivo, ábrelo y pulsa Instalar. Tarda unos minutos y necesita 1,6 GB libres. Si Windows avisa de que no lo conoce: <b>Más información › Ejecutar de todas formas</b>.",
-      mac: "Para macOS 12 o posterior. Abre el archivo descargado y haz doble clic en <b>Instalar el árbol de Navidad</b>. Si macOS no te deja: <b>Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente</b>. Tarda unos minutos.",
-      linux: "Para Linux. Abre el archivo descargado; si tu escritorio pregunta, dale permiso para ejecutarse (clic derecho › Propiedades › Permisos). Tarda unos minutos."
+      win: "Tarda unos minutos y ocupa 1,6 GB. Si Windows avisa: <b>Más información › Ejecutar de todas formas</b>.",
+      mac: "Abre el archivo descargado y haz doble clic en <b>Instalar el árbol de Navidad</b>. Si macOS no te deja: <b>Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente</b>. Tarda unos minutos.",
+      linux: "Abre el archivo descargado; si tu escritorio pregunta, dale permiso para ejecutarse (clic derecho › Propiedades › Permisos). Tarda unos minutos."
     }, L = document.querySelectorAll("#o a");
     var pon = function (k) { L.forEach(function (a) { if (a.dataset.s === k) { a.setAttribute("aria-current", "true"); b.href = a.getAttribute("href"); } else a.removeAttribute("aria-current"); }); n.innerHTML = T[k]; };
     L.forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); pon(a.dataset.s); }); });
