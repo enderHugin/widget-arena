@@ -17929,7 +17929,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 266                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 267                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20296,7 +20296,7 @@ def regalo_temporada(d=None):
 
 # [PACK257] Sonidos de los personajes: defaults/sonidos/<personaje>-<papel>[-N].wav (con varios, uno al azar). Un .wav con el mismo nombre
 # en la carpeta "sonidos" de tus datos manda sobre el del programa.
-SONIDO_VOL = {'clic': 0.55, 'doble': 0.55, 'encima': 0.30, 'salir': 0.30, 'andar': 0.60, 'llega': 0.60, 'asoma': 0.45, 'tienda': 0.60,
+SONIDO_VOL = {'clic': 0.55, 'doble': 0.55, 'encima': 0.30, 'salir': 0.30, 'andar': 0.07, 'llega': 0.60, 'asoma': 0.45, 'tienda': 0.60,
               'sigue': 0.50, 'coge': 0.45}
 SONIDO_SINO = {'asoma': 'encima', 'tienda': 'clic'}      # [PACK258] mientras no tenga el suyo, suena este
 SONIDO_PAUSA = {'encima': 8.0, 'salir': 12.0, 'coge': 4.0}          # segundos como minimo entre dos iguales (que no canse)

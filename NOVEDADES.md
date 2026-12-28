@@ -1,3 +1,6 @@
+## Pack 267 · 2026-12-28
+- **Los pasos de Tim, mucho más bajitos:** son los de un ratón.
+
 ## Pack 266 · 2026-12-28
 - **Los pasos de Tim, grabados de verdad:** un «tuc» seco y corto en cada pisada, en lugar del golpe largo de antes.
 
