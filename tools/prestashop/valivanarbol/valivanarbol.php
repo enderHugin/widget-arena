@@ -20,7 +20,7 @@ class ValivanArbol extends Module
     {
         $this->name = 'valivanarbol';
         $this->tab = 'front_office_features';
-        $this->version = '1.6.1';
+        $this->version = '1.6.2';
         $this->author = 'Valivan';
         $this->need_instance = 0;
         $this->bootstrap = true;
