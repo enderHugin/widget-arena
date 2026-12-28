@@ -27,6 +27,8 @@ class ValivanArbolArbolModuleFrontController extends ModuleFrontController
             '{tienda}' => $this->context->link->getPageLink('index', true),
             '{arbol}' => $m->img('arbol.webp'),
             '{quieto}' => $m->img('arbol-quieto.png'),
+            '{fondo}' => $m->img('fondo.webp'),
+            '{fondo4k}' => $m->img('fondo-navidad-valivan.jpg'),
             '{logo}' => $m->img('valivan.png'),
             '{compartir}' => $shop.$m->img('arbol-compartir.jpg'),
             '{fuente}' => $m->getPathUri().'views/fuentes/Kalam-Bold.ttf',
