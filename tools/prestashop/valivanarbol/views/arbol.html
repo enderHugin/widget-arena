@@ -37,7 +37,7 @@ footer{height:56px;padding:0 24px;text-align:center;font-size:13px;line-height:2
 .v{display:inline-block}.v img{display:block;height:56px;width:auto}
 h1{font:700 clamp(38px,4.1vw,62px)/1.06 "WA Kalam","Segoe Print",cursive;margin:14px 0 2px;text-wrap:balance}p{margin:0 0 16px;max-width:32em}
 .b{display:inline-block;background:#facc15;color:#2e2500;font-weight:700;font-size:20px;text-decoration:none;border-radius:12px;padding:14px 26px;margin:8px 0 14px;box-shadow:0 4px 0 #d9ad00}.b:hover{filter:brightness(1.05)}
-.dir{border:2px solid #facc15;border-radius:14px;padding:12px 18px 14px;margin:4px 0 14px;text-align:center}.dir span{display:block;font-size:17px}.dir strong{display:block;color:#facc15;font-size:clamp(25px,8vw,34px);line-height:1.25;white-space:nowrap}.b2n{display:inline-block;padding:9px 20px;border:2px solid #45676c;border-radius:11px;font-weight:600;text-decoration:none;color:#eef5f2;margin:0 0 12px}
+.dir{border:2px solid #facc15;border-radius:14px;padding:12px 18px 14px;margin:4px 0 14px;text-align:center}.dir span{display:block;font-size:20px;font-weight:600}.dir strong{display:block;color:#facc15;font-size:clamp(25px,8vw,34px);line-height:1.25;white-space:nowrap}@keyframes dir{from{transform:scale(.9);opacity:0}}.dir{animation:dir .25s ease-out}.b2n{display:inline-block;padding:9px 20px;border:2px solid #45676c;border-radius:11px;font-weight:600;text-decoration:none;color:#eef5f2;margin:0 0 12px}
 .s{color:#a9c2bd;font-size:15.5px}a{color:#facc15}:focus-visible{outline:3px solid #fff;outline-offset:3px}
 @media(max-width:1020px){main{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);padding:20px 24px}.t{display:none}}
 @media(max-width:780px){main{grid-template-columns:1fr;gap:22px;padding:18px 18px 24px;min-height:0}}
@@ -65,9 +65,14 @@ h1{font:700 clamp(38px,4.1vw,62px)/1.06 "WA Kalam","Segoe Print",cursive;margin:
 (function () {
   var u = navigator.userAgent, b = document.getElementById("b"), n = document.getElementById("n"), e = document.getElementById("e");
   if (/Android|iPhone|iPad|iPod/i.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) {
-    var c = document.createElement("div"); c.className = "dir"; c.innerHTML = "<span>En tu ordenador, escribe:</span><strong>valivan.shop/arbol</strong>"; b.parentNode.insertBefore(c, b);
-    b.textContent = navigator.share ? "Compartir" : "Copiar el enlace"; b.className = "b2n"; b.removeAttribute("download"); b.href = "#";
-    b.addEventListener("click", function (e) { e.preventDefault(); var l = "https://valivan.shop/arbol"; (navigator.share ? navigator.share({ title: document.title, url: l }) : navigator.clipboard.writeText(l).then(function () { b.textContent = "Copiado"; })).catch(function () {}); });
+    b.removeAttribute("download"); b.href = "#"; b.setAttribute("role", "button");
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      var c = document.createElement("div"), l = "https://valivan.shop/arbol"; c.className = "dir"; c.setAttribute("role", "status"); c.innerHTML = "<span>¡Ve a</span><strong>valivan.shop/arbol</strong><span>en tu PC!</span>"; b.parentNode.insertBefore(c, b);
+      var d = document.createElement("a"); d.className = "b2n"; d.href = "#"; d.textContent = navigator.share ? "Compartir" : "Copiar el enlace"; b.parentNode.replaceChild(d, b);
+      d.addEventListener("click", function (e) { e.preventDefault(); (navigator.share ? navigator.share({ title: document.title, url: l }) : navigator.clipboard.writeText(l).then(function () { d.textContent = "Copiado"; })).catch(function () {}); });
+      c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
     n.textContent = "El árbol es para ordenador: Windows, Mac o Linux.";
     document.getElementById("o").remove(); if (/iPhone|iPad|iPod|Macintosh/i.test(u)) e.dataset.so = "mac";
   } else {
