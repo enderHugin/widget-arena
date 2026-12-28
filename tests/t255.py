@@ -109,6 +109,16 @@ td = mgr.global_state[w]['template_data']; td['tienda'] = {'producto': 'tim', 'n
 suena.clear(); pet.state = 'idle'; pet.pending = None; win.anim_runtime(att='quieto', idx=0); pet.clicked('clic'); pet.state = 'idle'; win.anim_runtime(att='quieto', idx=0); pet.clicked('doble'); pet.suena('andar', True)
 ok([x[:2] for x in suena] == [('tim', 'clic'), ('tim', 'doble'), ('tim', 'andar')] and suena[-1][2], 'clic, doble clic y pasitos (%s)' % suena)
 td.pop('tienda')
-td['regalo']['version'] = 1; w2 = mgr.regalo_poner('arbol'); settle(10)
+# [PACK264] un arbol de una version anterior se cambia solo, en su sitio y con sus opciones
+n_, i_ = [x for x in win._l2_anim['att'] if x['name'] == 'asoma'][0]['count'], win._l2_anim
+ok(n_ == 40 and [x['count'] for x in i_['att'] if x['name'] in ('ola', 'todas')] == [20, 30], 'el arbol que se tuerce')
+td['regalo']['version'] = 3; td['geometry'].update(x=211, y=133); td['layer2']['anim']['sound'] = False; mgr.global_state[w]['template_data'] = td
+no, wa.regalo_archivo = wa.regalo_archivo, lambda *a, **k: None
+ok(mgr.regalo_poner('arbol') == w and w in mgr.global_state, 'sin conexion no se pierde el que hay')
+wa.regalo_archivo = no
+ok(mgr.regalos_al_dia(), 'hay uno que cambiar'); settle(80)
+w2 = [k for k, v in mgr.global_state.items() if isinstance(v, dict) and wa.regalo_de(v.get('template_data'))]; ok(len(w2) == 1, 'solo queda uno'); w2 = w2[0]
+g2 = mgr.global_state[w2]['template_data']; ok((g2['geometry']['x'], g2['geometry']['y'], g2['layer2']['anim'].get('sound')) == (211, 133, False), 'en su sitio y sin sonido, como estaba')
+ok(not mgr.regalos_al_dia(), 'y ya no hay nada que cambiar')
 ok(w2 and w2 != w and w not in mgr.global_state and mgr.global_state[w2]['template_data']['regalo']['version'] == it['version'], 'el arbol de antes se cambia por el nuevo')
 print('FIN OK')

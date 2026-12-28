@@ -17923,7 +17923,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 263                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 264                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -20234,7 +20234,7 @@ def wa_canjear_args(argv=None):
 # en el abre su pagina en la tienda. El archivo viene con el programa (defaults/regalos) o, en una instalacion de antes, se baja de la
 # web; en los dos casos se comprueba su huella.
 REGALOS = {'arbol': {'nombre': "\u00c1rbol de Navidad", 'archivo': 'arbol.wawidget',
-                     'sha256': '43f3cf030145cf1844d435bdf210e5a8f7b2fa4ce375eb6f1f5ea6c1dc97fca0', 'version': 3}}
+                     'sha256': '185e482c6b22030abd5ab4ae79942ccc9d73a87f461c1154b373570253c99e86', 'version': 4}}
 REGALO_TIM_URL = "https://enderhugin.github.io/widget-arena/tim/"          # lleva a la tienda (asi se puede cambiar el destino sin tocar el programa)
 REGALO_TIM_ATT = 'asoma'                 # la actitud en la que sale Tim
 REGALO_TIM_ZONA = (0.60, 0.62)           # Tim: a la derecha de esta fraccion del ancho y por debajo de esta del alto
@@ -38560,14 +38560,40 @@ class WidgetManager(QObject):
         """Ya tiene Tim (canjeado en este equipo)."""
         return 'tim' in tienda_compras()
 
+    def regalos_al_dia(self):
+        """[PACK264] Un personaje de regalo de una version anterior se cambia solo por el nuevo (en su sitio). El archivo se baja en otro hilo."""
+        viejos = [r_ for st in self.global_state.values() if isinstance(st, dict) and st.get('enabled', True)
+                  for r_ in [regalo_de(st.get('template_data'))]
+                  if r_ and st['template_data']['regalo'].get('version', 1) < REGALOS[r_]['version']]
+        if not viejos:
+            return False
+        import threading
+        h = threading.Thread(target=lambda: [regalo_archivo(REGALOS[x]['archivo'], REGALOS[x]['sha256']) for x in viejos], daemon=True)
+        h.start()
+
+        def mira():
+            if h.is_alive():
+                QTimer.singleShot(500, mira)
+                return
+            for x in viejos:
+                if regalo_archivo(REGALOS[x]['archivo'], REGALOS[x]['sha256'], red=False):
+                    self.regalo_poner(x, aviso=False)
+        mira()
+        return True
+
     def regalo_poner(self, rid='arbol', aviso=True):
         """Pone el personaje de regalo en el escritorio, abajo a la derecha de la pantalla del raton. Si ya estaba, lo ensena."""
         it = REGALOS[rid]
-        for w, st in self.global_state.items():
+        sitio = None
+        for w, st in list(self.global_state.items()):
             if isinstance(st, dict) and regalo_de(st.get('template_data')) == rid:
                 if not st.get('enabled', True):
                     self.toggle_widget_enabled(w, force_state=True)
                 if ((st.get('template_data') or {}).get('regalo') or {}).get('version', 1) < it['version']:          # [PACK256] el de antes: se cambia por el nuevo
+                    if regalo_archivo(it['archivo'], it['sha256']) is None:          # [PACK264] sin el nuevo a mano, se queda el que hay
+                        return w
+                    ant = st.get('template_data') or {}
+                    sitio = (dict(ant.get('geometry') or {}), dict((ant.get('layer2') or {}).get('anim') or {}), st.get('always_on_top', True))
                     self.remove_widget(w)
                     break
                 if self.widgets.get(w) is not None:
@@ -38600,7 +38626,10 @@ class WidgetManager(QObject):
         scr = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         ag = scr.availableGeometry()
         td['geometry'] = {'x': max(ag.left(), ag.right() - w_ - 60), 'y': max(ag.top(), ag.bottom() - h_ - 12)}
-        wid = self.add_new_widget(state={"enabled": True, "always_on_top": self._default_always_on_top(), "template_name": "",
+        if sitio is not None:                              # [PACK264] en el mismo sitio y con tus opciones
+            td['geometry'].update({k: sitio[0][k] for k in ('x', 'y') if k in sitio[0]})
+            td['layer2'].setdefault('anim', {}).update({k: v for k, v in sitio[1].items() if k in ('sound', 'react', 'eyes', 'speed', 'flip')})
+        wid = self.add_new_widget(state={"enabled": True, "always_on_top": self._default_always_on_top() if sitio is None else sitio[2], "template_name": "",
                                          "custom_name": it['nombre'], "template_data": td})
         if wid and self.widgets.get(wid) is not None:
             bring_to_front(self.widgets[wid], focus=False)
@@ -47351,6 +47380,7 @@ if __name__ == '__main__':
             QTimer.singleShot(15000, manager.perf_auto)
         if tienda_compras() or any(regalo_de((_s or {}).get('template_data')) for _s in manager.global_state.values() if isinstance(_s, dict)):
             QTimer.singleShot(12000, lambda: sonidos_traer('tim'))          # [PACK257]
+            QTimer.singleShot(9000, manager.regalos_al_dia)          # [PACK264]
         QTimer.singleShot(40000, manager.tienda_revisar)          # [PACK229] versiones nuevas de los widgets de la tienda; y cada rato
         manager._tienda_timer = QTimer(manager)
         manager._tienda_timer.timeout.connect(lambda: manager.tienda_revisar())

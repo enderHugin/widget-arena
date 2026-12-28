@@ -1,3 +1,7 @@
+## Pack 264 · 2026-12-28
+- **El árbol de Navidad se tuerce.** Con un clic se dobla y vuelve como un muelle, con doble clic se menea más, con el ratón encima se mece un poco y, cuando Tim se asoma, lo aparta. Los regalos de abajo no se mueven. En reposo solo se mueven las luces.
+- Si ya tenías el árbol, se cambia solo por el nuevo, en el mismo sitio y con tus opciones.
+
 ## Pack 263 · 2026-12-28
 - **Tim habla con su propia voz.** Se acabaron los chillidos de ordenador: saluda al asomarse por el árbol, dice que ya está aquí cuando llega, se ríe con los clics, pregunta si le pones el ratón encima, se despide, y contesta «¡voy!» o «¡sí!» cuando le pides que te siga.
 - Si ya tenías los sonidos de antes, se cambian solos por los nuevos.
