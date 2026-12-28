@@ -1,0 +1,63 @@
+# exe.yml
+name: Probar el instalador en .exe
+# Hace "Instalar el arbol.exe" con el .cmd publicado y lo instala de verdad en un Windows, con el antivirus mirando.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/exe.yml', 'tools/exe/**']
+permissions:
+  contents: read
+jobs:
+  hacer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64 python3-pil
+          curl -fsS https://enderhugin.github.io/widget-arena/dl/instalar-arbol.cmd -o arbol.cmd
+          python3 tools/exe/hacer_exe.py arbol.cmd tienda/arbol.png "Instalar el árbol de Navidad" instalar-arbol.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: instalar-arbol.exe
+  windows:
+    needs: hacer
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: exe
+      - name: Antivirus
+        shell: pwsh
+        run: |
+          Get-MpComputerStatus | Select-Object AMServiceEnabled, RealTimeProtectionEnabled, AntivirusSignatureLastUpdated | Format-List
+          $m = Get-ChildItem "C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $m) { $m = "C:\Program Files\Windows Defender\MpCmdRun.exe" }
+          & $m -SignatureUpdate | Select-Object -Last 2
+          & $m -Scan -ScanType 3 -File "$pwd\instalar-arbol.exe" -DisableRemediation; "salida $LASTEXITCODE"
+          Get-Item instalar-arbol.exe | Select-Object -ExpandProperty VersionInfo | Format-List CompanyName, FileDescription
+      - name: La ventana
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Foto($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\$n.png") }
+          $p = Start-Process .\instalar-arbol.exe -PassThru; Start-Sleep 12; Foto 'exe-1'
+          Get-Process | Where-Object MainWindowTitle | Select-Object Name, MainWindowTitle | Format-Table
+          Get-Process powershell -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3; "terminado: $($p.HasExited)"; "restos: $((Get-ChildItem $env:TEMP -Filter 'valivan-*').Count)"
+      - name: Instalar de verdad
+        shell: pwsh
+        env: { PYI_AUTO: '1' }
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Foto($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\$n.png") }
+          $p = Start-Process .\instalar-arbol.exe -PassThru; $k = 1
+          while (-not $p.HasExited -and $k -lt 90) { Start-Sleep 6; $k++; if ($k -in 3, 6, 10) { Foto "exe-$k" } }
+          "salida: $($p.ExitCode) en $($k * 6) s"; Start-Sleep 25; Foto 'exe-final'
+          Get-Content "$env:LOCALAPPDATA\WidgetArena\logs\instalacion.log" -Tail 25
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\WidgetArena\widget_arena.py")) { throw 'no se ha instalado' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fotos-exe
+          path: '*.png'
