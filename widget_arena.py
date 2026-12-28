@@ -17923,7 +17923,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.27"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 260                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 261                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -30653,6 +30653,7 @@ class MapaLienzo(QWidget):
         self.directo = False           # [PACK249] (los widgets de otro PC) se usan ahi mismo: se entra sin animacion y enseguida
         self.cparams = {}              # [PACK252] los ajustes de los cables de este equipo (opacidad dentro, difuminado), para el mapa
         self.tapado = None             # [PACK251] el widget cuya copia de verdad esta encima: su foto no se dibuja
+        self.plano = False             # [PACK261] sin deformar: todo a la misma escala (el zoom del centro), desplazado por el raton
         self.vivo = None               # [PACK253] f(wid, crear=False) -> la copia viva de un widget de otro PC (se usa ahi mismo)
         self.vivo_menu = None          # [PACK253] f(copia, gpos): su menu de clic derecho
         self.vivo_colocar = None       # [PACK253] f(copia, rect): la copia, donde se ve en la pantalla (para sus menus y avisos)
@@ -30814,7 +30815,8 @@ class MapaLienzo(QWidget):
         W, H = self._wh()
         B = self.dominio()
         pad = 14.0
-        a = max(self._a_encaje(), max(0.0, min(1.0, float(self.np.get('periferia') or 0.0))) * self.z100())
+        zb = self.np.get('centro') if self.plano else self.np.get('periferia')          # [PACK261] plano: una sola escala, la del zoom
+        a = max(self._a_encaje(), max(0.0, min(1.0, float(zb or 0.0))) * self.z100())
         cur = self.cur_s if self.cur_s is not None else QPointF(W / 2.0, H / 2.0)
 
         def eje(L, left, c, n):
@@ -30846,6 +30848,8 @@ class MapaLienzo(QWidget):
         P.fx, P.fy = (cur.x() - ox) / a, (cur.y() - oy) / a
         P.zc = max(zc, a)
         P.lado = _NavLado(self.perfil(), R, R, zc / a, MAPA_VALLE) if zc > a * 1.0005 else None          # [PACK249]
+        if self.plano:                                  # [PACK261] las distancias entre los widgets, las de verdad
+            P.zc, P.lado = a, None
         return P
 
     def _limitar(self):
@@ -31118,6 +31122,15 @@ class MapaLienzo(QWidget):
 
     def _zoom_pasos(self, pasos, pos, periferia=False):
         self.vuelo = None
+        if self.lupa and self.plano:                    # [PACK261] una sola escala: la rueda (con o sin Mayus) la cambia, hasta verlo entero
+            ze = self.zoom_encaje()
+            v = float(self.np['centro']) + 0.05 * pasos
+            v = max(v, ze - 0.05) if pasos > 0 else v
+            self.np['centro'] = round(min(1.0, max(0.05, v)), 3)
+            self.lupa_cambiada.emit()
+            self._aviso("Zoom: %s" % ("entero (%d %%)" % round(ze * 100) if self.np['centro'] <= ze else "%d %%" % round(self.np['centro'] * 100)), 1.2)
+            self._arrancar()
+            return
         if self.lupa:
             k = 'periferia' if periferia else 'centro'
             v = float(self.np[k]) + 0.05 * pasos
@@ -32939,6 +32952,7 @@ class MapaWidgetsWindow(QWidget):
             self._vivos_cerrar()                       # [PACK253]
             self.set_visto = None                      # [PACK260]
             self._viendo_set(None)
+        self.lienzo.plano = eq is not None             # [PACK261] el de otro PC, sin deformar: a sus distancias reales
         if self._mirando is not None and self._mirando != eq:
             self.link.mirar(self._mirando, False)
             self._mirando = None
@@ -33163,8 +33177,9 @@ class MapaWidgetsWindow(QWidget):
             elif eq is not None and self.set_visto is not None:          # [PACK260]
                 ayuda = "Viendo \u00ab%s\u00bb solo aqu\u00ed (all\u00ed sigue \u00ab%s\u00bb) \u00b7 Ctrl+n\u00famero: otro de sus sets \u00b7 Esc: salir" % (
                     self.set_visto, self._set_puesto(eq))
-            elif eq is not None:                        # [PACK253]
-                ayuda = "Los widgets se usan ah\u00ed mismo, como en su PC (al pararte encima, el mapa se queda quieto) \u00b7 rueda fuera de ellos: zoom \u00b7 Esc: salir"
+            elif eq is not None:                        # [PACK253] [PACK261]
+                ayuda = ("Todo a su tama\u00f1o y a su distancia de verdad \u00b7 mueve el rat\u00f3n hacia un borde para recorrerlo \u00b7 "
+                         "los widgets se usan ah\u00ed mismo \u00b7 rueda fuera de ellos: zoom \u00b7 Esc: salir")
             else:
                 ayuda = "Mueve el rat\u00f3n para recorrer el mapa \u00b7 clic en un widget: entrar \u00b7 rueda: zoom del centro (May\u00fas: periferia) \u00b7 Tab: el siguiente"
         self.estado.setText(quien + "     " + (self._msg or ayuda))
@@ -35635,7 +35650,7 @@ class VerEnMovilDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
         t1 = QLabel("Escanea este QR con el m\u00f3vil. Se abre una p\u00e1gina con los widgets de tus ordenadores enlazados: puedes "
-                    "recorrerlos con la lupa y escribir en tus notas.")
+                    "recorrerlos (arrastrar y pellizcar, todo a su distancia de verdad) y escribir en tus notas.")
         t1.setWordWrap(True)
         lay.addWidget(t1)
         self.url = disp_web_enlace(link.cfg.get('codigo'))
@@ -37217,7 +37232,7 @@ class WidgetManager(QObject):
         enl_action.triggered.connect(lambda: self.show_enlazar())
         menu.addAction(enl_action)
         movil_action = QAction("Ver mis widgets en el m\u00f3vil...", self)          # [PACK247]
-        movil_action.setToolTip("Un QR que abre en el m\u00f3vil una p\u00e1gina con tus widgets: recorrerlos con la lupa y escribir en tus notas")
+        movil_action.setToolTip("Un QR que abre en el m\u00f3vil una p\u00e1gina con tus widgets: recorrerlos y escribir en tus notas")
         movil_action.triggered.connect(lambda: self.show_ver_en_movil())
         menu.addAction(movil_action)
         map_action = QAction("Mapa de widgets y mis dispositivos...", self)          # [PACK237]

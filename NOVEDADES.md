@@ -1,3 +1,15 @@
+## Pack 261 · 2026-12-28
+- **El mapa de tu otro PC ya no deforma: cada widget a su tamaño y a su distancia de verdad.** Antes, la lupa agrandaba lo que tenía cerca y encogía lo de alrededor, y los widgets parecían más juntos o más separados de lo que están.
+  - Ahora todo va a la misma escala: al 100 % (lo de siempre), a su tamaño real.
+  - Si no cabe en la ventana, mueve el ratón hacia un borde y el mapa se desplaza hasta ese borde de su escritorio.
+  - Encima de un widget, el mapa se queda quieto, como antes.
+  - La rueda (fuera de los widgets) acerca o aleja todo a la vez, hasta verlo entero.
+  - El mapa de este ordenador sigue con su lupa.
+- **La página para el móvil, igual: plana.** Ya no hay lupa redonda.
+  - Con el dedo: arrastrar mueve el mapa, pellizcar acerca o aleja y un toque abre el widget.
+  - Con ratón: arrastrar, la rueda y clic.
+  - En *Más opciones*, *Ver el mapa entero* vuelve a verlo todo.
+
 ## Pack 260 · 2026-12-27
 - **Ver los otros sets de tu otro PC, sin cambiar nada allí.** Con el mapa de ese PC delante, **Ctrl + número** enseña su set con esa tecla (y **Alt + número**, el de esa ranura), como si estuvieras sentado allí. Allí sigue puesto el mismo set: nadie ve nada.
   - Con el mapa delante, la tecla es de la vista: ya no carga un set en este ordenador.
