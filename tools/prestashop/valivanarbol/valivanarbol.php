@@ -20,7 +20,7 @@ class ValivanArbol extends Module
     {
         $this->name = 'valivanarbol';
         $this->tab = 'front_office_features';
-        $this->version = '1.8.0';
+        $this->version = '1.8.2';
         $this->author = 'Valivan';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -58,17 +58,22 @@ class ValivanArbol extends Module
         return parent::uninstall();
     }
 
-    /** valivan.shop/arbol */
+    /** valivan.shop/arbol, y tambien como lo escribe la gente: con tilde (de las dos formas de codificarla), mayusculas o barra al final. */
     public function hookModuleRoutes($params)
     {
-        return array(
-            'module-valivanarbol-arbol' => array(
-                'controller' => 'arbol',
-                'rule' => 'arbol',
-                'keywords' => array(),
-                'params' => array('fc' => 'module', 'module' => $this->name),
-            ),
-        );
+        $r = array();
+        $formas = array('arbol', 'árbol', "a\xCC\x81rbol", 'Arbol', 'Árbol', "A\xCC\x81rbol", 'ARBOL', 'ÁRBOL', "A\xCC\x81RBOL");
+        foreach ($formas as $f) {
+            foreach (array('', '/') as $b) {
+                $r['module-valivanarbol-arbol'.($f.$b === 'arbol' ? '' : '-'.count($r))] = array(
+                    'controller' => 'arbol',
+                    'rule' => $f.$b,
+                    'keywords' => array(),
+                    'params' => array('fc' => 'module', 'module' => $this->name),
+                );
+            }
+        }
+        return $r;
     }
 
     public static function enTemporada($t = null)
