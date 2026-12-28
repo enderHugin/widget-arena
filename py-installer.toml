@@ -65,6 +65,6 @@ file = "instalar-arbol.cmd"
 image = "tienda/arbol.png"
 logo = "tienda/valivan.png"
 head = "Valivan te regala un \u00e1rbol de Navidad"
-info = "Es gratis. Se instala solo para ti y tarda unos minutos. Las luces se encienden solas."
+info = "Se instala solo para ti y tarda unos minutos. Las luces se encienden solas."
 done = "Tu \u00e1rbol aparecer\u00e1 en el escritorio en unos segundos. Haz clic en \u00e9l."
 args = ["--regalo", "arbol"]
