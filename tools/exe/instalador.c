@@ -21,6 +21,8 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE p, PWSTR args, int show)
     BOOL bien = f != INVALID_HANDLE_VALUE && WriteFile(f, LockResource(g), n, &w, NULL) && w == n;
     if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
     if (!bien) { DeleteFileW(ps1); RemoveDirectoryW(dir); return fallo(L"No se puede escribir en la carpeta temporal."); }
+    wchar_t yo[MAX_PATH + 1] = L"";
+    if (GetModuleFileNameW(NULL, yo, MAX_PATH)) SetEnvironmentVariableW(L"PYI_EXE", yo);          /* la ventana usa el icono de este .exe */
     GetSystemDirectoryW(sys, MAX_PATH);
     swprintf(ps, MAX_PATH + 64, L"%ls\\WindowsPowerShell\\v1.0\\powershell.exe", sys);
     if (GetEnvironmentVariableW(L"ProgramFiles", pf, MAX_PATH)) {          /* los modulos de Windows PowerShell 5.1, como en el .cmd */

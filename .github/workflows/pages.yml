@@ -20,14 +20,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYI_REF: 73fb51ae52fb56fd19f65b439591d403e5dafe77     # la misma version de py-installer que en "uses:" (mas abajo)
+  PYI_REF: a386e797b38a7181c795a2e92f3b6d6e48fcdc68     # la misma version de py-installer que en "uses:" (mas abajo)
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: enderHugin/py-installer@73fb51ae52fb56fd19f65b439591d403e5dafe77
+      - uses: enderHugin/py-installer@a386e797b38a7181c795a2e92f3b6d6e48fcdc68
         id: pyi
       - name: Lo propio de Widget Arena (fuentes, packs, tienda, sitemap)
         run: python3 tools/site_extras.py _site "${{ steps.pyi.outputs.base-url }}"
