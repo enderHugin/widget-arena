@@ -54,3 +54,4 @@ Bien (Get-Process pythonw -ErrorAction SilentlyContinue) 'se vuelve a abrir'
 Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
 Remove-AppxPackage $p.PackageFullName; Bien (Test-Path "$casa\data\widget_set.json") 'al desinstalar, las notas se quedan'
 "fallos: $script:mal"; if ($script:mal) { exit 1 }
+exit 0
