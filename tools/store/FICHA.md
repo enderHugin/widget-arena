@@ -4,6 +4,7 @@
 **Nombre:** Widget Arena
 **Categoría:** Productividad · **Precio:** gratis · **Privacidad:** https://enderhugin.github.io/widget-arena/privacidad/
 **Asistencia:** https://github.com/enderHugin/widget-arena/issues
+**Sitio web:** https://enderhugin.com
 
 ## Descripción corta
 Notas, relojes y widgets en tu escritorio.
