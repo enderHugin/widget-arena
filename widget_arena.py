@@ -750,6 +750,9 @@ _seed_example_packs()
 # [PACK154] El reloj LED (pagina HTML con su reflejo de cristal): viaja dentro del programa y se deja en html/ una sola vez, tambien a quien ya lo usaba.
 _WA_CLOCK_HTML_B64 = _WA_CLOCK_HTML_B64_1 + _WA_CLOCK_HTML_B64_2          # (las dos mitades est\u00e1n arriba, junto a las rutas de datos)
 _WA_HTML_REL = "reloj_led.html"
+_WA_CAL_REL = "calendario_led.html"          # [PACK280] el calendario LED de Jaime: mes entero o solo el dia (clic abajo: cambia; clic arriba: color)
+_WA_CAL_HTML_B64 = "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"          # [PACK280]
+_WA_CAL_VIEJO = "fbfd9538d2f031e31d1dd1d96033457d4113e68baa18303b5cb9a9f5bd7c5d71"          # [PACK280] la version de antes: con el zoom pequeno no se leian los dias
 
 
 def _html_tdata(rel, w=380, h=165, bg="#000000"):
@@ -17951,7 +17954,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 279                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 280                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -35953,6 +35956,7 @@ class WidgetManager(QObject):
         self.setup_tray_icon()
         self._ensure_data_defaults()
         self._seed_clock_frame()
+        self._seed_calendar()                          # [PACK280]
         self.load_global_state()
         if not self.global_state:
             self._first_run_default()
@@ -40323,6 +40327,49 @@ class WidgetManager(QObject):
                 f.write("ok\n")
         except Exception as e156:
             log_warn("Manager", "No se pudo poner el marco al Reloj LED: %s" % e156)
+
+    def _seed_calendar(self):
+        """[PACK280] Una sola vez: deja en html/ el calendario LED y sus dos modelos, \u00abCalendario LED (mes)\u00bb y \u00abCalendario LED (d\u00eda)\u00bb, con marco.
+        No sobrescribe lo tuyo (salvo la version antigua de la pagina, que se guarda aparte) y, si luego los borras, no vuelven."""
+        marker = os.path.join(DATA_DIR, ".calendar_seed_done")
+        if os.path.exists(marker):
+            return
+        try:
+            import base64, zlib
+            pag = os.path.join(HTML_DIR, _WA_CAL_REL)
+            nueva = zlib.decompress(base64.b64decode(_WA_CAL_HTML_B64))
+            if os.path.exists(pag):
+                with open(pag, 'rb') as f:
+                    vieja = f.read()
+                if hashlib.sha256(vieja).hexdigest() == _WA_CAL_VIEJO:
+                    with open(pag + ".anterior", 'wb') as f:
+                        f.write(vieja)
+                    vieja = None
+            else:
+                vieja = None
+            if vieja is None:
+                with open(pag, 'wb') as f:
+                    f.write(nueva)
+            for nombre, modo, tono, marco in (("Calendario LED (mes)", "0", "75", 78), ("Calendario LED (d\u00eda)", "1", "32", 28)):
+                tp = os.path.join(TEMPLATES_DIR, nombre + ".json")
+                if os.path.exists(tp):
+                    continue
+                d = _html_tdata(_store_path(pag), 196, 292)
+                p = _fr_clean({'w': 218, 'h': 314, 'bt': 11, 'br': 11, 'bb': 11, 'bl': 11, 'radius': 12, 'iradius': 8, 'color': '#303030', 'grad': True,
+                               'color2': '#353941', 'grad_angle': 90, 'bevel': 0, 'bevel_light': 39, 'bevel_dark': 100, 'tex': 3, 'tex_amt': 22,
+                               'ishadow': 14, 'ishadow_op': 100, 'line': 0, 'line_op': 55, 'shadow': 18, 'shadow_op': 22, 'shadow_dx': 0, 'shadow_dy': 8,
+                               'color_a': 100, 'color2_a': 100, 'bo': 1, 'bo_color': '#a8a8a8', 'bo_color2': '#141414', 'bo_a': 100, 'bo_a2': 100,
+                               'bo_grad': True, 'bo_angle': 60, 'bo_bias': 40, 'bi': 1, 'bi_color': '#aaaaaa', 'bi_color2': '#0b0b0b', 'bi_a': 100,
+                               'bi_a2': 100, 'bi_grad': True, 'bi_angle': 214, 'bi_bias': 34})
+                self._frame_fill_td(d, d, p, _gen_frame_image(p), True)
+                d['layer1']['image_effects'] = {'hue': marco, 'saturation': 0, 'brightness': 0, 'contrast': 0, 'colorize': True}
+                d['layer2']['web_state'] = {'o': 'file:', 'ls': {'calMode': modo, 'calHue': tono}, 'ck': ''}
+                with open(tp, 'w', encoding='utf-8') as f:
+                    json.dump(d, f, indent=4, ensure_ascii=False)
+            with open(marker, 'w', encoding='utf-8') as f:
+                f.write("ok\n")
+        except Exception as e280:
+            log_warn("Manager", "No se pudo poner el calendario LED: %s" % e280)
 
     def open_log_folder(self):
         """[PACK156] Abre la carpeta donde se guardan los registros (widget_arena_app_debug.log, rendimiento.log, widget_arena_crash.log)."""
