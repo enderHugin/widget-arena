@@ -5,7 +5,7 @@ function Foto($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i
 function Bien($c, $t) { if ($c) { "ok    $t" } else { "FALLO $t"; $script:mal++ } }
 $script:mal = 0
 $c = New-SelfSignedCertificate -Type Custom -Subject 'CN=WidgetArena-Prueba' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-Export-Certificate $c prueba.cer | Out-Null; Import-Certificate prueba.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Export-Certificate -Cert $c -FilePath prueba.cer | Out-Null; Import-Certificate -FilePath prueba.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 Copy-Item WidgetArena.msix firmado.msix; & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $c.Thumbprint firmado.msix | Select-Object -Last 2
 $t = Get-Date; Add-AppxPackage firmado.msix; $p = Get-AppxPackage enderHugin.WidgetArena
 Bien ($null -ne $p) "instalado en $([int]((Get-Date) - $t).TotalSeconds) s: $($p.PackageFullName)"
