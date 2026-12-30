@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AppxManifest.xml: plantilla; hacer_msix.py pone nombre, editor y version (los da Microsoft Partner Center) -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap3 desktop rescap">
+  <Identity Name="@NOMBRE@" Publisher="@EDITOR@" Version="@VERSION@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>@TITULO@</DisplayName>
+    <PublisherDisplayName>@AUTOR@</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Notas, relojes y widgets en tu escritorio</Description>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="es-ES" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="WidgetArena.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="@TITULO@" Description="Notas, relojes y widgets en tu escritorio" BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="widgetarena" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>Archivo de Widget Arena</uap:DisplayName>
+            <uap:Logo>Assets\Square44x44Logo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.wawidget</uap:FileType>
+              <uap:FileType>.waset</uap:FileType>
+              <uap:FileType>.wapaper</uap:FileType>
+              <uap:FileType>.waframe</uap:FileType>
+              <uap:FileType>.wapack</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+        <desktop:Extension Category="windows.startupTask" Executable="WidgetArena.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="WidgetArena" Enabled="false" DisplayName="Widget Arena" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

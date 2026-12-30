@@ -484,7 +484,25 @@ def _loc_dir(env_name, key, default):
     return os.path.abspath(v if os.path.isabs(v) else os.path.join(APP_DIR, v))
 
 
-ROOT_DATA_DIR = _loc_dir("WIDGET_ARENA_DATA", "data_dir", os.path.join(APP_DIR, DATA_DIRNAME))
+# [PACK279] Version de la Microsoft Store: la carpeta del programa es de solo lectura y Windows desvia lo que se escribe en AppData (y lo borra
+# al desinstalar), asi que las notas van a una carpeta propia del usuario. Las actualizaciones, el arranque y los tipos de archivo los lleva la Store.
+STORE = os.path.exists(os.path.join(APP_DIR, "store.txt"))
+
+
+def _store_data_dir():
+    """Carpeta de datos en la version de la Store. La primera vez, si este usuario ya tenia Widget Arena instalado, copia sus notas."""
+    d = os.path.join(os.path.expanduser("~"), "WidgetArena")
+    vieja = os.path.join(os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming"), "WidgetArena", "data")
+    if not os.path.exists(os.path.join(d, "data", "widget_set.json")) and os.path.exists(os.path.join(vieja, "data", "widget_set.json")):
+        import shutil
+        try:
+            shutil.copytree(vieja, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns("cache", "web_data", "logs"))
+        except (OSError, shutil.Error) as e:
+            print("AVISO [store]: no se pudieron copiar todas las notas anteriores: %s" % e, file=sys.stderr)
+    return d
+
+
+ROOT_DATA_DIR = _loc_dir("WIDGET_ARENA_DATA", "data_dir", _store_data_dir() if STORE and not os.environ.get("WIDGET_ARENA_DATA") else os.path.join(APP_DIR, DATA_DIRNAME))
 _WA_CLOCK_HTML_B64_1 = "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"          # [PACK154] reloj LED, primera mitad
 
 
@@ -17933,7 +17951,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 278                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 279                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -18147,6 +18165,8 @@ def assoc_state():
     """'ok' (los archivos se abren con este programa), 'stale' (con este programa, pero desde otro sitio: se movio), 'off' o None (no se puede:
     en macOS hace falta una aplicacion empaquetada)."""
     plat = _autostart_platform()
+    if STORE:                                             # [PACK279] lo dice el paquete: siempre se abren con el
+        return None
     try:
         if plat == 'win':
             import winreg
@@ -18413,6 +18433,8 @@ def _autostart_write(path, plat, cmd):
 
 def autostart_set(on):
     """Activa o desactiva el arranque con el sistema. Devuelve True si queda como se pidio."""
+    if STORE:
+        return _store_autostart(bool(on)) == bool(on)
     try:
         plat = _autostart_platform()
         cmd = autostart_command()
@@ -18445,6 +18467,8 @@ def autostart_set(on):
 def update_boot(m):
     """[PACK217] Las actualizaciones las lleva entero el actualizador comun de py-installer (pyi_update.qt_install):
     la misma ventana, el mismo «al abrir», «vigilar sola» y el atajo secreto Ctrl+Mayus+Alt+F12 que en los demas programas."""
+    if STORE:                                             # [PACK279] las trae la Microsoft Store
+        return
     QTimer.singleShot(600, m._updates_ctl)
 
 
@@ -29065,7 +29089,38 @@ def _autostart_file():
     return None
 
 
+def _store_autostart(poner=None):
+    """[PACK279] Version de la Store: el arranque es una tarea declarada en el paquete (StartupTask). poner: True, False o None (solo mirar).
+    Devuelve si queda activado. Si lo apago el usuario en Windows, el programa no puede encenderlo: se abre esa pantalla de Ajustes."""
+    res = [False]
+
+    def va():
+        try:
+            import asyncio
+            from winrt.windows.applicationmodel import StartupTask, StartupTaskState as E
+
+            async def f():
+                t = await StartupTask.get_async(_AUTOSTART_NAME)
+                if poner is True and t.state not in (E.ENABLED, E.ENABLED_BY_POLICY):
+                    if await t.request_enable_async() == E.DISABLED_BY_USER:
+                        os.startfile("ms-settings:startupapps")
+                elif poner is False:
+                    t.disable()
+                t = await StartupTask.get_async(_AUTOSTART_NAME)
+                res[0] = t.state in (E.ENABLED, E.ENABLED_BY_POLICY)
+            asyncio.run(f())
+        except Exception as e:
+            log_warn("Autostart", "Tarea de arranque de la Store: %r" % e)
+    import threading
+    h = threading.Thread(target=va, daemon=True)
+    h.start()
+    h.join(8)
+    return res[0]
+
+
 def autostart_is_on():
+    if STORE:
+        return _store_autostart()
     try:
         if _autostart_platform() == 'win':
             import winreg
@@ -37552,7 +37607,8 @@ class WidgetManager(QObject):
         upd_action.setChecked(self.update_auto_install_on())
         upd_action.setToolTip("Al abrir el programa instala solo la versi\u00f3n nueva publicada (con copia de seguridad) y se reinicia")
         upd_action.toggled.connect(self.set_update_auto_install)
-        cfg_menu.insertAction(integ_menu.menuAction(), upd_action)
+        if not STORE:                                      # [PACK279]
+            cfg_menu.insertAction(integ_menu.menuAction(), upd_action)
         me_action = QAction("Mi nombre de autor...", self)          # [PACK178]
         me_action.triggered.connect(lambda _c=False: self.ask_user_name())
         cfg_menu.insertAction(integ_menu.menuAction(), me_action)
@@ -44596,6 +44652,9 @@ class WidgetManager(QObject):
     def show_updates(self, check=True):
         if check:
             QTimer.singleShot(1500, lambda: self.tienda_revisar(manual=True))          # [PACK229] y los widgets de la tienda
+        if STORE:                                          # [PACK279]
+            self._osd("Widget Arena se actualiza solo desde la Microsoft Store", 4000)
+            return None
         try:
             return self._updates_ctl().show(check=check)
         except Exception as e:

@@ -1,3 +1,6 @@
+## Pack 279 · 2026-12-30
+- Preparado para la Microsoft Store. En los equipos donde ya está instalado no cambia nada.
+
 ## Pack 278 · 2026-12-28
 - **Árbol de Navidad:** avisa una sola vez a valivan.shop de que hay un árbol más puesto. Solo dice si es Windows, Mac o Linux; ningún dato tuyo.
 
