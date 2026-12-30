@@ -18,6 +18,7 @@ $t = Get-Date; Add-AppxPackage firmado.msix; $p = Get-AppxPackage enderHugin.Wid
 Bien ($null -ne $p) "instalado en $([int]((Get-Date) - $t).TotalSeconds) s: $($p.PackageFullName)"
 if (-not $p) { Get-AppxLastError; exit 1 }
 $casa = "$env:USERPROFILE\WidgetArena"
+New-Item -ItemType Directory -Force "$casa\data\tienda" | Out-Null; Set-Content "$casa\data\tienda\regalo-arbol-avisado" 1          # que la prueba no sume un arbol en valivan.shop
 Remove-Item Env:CI
 Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!App"
 for ($i = 0; $i -lt 60 -and -not (Test-Path "$casa\data\widget_set.json"); $i++) { Start-Sleep 2 }
