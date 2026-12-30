@@ -4,6 +4,13 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 function Foto($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\$n.png") }
 function Bien($c, $t) { if ($c) { "ok    $t" } else { "FALLO $t"; $script:mal++ } }
 $script:mal = 0
+# primero, la carpeta tal cual (sin instalar), para ver los errores
+$env:WIDGET_ARENA_DATA = "$pwd\datos"; $env:WIDGET_ARENA_NO_BOOTSTRAP = '1'
+$d = Start-Process "$pwd\paquete\python\python.exe" -ArgumentList '-X', 'faulthandler', "$pwd\paquete\app\widget_arena.py" -PassThru -RedirectStandardOutput suelto-out.log -RedirectStandardError suelto-err.log
+Start-Sleep 40; Foto 'suelto'; Bien (-not $d.HasExited) "suelto: sigue abierto ($($d.ExitCode))"
+Get-Content suelto-out.log, suelto-err.log | Select-Object -Last 40
+if (-not $d.HasExited) { Stop-Process $d -Force }; Get-Process QtWebEngineProcess, python -ErrorAction SilentlyContinue | Where-Object Path -like "$pwd*" | Stop-Process -Force
+Remove-Item Env:WIDGET_ARENA_DATA, Env:WIDGET_ARENA_NO_BOOTSTRAP
 $c = New-SelfSignedCertificate -Type Custom -Subject 'CN=WidgetArena-Prueba' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 Export-Certificate -Cert $c -FilePath prueba.cer | Out-Null; Import-Certificate -FilePath prueba.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 Copy-Item WidgetArena.msix firmado.msix; & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $c.Thumbprint firmado.msix | Select-Object -Last 2
