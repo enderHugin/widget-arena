@@ -12,7 +12,7 @@ Get-Content suelto-out.log, suelto-err.log | Select-Object -Last 40
 if (-not $d.HasExited) { Stop-Process $d -Force }; Get-Process QtWebEngineProcess, python -ErrorAction SilentlyContinue | Where-Object Path -like "$pwd*" | Stop-Process -Force
 $env:WIDGET_ARENA_DATA = "$pwd\datos2"
 $d = Start-Process "$pwd\paquete\python\python.exe" -ArgumentList "$pwd\tools\store\foto_calendario.py", "$pwd\paquete\app", "$pwd\calendario.png" -PassThru -Wait -RedirectStandardOutput cal-out.log -RedirectStandardError cal-err.log
-Get-Content cal-out.log, cal-err.log | Select-Object -Last 12; Bien ($d.ExitCode -eq 0) 'los dos calendarios LED se abren, cada uno en su modo'
+Get-Content cal-out.log, cal-err.log | Select-Object -Last 12; Bien ((Get-Content cal-out.log -Raw) -match "CALENDARIOS \['sq\|\d+\|75', 'sq day\|\d+\|32'\]") 'los dos calendarios LED se abren, cada uno en su modo'
 Remove-Item Env:WIDGET_ARENA_DATA, Env:WIDGET_ARENA_NO_BOOTSTRAP
 $id = Get-Content tools\store\identidad.json -Raw | ConvertFrom-Json          # la misma identidad que el paquete
 $c = New-SelfSignedCertificate -Type Custom -Subject $id.editor -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
