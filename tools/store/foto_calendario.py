@@ -28,5 +28,5 @@ app.primaryScreen().grabWindow(0).save(sal)
 r = []
 for q in n[1:]:
     mgr.widgets[q].layer2_web.page().runJavaScript("document.getElementById('sq').className+'|'+document.querySelectorAll('.cell .on').length+'|'+getComputedStyle(document.documentElement).getPropertyValue('--hue')", r.append)
-espera(3); print('CALENDARIOS', r, flush=True)
+espera(3); r.sort(key=lambda v: 'day' in str(v).split('|')[0]); print('CALENDARIOS', r, flush=True)          # las respuestas llegan en cualquier orden
 os._exit(0 if len(r) == 2 and 'day' not in str(r[0]).split('|')[0] and 'day' in str(r[1]).split('|')[0] else 1)
