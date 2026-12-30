@@ -1,5 +1,6 @@
 ## Pack 280 · 2026-12-31
 - **Calendario LED,** a juego con el reloj: el mes entero o solo el día. Está en *Mis widgets*. Clic en la mitad de abajo, cambia de modo; clic en la de arriba, cambia de color.
+- **El Reloj LED estrena marco,** oscuro y fino, igual que el de los calendarios.
 
 ## Pack 279 · 2026-12-30
 - **Corregido en Windows:** al iniciar con el sistema, el programa podía cerrarse nada más abrirse.
