@@ -47471,7 +47471,7 @@ if __name__ == '__main__':
 
     class Logger(object):
         def __init__(self, log_file="debug.log"):
-            self.terminal = sys.__stdout__
+            self.terminal = sys.__stdout__                # [PACK279] sin consola (pythonw: al iniciar con Windows, la Store...) es None
             self.log_file_path = log_file
             try:
                 self.log = open(log_file, 'a', encoding='utf-8')
@@ -47482,13 +47482,21 @@ if __name__ == '__main__':
                 self.log = None
 
         def write(self, message):
-            self.terminal.write(message)
+            if self.terminal is not None:
+                try:
+                    self.terminal.write(message)
+                except (OSError, ValueError, UnicodeError):
+                    pass
             if self.log:
                 self.log.write(message)
                 self.log.flush()
 
         def flush(self):
-            self.terminal.flush()
+            if self.terminal is not None:
+                try:
+                    self.terminal.flush()
+                except (OSError, ValueError):
+                    pass
             if self.log:
                 self.log.flush()
 
