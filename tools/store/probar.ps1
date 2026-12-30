@@ -11,10 +11,11 @@ Start-Sleep 40; Foto 'suelto'; Bien (-not $d.HasExited) "suelto: sigue abierto (
 Get-Content suelto-out.log, suelto-err.log | Select-Object -Last 40
 if (-not $d.HasExited) { Stop-Process $d -Force }; Get-Process QtWebEngineProcess, python -ErrorAction SilentlyContinue | Where-Object Path -like "$pwd*" | Stop-Process -Force
 Remove-Item Env:WIDGET_ARENA_DATA, Env:WIDGET_ARENA_NO_BOOTSTRAP
-$c = New-SelfSignedCertificate -Type Custom -Subject 'CN=WidgetArena-Prueba' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+$id = Get-Content tools\store\identidad.json -Raw | ConvertFrom-Json          # la misma identidad que el paquete
+$c = New-SelfSignedCertificate -Type Custom -Subject $id.editor -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 Export-Certificate -Cert $c -FilePath prueba.cer | Out-Null; Import-Certificate -FilePath prueba.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 Copy-Item WidgetArena.msix firmado.msix; & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $c.Thumbprint firmado.msix | Select-Object -Last 2
-$t = Get-Date; Add-AppxPackage firmado.msix; $p = Get-AppxPackage enderHugin.WidgetArena
+$t = Get-Date; Add-AppxPackage firmado.msix; $p = Get-AppxPackage $id.nombre
 Bien ($null -ne $p) "instalado en $([int]((Get-Date) - $t).TotalSeconds) s: $($p.PackageFullName)"
 if (-not $p) { Get-AppxLastError; exit 1 }
 $casa = "$env:USERPROFILE\WidgetArena"
