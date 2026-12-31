@@ -209,5 +209,24 @@ for f in sorted(os.listdir(os.path.join(ROOT, 'tools', 'web_widgets'))):        
             lista['parejas'].append(pareja(f[:-5], ruta))
 with open(os.path.join(OUT, 'widgets.json'), 'w', encoding='utf-8') as f:
     json.dump(lista, f, ensure_ascii=False, indent=1)
+# la pagina pide cada foto y cada archivo con su huella (?v=...): asi, al rehacerlos, nadie ve el de antes guardado en su navegador
+PAGINA = os.path.join(ROOT, 'site', 'index.html')
+if os.path.abspath(OUT) == os.path.join(ROOT, 'site', 'widgets') and os.path.isfile(PAGINA):
+    import hashlib
+    import re
+
+    def _v(m):
+        f = os.path.join(OUT, m.group(1))
+        if not os.path.isfile(f):
+            return m.group(0)
+        with open(f, 'rb') as fh:
+            return 'widgets/%s?v=%s' % (m.group(1), hashlib.sha1(fh.read()).hexdigest()[:10])
+    with open(PAGINA, encoding='utf-8') as fh:
+        html = fh.read()
+    nuevo = re.sub(r'widgets/([\w\-]+\.(?:png|wawidget|waset))(?:\?v=[0-9a-f]+)?', _v, html)
+    if nuevo != html:
+        with open(PAGINA, 'w', encoding='utf-8') as fh:
+            fh.write(nuevo)
+        print('pagina: huellas al dia', flush=True)
 print('listo:', OUT, flush=True)
 os._exit(0)
