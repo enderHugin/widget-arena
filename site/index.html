@@ -297,7 +297,7 @@
   a.thumb img { transition: transform .2s; }
   a.thumb:hover { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
   a.thumb:hover img { transform: scale(1.06); }
-  /* la lupa: clic en una miniatura, ese widget en grande (la foto al cuadruple) justo encima, hasta el siguiente clic, Esc o mover la pagina */
+  /* la lupa: clic en una miniatura, ese widget en el centro a su tamano de verdad (la foto al cuadruple), hasta el siguiente clic, Esc o mover la pagina */
   .lupa-velo { position: fixed; inset: 0; z-index: 50; background: rgba(4, 12, 14, .55); opacity: 0; pointer-events: none; transition: opacity .2s; cursor: zoom-out; }
   .lupa-velo.on { opacity: 1; pointer-events: auto; }
   .lupa { position: fixed; z-index: 51; margin: 0; pointer-events: none; transform-origin: 0 0; transition: transform .22s cubic-bezier(.2,.8,.2,1), opacity .22s; opacity: 0; }
@@ -1236,8 +1236,8 @@
 })();
 </script>
 <script>
-/* [WEB] la lupa de las miniaturas de la zona de descargas: un clic y ese widget se ve en grande, encima de su miniatura (la foto es
-   del programa, al cuadruple). Es solo para mirarlo: otro clic, Esc o mover la pagina y vuelve a su sitio. Sin JavaScript, el
+/* [WEB] la lupa de las miniaturas de la zona de descargas: un clic y ese widget se ve en el centro, a su tamano de verdad (la foto es
+   del programa, al cuadruple: nitida tambien en pantallas de alta densidad). Es solo para mirarlo: otro clic, Esc o mover la pagina y vuelve a su sitio. Sin JavaScript, el
    enlace abre la foto grande. */
 (function () {
   var th = [].slice.call(document.querySelectorAll("a.thumb[data-zoom]"));
@@ -1252,10 +1252,9 @@
   function abrir(a) {
     var t = a.querySelector("img"), r = t.getBoundingClientRect();
     var W = +t.getAttribute("width") || r.width, H = +t.getAttribute("height") || r.height;
-    var k = Math.min(2, innerWidth * 0.94 / W, innerHeight * 0.9 / H);          // el doble de su tamano de verdad, si cabe
+    var k = Math.min(1, innerWidth * 0.94 / W, innerHeight * 0.9 / H);          // a su tamano de verdad (100 %), o lo que quepa
     var w = Math.round(W * k), h = Math.round(H * k);
-    var x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
-    var y = Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+    var x = Math.round((innerWidth - w) / 2), y = Math.round((innerHeight - h) / 2);          // en el centro de la pantalla
     caja.style.left = x + "px"; caja.style.top = y + "px"; caja.style.width = w + "px"; caja.style.height = h + "px";
     img.src = t.currentSrc || t.src;               // mientras llega la grande, la miniatura (ya esta)
     img.alt = t.alt;
