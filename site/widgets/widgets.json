@@ -1,0 +1,28 @@
+{
+ "widgets": [
+  {
+   "id": "reloj-led",
+   "img": "reloj-led.png",
+   "file": "reloj-led.wawidget",
+   "w": 435,
+   "h": 201,
+   "escala": 2.0
+  },
+  {
+   "id": "calendario-led-mes",
+   "img": "calendario-led-mes.png",
+   "file": "calendario-led-mes.wawidget",
+   "w": 245,
+   "h": 341,
+   "escala": 2.0
+  },
+  {
+   "id": "calendario-led-dia",
+   "img": "calendario-led-dia.png",
+   "file": "calendario-led-dia.wawidget",
+   "w": 245,
+   "h": 341,
+   "escala": 2.0
+  }
+ ]
+}

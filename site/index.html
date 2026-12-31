@@ -250,6 +250,19 @@
   .pet h3 { margin: 0 0 6px; } .pet p { margin: 0 0 14px; color: var(--muted); }
   .pet img { display: block; width: 200px; height: auto; }
 
+  /* reloj y calendario LED: las fotos son del programa de verdad (tools/widgets_web.py), al doble de resolucion */
+  .led { margin-top: 24px; padding: 30px 28px 26px; border-radius: 20px; color: var(--desk-ink);
+         background: radial-gradient(900px 420px at 30% 15%, #1d4a4e 0%, transparent 70%), linear-gradient(180deg, var(--desk), var(--desk-2));
+         display: grid; grid-template-columns: minmax(0, 435fr) minmax(0, 245fr) minmax(0, 245fr); gap: 26px 28px; }
+  .led figure { margin: 0; display: flex; flex-direction: column; gap: 14px; }
+  .led .pic { flex: 1; display: flex; align-items: center; justify-content: center; }
+  .led .pic img { display: block; width: 100%; height: auto; }
+  .led figcaption { text-align: center; }
+  .led h3 { font-size: 21px; margin: 0 0 4px; color: var(--desk-ink); }
+  .led figcaption p { margin: 0 auto 12px; color: var(--desk-muted); font-size: 15px; max-width: 19em; }
+  .led .btn2 { background: var(--yellow); color: var(--yellow-ink); font-weight: 700; box-shadow: 0 3px 0 var(--yellow-edge); }
+  .led-how { margin: 16px 0 0; color: var(--muted); font-size: 15.5px; max-width: 46em; }
+
   /* instalar */
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; counter-reset: s; padding: 0; margin: 22px 0 0; list-style: none; border-top: 1px solid var(--line); }
   .steps li { counter-increment: s; padding: 18px 22px 8px 0; }
@@ -286,6 +299,7 @@
     section.block { padding: 46px 0; }
     body { font-size: 16.5px; }
   }
+  @media (max-width: 860px) { .led { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 24px 18px 20px; } .led figure:first-child { grid-column: 1 / -1; } .led figure:first-child .pic img { max-width: 435px; } }
   @media (max-width: 520px) { .pet { grid-template-columns: 1fr; } .pet img { width: 170px; } }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
@@ -299,6 +313,7 @@
     <header class="top">
       <a class="brand" href="#"><img src="favicon.png" alt="" width="40" height="40"><span>Widget Arena</span></a>
       <nav class="main" aria-label="Secciones">
+        <a href="#led" data-i="n_led">Reloj y calendario</a>
         <a href="#layers" data-i="n_layers">Widgets</a>
         <a href="#ropes" data-i="n_ropes">Jerarquías</a>
         <a href="#paper" data-i="n_paper">Formas de papel</a>
@@ -371,6 +386,38 @@
 </div>
 
 <div class="wrap">
+  <section class="block" id="led">
+    <h2 data-i="h_led">Reloj y calendario LED</h2>
+    <p class="muted" style="max-width:44em" data-i="p_led">Vienen con Widget Arena, en «Mis widgets». Un clic en la mitad de arriba cambia el color. En la de abajo, el reloj vuelve a su turquesa y el calendario pasa del mes entero al día, y al revés.</p>
+    <div class="led">
+      <figure>
+        <div class="pic"><img src="widgets/reloj-led.png" width="435" height="201" loading="lazy" alt="Reloj LED: la hora en dígitos de siete segmentos turquesa, con marco oscuro"></div>
+        <figcaption>
+          <h3 data-i="led_r_t">Reloj LED</h3>
+          <p data-i="led_r_p">La hora en grande, con el brillo de los displays de siempre.</p>
+          <a class="btn2" href="widgets/reloj-led.wawidget" download data-i="led_dl">Descargar</a>
+        </figcaption>
+      </figure>
+      <figure>
+        <div class="pic"><img src="widgets/calendario-led-mes.png" width="245" height="341" loading="lazy" alt="Calendario LED en modo mes: el mes entero con el día de hoy encendido"></div>
+        <figcaption>
+          <h3 data-i="led_m_t">Calendario LED: mes</h3>
+          <p data-i="led_m_p">El mes entero, con hoy encendido.</p>
+          <a class="btn2" href="widgets/calendario-led-mes.wawidget" download data-i="led_dl">Descargar</a>
+        </figcaption>
+      </figure>
+      <figure>
+        <div class="pic"><img src="widgets/calendario-led-dia.png" width="245" height="341" loading="lazy" alt="Calendario LED en modo día: día de la semana, número y mes"></div>
+        <figcaption>
+          <h3 data-i="led_d_t">Calendario LED: día</h3>
+          <p data-i="led_d_p">Solo hoy: día de la semana, número y mes.</p>
+          <a class="btn2" href="widgets/calendario-led-dia.wawidget" download data-i="led_dl">Descargar</a>
+        </figcaption>
+      </figure>
+    </div>
+    <p class="led-how" data-ih="led_how">¿Ya tienes Widget Arena? Abre el archivo descargado con doble clic o arrástralo a la ventana «Mis widgets». ¿Aún no? <a href="#how">Instálalo primero</a>.</p>
+  </section>
+
   <section class="block" id="pets">
     <h2 data-i="h_pets">Un árbol para tu escritorio</h2>
     <div class="pets">
@@ -571,6 +618,12 @@
       p_share: "Lo que creas (widgets, sets enlazados, formas de papel, marcos, packs) se guarda en un archivo comprimido con sus imágenes dentro. Se abre arrastrándolo a la ventana «Guardar y cargar» (menú del icono de la bandeja) o con «Cargar un archivo»: el programa averigua qué es.",
       b_example: "Descargar un pack de ejemplo",
       h_pets: "Un árbol para tu escritorio", arbol_t: "El árbol de Navidad", arbol_b: "Instalar el árbol",
+      n_led: "Reloj y calendario", h_led: "Reloj y calendario LED",
+      p_led: "Vienen con Widget Arena, en «Mis widgets». Un clic en la mitad de arriba cambia el color. En la de abajo, el reloj vuelve a su turquesa y el calendario pasa del mes entero al día, y al revés.",
+      led_r_t: "Reloj LED", led_r_p: "La hora en grande, con el brillo de los displays de siempre.",
+      led_m_t: "Calendario LED: mes", led_m_p: "El mes entero, con hoy encendido.",
+      led_d_t: "Calendario LED: día", led_d_p: "Solo hoy: día de la semana, número y mes.", led_dl: "Descargar",
+      led_how: "¿Ya tienes Widget Arena? Abre el archivo descargado con doble clic o arrástralo a la ventana «Mis widgets». ¿Aún no? <a href=\"#how\">Instálalo primero</a>.",
       arbol_p: "Sus luces de colores se encienden por turnos. Te lo regala Valivan. Si ya tienes Widget Arena: icono junto al reloj › Tienda de widgets › Poner el árbol de Navidad.",
       h_comm: "Galería: en preparación",
       p_comm: "Muestra a todos tu talento: comparte lo que hayas creado (un widget, un escritorio, un marco, lo que sea), explora y puntúa lo de otras personas y compite por el premio al mejor diseño semanal (participando por 1 €).",
@@ -644,6 +697,12 @@
       p_share: "What you create (widgets, linked sets, paper shapes, frames, packs) is saved in a compressed file with its images inside. Open it by dragging it onto the “Save and load” window (tray icon menu) or with “Load a file”: the program works out what it is.",
       b_example: "Download an example pack",
       h_pets: "A tree for your desktop", arbol_t: "The Christmas tree", arbol_b: "Get the tree",
+      n_led: "Clock & calendar", h_led: "LED clock and calendar",
+      p_led: "They come with Widget Arena, in “Mis widgets” (My widgets). Click the top half to change the colour. Click the bottom half and the clock goes back to turquoise, while the calendar switches between the whole month and just today.",
+      led_r_t: "LED clock", led_r_p: "The time, big and glowing like the displays of old.",
+      led_m_t: "LED calendar: month", led_m_p: "The whole month, with today lit up.",
+      led_d_t: "LED calendar: day", led_d_p: "Just today: weekday, date and month.", led_dl: "Download",
+      led_how: "Already have Widget Arena? Double-click the downloaded file or drag it onto the “Mis widgets” window. Not yet? <a href=\"#how\">Install it first</a>.",
       arbol_p: "Its coloured lights take turns. A gift from Valivan. Already have Widget Arena? Tray icon › Tienda de widgets › Poner el árbol de Navidad.",
       h_comm: "Gallery: coming soon",
       p_comm: "Show everyone your talent: share what you have made (a widget, a desktop, a frame, anything), explore and rate other people's work, and compete for the best design of the week (entry for €1).",
