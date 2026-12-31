@@ -244,24 +244,64 @@
   .comm ul { margin: 12px 0 18px; padding-left: 20px; color: var(--muted); max-width: 40em; }
   .comm li { margin: 5px 0; }
 
-  /* el arbol de Navidad */
-  .pets { display: grid; grid-template-columns: minmax(0, 44rem); gap: 22px; margin-top: 24px; }
-  .pet { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 24px 26px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 26px; align-items: center; }
-  .pet h3 { margin: 0 0 6px; } .pet p { margin: 0 0 14px; color: var(--muted); }
-  .pet img { display: block; width: 200px; height: auto; }
+  /* descargas: una zona aparte. Arriba, destacado, el arbol (con guirnalda); debajo, en filas, lo que trae el programa.
+     Las fotos del reloj y los calendarios son del programa de verdad (tools/widgets_web.py), al doble de resolucion. */
+  .zone { position: relative; border-radius: 24px; padding: 34px 34px 28px; color: var(--desk-ink);
+          background: radial-gradient(1000px 460px at 20% 0%, #1d4a4e 0%, transparent 70%), linear-gradient(180deg, var(--desk), var(--desk-2));
+          box-shadow: 0 24px 48px -28px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.06); }
+  .zone-head { margin-bottom: 26px; }
+  .eyebrow { font: 700 13px var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--yellow); margin: 0 0 8px; }
+  .zone-head h2 { color: var(--desk-ink); margin-bottom: 8px; }
+  .zone-head p:last-child { color: var(--desk-muted); margin: 0; font-size: 18px; }
 
-  /* reloj y calendario LED: las fotos son del programa de verdad (tools/widgets_web.py), al doble de resolucion */
-  .led { margin-top: 24px; padding: 30px 28px 26px; border-radius: 20px; color: var(--desk-ink);
-         background: radial-gradient(900px 420px at 30% 15%, #1d4a4e 0%, transparent 70%), linear-gradient(180deg, var(--desk), var(--desk-2));
-         display: grid; grid-template-columns: minmax(0, 435fr) minmax(0, 245fr) minmax(0, 245fr); gap: 26px 28px; }
-  .led figure { margin: 0; display: flex; flex-direction: column; gap: 14px; }
-  .led .pic { flex: 1; display: flex; align-items: center; justify-content: center; }
-  .led .pic img { display: block; width: 100%; height: auto; }
-  .led figcaption { text-align: center; }
-  .led h3 { font-size: 21px; margin: 0 0 4px; color: var(--desk-ink); }
-  .led figcaption p { margin: 0 auto 12px; color: var(--desk-muted); font-size: 15px; max-width: 19em; }
-  .led .btn2 { background: var(--yellow); color: var(--yellow-ink); font-weight: 700; box-shadow: 0 3px 0 var(--yellow-edge); }
-  .led-how { margin: 16px 0 0; color: var(--muted); font-size: 15.5px; max-width: 46em; }
+  /* el arbol: la pieza principal */
+  .star { position: relative; display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 18px 40px; align-items: center;
+          padding: 54px 36px 30px; border-radius: 20px; overflow: hidden;
+          background: radial-gradient(260px 240px at 170px 58%, rgba(255,196,92,.22), transparent 70%),
+                      radial-gradient(1.5px 1.5px at 12% 30%, rgba(255,255,255,.55), transparent 60%), radial-gradient(1.5px 1.5px at 78% 22%, rgba(255,255,255,.45), transparent 60%),
+                      radial-gradient(2px 2px at 64% 74%, rgba(255,255,255,.35), transparent 60%), radial-gradient(1.5px 1.5px at 90% 60%, rgba(255,255,255,.5), transparent 60%),
+                      radial-gradient(2px 2px at 40% 88%, rgba(255,255,255,.3), transparent 60%), radial-gradient(1.5px 1.5px at 52% 40%, rgba(255,255,255,.35), transparent 60%),
+                      linear-gradient(160deg, #3a1517 0%, #241216 45%, #12262a 100%);
+          box-shadow: inset 0 0 0 1.5px rgba(233,190,98,.75), inset 0 0 0 5px rgba(233,190,98,.10), 0 18px 40px -20px rgba(0,0,0,.7); }
+  .star .prev { display: grid; place-items: center; }
+  .star .prev img { display: block; width: 100%; max-width: 300px; height: auto; filter: drop-shadow(0 14px 18px rgba(0,0,0,.45)); }
+  .star h3 { font-size: clamp(30px, 3.6vw, 40px); color: #fff4da; margin-bottom: 10px; }
+  .star .info p { color: #e9d9c4; font-size: 17px; max-width: 30em; margin-bottom: 22px; }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+  .go { display: inline-flex; align-items: center; background: var(--yellow); color: var(--yellow-ink); text-decoration: none; font-weight: 700; font-size: 18px;
+        padding: 12px 24px; border-radius: 12px; border: 2px solid var(--yellow-edge); box-shadow: 0 4px 0 var(--yellow-edge); transition: transform .08s, box-shadow .08s; }
+  .go:hover { transform: translateY(1px); box-shadow: 0 3px 0 var(--yellow-edge); }
+  .alt { color: #f3e3c8; font-size: 15px; }
+  .gift { position: absolute; top: 48px; right: 22px; z-index: 2; display: inline-flex; white-space: nowrap; align-items: center; gap: 7px; padding: 6px 14px 6px 10px; border-radius: 999px;
+          background: linear-gradient(180deg, #d33b30, #a4231d); color: #fff; font: 700 13.5px var(--ui); letter-spacing: .02em; box-shadow: 0 4px 12px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.18); }
+  .gift svg { width: 18px; height: 18px; }
+  /* la guirnalda de luces del borde de arriba */
+  .garland { position: absolute; left: 0; right: 0; top: 0; height: 44px; pointer-events: none; }
+  .garland svg { position: absolute; inset: 0 0 auto; width: 100%; height: 40px; overflow: visible; }
+  .garland path { fill: none; stroke: #1e3b23; stroke-width: 2.2; }
+  .garland i { position: absolute; left: var(--x); top: var(--y); width: 9px; height: 13px; margin-left: -4.5px; border-radius: 45% 45% 50% 50% / 38% 38% 62% 62%;
+               transform: rotate(var(--a)); transform-origin: 50% 0; background: var(--c); box-shadow: 0 0 10px 2px var(--c); animation: tw 2.4s ease-in-out var(--d) infinite; }
+  .garland i::before { content: ""; position: absolute; left: 2px; right: 2px; top: -3px; height: 4px; border-radius: 1px; background: #2d4a32; }
+  .garland i.r { --c: #ff4b3e; } .garland i.g { --c: #4be07a; } .garland i.y { --c: #ffd24a; } .garland i.b { --c: #58b8ff; } .garland i.w { --c: #fff3d6; }
+  @keyframes tw { 0%, 100% { opacity: 1; } 50% { opacity: .38; box-shadow: 0 0 3px 0 var(--c); } }
+
+  /* lo que trae el programa: filas */
+  .zone-sub { display: flex; align-items: center; gap: 14px; margin: 34px 0 6px; font: 700 13px var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--desk-muted); }
+  .zone-sub::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.12); }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .row { display: grid; grid-template-columns: 184px minmax(0, 1fr) auto; gap: 8px 26px; align-items: center; padding: 16px 4px; }
+  .row + .row { border-top: 1px solid rgba(255,255,255,.08); }
+  .thumb { height: 124px; border-radius: 12px; background: rgba(255,255,255,.045); display: grid; place-items: center; padding: 8px; }
+  .thumb img { display: block; max-width: 100%; max-height: 108px; width: auto; height: auto; }
+  .row h3 { font-size: 21px; color: var(--desk-ink); margin: 0 0 2px; }
+  .row p { margin: 0; color: var(--desk-muted); font-size: 15.5px; }
+  .row .meta { font: 13px var(--ui); color: #7f9d98; margin-top: 4px; }
+  .dl { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--desk-ink); font-weight: 600; font-size: 15px; padding: 9px 16px;
+        border-radius: 10px; border: 1px solid rgba(255,255,255,.28); transition: background .15s, border-color .15s; }
+  .dl:hover { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.5); }
+  .dl svg { width: 18px; height: 18px; }
+  .zone-foot { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.08); color: var(--desk-muted); font-size: 15px; }
+  .zone-foot a { color: var(--desk-ink); }
 
   /* instalar */
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; counter-reset: s; padding: 0; margin: 22px 0 0; list-style: none; border-top: 1px solid var(--line); }
@@ -292,18 +332,30 @@
     nav.main { display: none; }
     .hero, .two, .two.flip { grid-template-columns: minmax(0, 1fr); gap: 26px; }
     .two.flip > :first-child { order: 0; }
-    .steps, .pets { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; }
     .steps li + li { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
     .tools { grid-template-columns: 1fr; }
     .cta { width: 100%; justify-content: center; }
     section.block { padding: 46px 0; }
     body { font-size: 16.5px; }
   }
-  @media (max-width: 860px) { .led { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 24px 18px 20px; } .led figure:first-child { grid-column: 1 / -1; } .led figure:first-child .pic img { max-width: 435px; } }
-  @media (max-width: 520px) { .pet { grid-template-columns: 1fr; } .pet img { width: 170px; } }
+  @media (max-width: 860px) {
+    .zone { padding: 26px 18px 22px; border-radius: 18px; }
+    .star { grid-template-columns: minmax(0, 1fr); padding: 58px 20px 24px; text-align: center; }
+    .star .prev img { max-width: 230px; }
+    .star .info p { margin-left: auto; margin-right: auto; }
+    .acts { justify-content: center; }
+    .gift { position: relative; top: auto; right: auto; justify-self: center; }
+  }
+  @media (max-width: 560px) {
+    .row { grid-template-columns: 104px minmax(0, 1fr); gap: 10px 16px; }
+    .thumb { height: 84px; } .thumb img { max-height: 70px; }
+    .row .dl { grid-column: 2; justify-self: start; }
+  }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     .cta, .w, .set, .stack .l1, .stack .l2, .strip figure { transition: none; }
+    .garland i { animation: none; }
   }
 </style>
 </head>
@@ -313,7 +365,7 @@
     <header class="top">
       <a class="brand" href="#"><img src="favicon.png" alt="" width="40" height="40"><span>Widget Arena</span></a>
       <nav class="main" aria-label="Secciones">
-        <a href="#led" data-i="n_led">Reloj y calendario</a>
+        <a href="#widgets" data-i="n_dl">Descargas</a>
         <a href="#layers" data-i="n_layers">Widgets</a>
         <a href="#ropes" data-i="n_ropes">Jerarquías</a>
         <a href="#paper" data-i="n_paper">Formas de papel</a>
@@ -386,49 +438,64 @@
 </div>
 
 <div class="wrap">
-  <section class="block" id="led">
-    <h2 data-i="h_led">Reloj y calendario LED</h2>
-    <p class="muted" style="max-width:44em" data-i="p_led">Vienen con Widget Arena, en «Mis widgets». Un clic en la mitad de arriba cambia el color. En la de abajo, el reloj vuelve a su turquesa y el calendario pasa del mes entero al día, y al revés.</p>
-    <div class="led">
-      <figure>
-        <div class="pic"><img src="widgets/reloj-led.png" width="435" height="201" loading="lazy" alt="Reloj LED: la hora en dígitos de siete segmentos turquesa, con marco oscuro"></div>
-        <figcaption>
-          <h3 data-i="led_r_t">Reloj LED</h3>
-          <p data-i="led_r_p">La hora en grande, con el brillo de los displays de siempre.</p>
-          <a class="btn2" href="widgets/reloj-led.wawidget" download data-i="led_dl">Descargar</a>
-        </figcaption>
-      </figure>
-      <figure>
-        <div class="pic"><img src="widgets/calendario-led-mes.png" width="245" height="341" loading="lazy" alt="Calendario LED en modo mes: el mes entero con el día de hoy encendido"></div>
-        <figcaption>
-          <h3 data-i="led_m_t">Calendario LED: mes</h3>
-          <p data-i="led_m_p">El mes entero, con hoy encendido.</p>
-          <a class="btn2" href="widgets/calendario-led-mes.wawidget" download data-i="led_dl">Descargar</a>
-        </figcaption>
-      </figure>
-      <figure>
-        <div class="pic"><img src="widgets/calendario-led-dia.png" width="245" height="341" loading="lazy" alt="Calendario LED en modo día: día de la semana, número y mes"></div>
-        <figcaption>
-          <h3 data-i="led_d_t">Calendario LED: día</h3>
-          <p data-i="led_d_p">Solo hoy: día de la semana, número y mes.</p>
-          <a class="btn2" href="widgets/calendario-led-dia.wawidget" download data-i="led_dl">Descargar</a>
-        </figcaption>
-      </figure>
-    </div>
-    <p class="led-how" data-ih="led_how">¿Ya tienes Widget Arena? Abre el archivo descargado con doble clic o arrástralo a la ventana «Mis widgets». ¿Aún no? <a href="#how">Instálalo primero</a>.</p>
-  </section>
+  <section class="block" id="widgets">
+    <div class="zone">
+      <header class="zone-head">
+        <p class="eyebrow" data-i="z_eye">Descargas</p>
+        <h2 data-i="z_h">Widgets para descargar</h2>
+        <p data-i="z_lead">Míralos aquí y llévatelos a tu escritorio.</p>
+      </header>
 
-  <section class="block" id="pets">
-    <h2 data-i="h_pets">Un árbol para tu escritorio</h2>
-    <div class="pets">
-      <div class="pet">
-        <picture><source srcset="img/arbol-quieto.png" media="(prefers-reduced-motion: reduce)"><img src="img/arbol.webp" width="330" height="368" loading="lazy" alt="Árbol de Navidad con luces de colores, lazos, campanas y regalos"></picture>
-        <div>
-          <h3 data-i="arbol_t">El árbol de Navidad</h3>
-          <p data-i="arbol_p">Sus luces de colores se encienden por turnos. Te lo regala Valivan. Si ya tienes Widget Arena: icono junto al reloj › Tienda de widgets › Poner el árbol de Navidad.</p>
-          <a class="btn2" id="cta2" href="https://valivan.shop/arbol" data-i="arbol_b">Instalar el árbol</a>
+      <article class="star" aria-labelledby="t-arbol">
+        <div class="garland" aria-hidden="true">
+          <svg viewBox="0 0 300 40" preserveAspectRatio="none"><path d="M0 4Q50 48 100 4Q150 48 200 4Q250 48 300 4" vector-effect="non-scaling-stroke"/></svg>
+          <i class="r" style="--x:2.08%;--y:9.2px;--a:22deg;--d:0.00s"></i><i class="g" style="--x:6.25%;--y:17.4px;--a:16deg;--d:0.37s"></i><i class="y" style="--x:10.42%;--y:22.9px;--a:9deg;--d:0.74s"></i><i class="b" style="--x:14.58%;--y:25.7px;--a:3deg;--d:1.11s"></i><i class="w" style="--x:18.75%;--y:25.7px;--a:-3deg;--d:1.48s"></i><i class="r" style="--x:22.92%;--y:22.9px;--a:-9deg;--d:1.85s"></i><i class="g" style="--x:27.08%;--y:17.4px;--a:-16deg;--d:2.22s"></i><i class="y" style="--x:31.25%;--y:9.2px;--a:-22deg;--d:0.19s"></i><i class="b" style="--x:35.42%;--y:9.2px;--a:22deg;--d:0.56s"></i><i class="w" style="--x:39.58%;--y:17.4px;--a:16deg;--d:0.93s"></i><i class="r" style="--x:43.75%;--y:22.9px;--a:9deg;--d:1.30s"></i><i class="g" style="--x:47.92%;--y:25.7px;--a:3deg;--d:1.67s"></i><i class="y" style="--x:52.08%;--y:25.7px;--a:-3deg;--d:2.04s"></i><i class="b" style="--x:56.25%;--y:22.9px;--a:-9deg;--d:0.01s"></i><i class="w" style="--x:60.42%;--y:17.4px;--a:-16deg;--d:0.38s"></i><i class="r" style="--x:64.58%;--y:9.2px;--a:-22deg;--d:0.75s"></i><i class="g" style="--x:68.75%;--y:9.2px;--a:22deg;--d:1.12s"></i><i class="y" style="--x:72.92%;--y:17.4px;--a:16deg;--d:1.49s"></i><i class="b" style="--x:77.08%;--y:22.9px;--a:9deg;--d:1.86s"></i><i class="w" style="--x:81.25%;--y:25.7px;--a:3deg;--d:2.23s"></i><i class="r" style="--x:85.42%;--y:25.7px;--a:-3deg;--d:0.20s"></i><i class="g" style="--x:89.58%;--y:22.9px;--a:-9deg;--d:0.57s"></i><i class="y" style="--x:93.75%;--y:17.4px;--a:-16deg;--d:0.94s"></i><i class="b" style="--x:97.92%;--y:9.2px;--a:-22deg;--d:1.31s"></i>
         </div>
-      </div>
+        <span class="gift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18v4H3zM5 14h14v7H5z" fill="#fff" opacity=".95"/><path d="M11 10h2v11h-2z" fill="#c0392b"/><path d="M12 10c-2-4-6-5-6-2s4 2 6 2zm0 0c2-4 6-5 6-2s-4 2-6 2z" fill="none" stroke="#fff" stroke-width="1.6"/></svg><span data-i="z_gift">Regalo de Navidad</span></span>
+        <div class="prev">
+          <picture><source srcset="img/arbol-quieto.png" media="(prefers-reduced-motion: reduce)"><img src="img/arbol.webp" width="330" height="368" loading="lazy" alt="Árbol de Navidad con luces de colores, lazos, campanas y regalos"></picture>
+        </div>
+        <div class="info">
+          <h3 id="t-arbol" data-i="arbol_t">El árbol de Navidad</h3>
+          <p data-i="arbol_p">Sus luces de colores se encienden por turnos. Te lo regala Valivan. Si ya tienes Widget Arena: icono junto al reloj › Tienda de widgets › Poner el árbol de Navidad.</p>
+          <div class="acts">
+            <a class="go" id="cta2" href="https://valivan.shop/arbol" data-i="arbol_b">Instalar el árbol</a>
+            <a class="alt" href="dl/regalos/arbol.wawidget" download data-i="arbol_dl">o descarga el archivo (.wawidget, 13 MB)</a>
+          </div>
+        </div>
+      </article>
+
+      <h3 class="zone-sub" data-i="z_inc">Vienen con Widget Arena</h3>
+      <ul class="rows">
+        <li class="row">
+          <div class="thumb"><img src="widgets/reloj-led.png" width="435" height="201" loading="lazy" alt="Reloj LED: la hora en dígitos de siete segmentos turquesa, con marco oscuro"></div>
+          <div class="info">
+            <h3 data-i="led_r_t">Reloj LED</h3>
+            <p data-i="led_r_p">La hora en grande, con el brillo de los displays de siempre. Clic arriba: color.</p>
+            <p class="meta">.wawidget · 27 KB</p>
+          </div>
+          <a class="dl" href="widgets/reloj-led.wawidget" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+        </li>
+        <li class="row">
+          <div class="thumb"><img src="widgets/calendario-led-mes.png" width="245" height="341" loading="lazy" alt="Calendario LED en modo mes: el mes entero con el día de hoy encendido"></div>
+          <div class="info">
+            <h3 data-i="led_m_t">Calendario LED: mes</h3>
+            <p data-i="led_m_p">El mes entero, con hoy encendido. Clic abajo: pasa al día.</p>
+            <p class="meta">.wawidget · 25 KB</p>
+          </div>
+          <a class="dl" href="widgets/calendario-led-mes.wawidget" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+        </li>
+        <li class="row">
+          <div class="thumb"><img src="widgets/calendario-led-dia.png" width="245" height="341" loading="lazy" alt="Calendario LED en modo día: día de la semana, número y mes"></div>
+          <div class="info">
+            <h3 data-i="led_d_t">Calendario LED: día</h3>
+            <p data-i="led_d_p">Solo hoy: día de la semana, número y mes. Clic abajo: vuelve al mes.</p>
+            <p class="meta">.wawidget · 25 KB</p>
+          </div>
+          <a class="dl" href="widgets/calendario-led-dia.wawidget" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+        </li>
+      </ul>
+      <p class="zone-foot" data-ih="led_how">¿Ya tienes Widget Arena? Abre el archivo descargado con doble clic o arrástralo a la ventana «Mis widgets». ¿Aún no? <a href="#how">Instálalo primero</a>.</p>
     </div>
   </section>
 
@@ -617,12 +684,12 @@
       h_share: "Llévatelo a otro equipo o compártelo",
       p_share: "Lo que creas (widgets, sets enlazados, formas de papel, marcos, packs) se guarda en un archivo comprimido con sus imágenes dentro. Se abre arrastrándolo a la ventana «Guardar y cargar» (menú del icono de la bandeja) o con «Cargar un archivo»: el programa averigua qué es.",
       b_example: "Descargar un pack de ejemplo",
-      h_pets: "Un árbol para tu escritorio", arbol_t: "El árbol de Navidad", arbol_b: "Instalar el árbol",
-      n_led: "Reloj y calendario", h_led: "Reloj y calendario LED",
-      p_led: "Vienen con Widget Arena, en «Mis widgets». Un clic en la mitad de arriba cambia el color. En la de abajo, el reloj vuelve a su turquesa y el calendario pasa del mes entero al día, y al revés.",
-      led_r_t: "Reloj LED", led_r_p: "La hora en grande, con el brillo de los displays de siempre.",
-      led_m_t: "Calendario LED: mes", led_m_p: "El mes entero, con hoy encendido.",
-      led_d_t: "Calendario LED: día", led_d_p: "Solo hoy: día de la semana, número y mes.", led_dl: "Descargar",
+      arbol_t: "El árbol de Navidad", arbol_b: "Instalar el árbol",
+      n_dl: "Descargas", z_eye: "Descargas", z_h: "Widgets para descargar", z_lead: "Míralos aquí y llévatelos a tu escritorio.",
+      z_gift: "Regalo de Navidad", arbol_dl: "o descarga el archivo (.wawidget, 13 MB)", z_inc: "Vienen con Widget Arena",
+      led_r_t: "Reloj LED", led_r_p: "La hora en grande, con el brillo de los displays de siempre. Clic arriba: color.",
+      led_m_t: "Calendario LED: mes", led_m_p: "El mes entero, con hoy encendido. Clic abajo: pasa al día.",
+      led_d_t: "Calendario LED: día", led_d_p: "Solo hoy: día de la semana, número y mes. Clic abajo: vuelve al mes.", led_dl: "Descargar",
       led_how: "¿Ya tienes Widget Arena? Abre el archivo descargado con doble clic o arrástralo a la ventana «Mis widgets». ¿Aún no? <a href=\"#how\">Instálalo primero</a>.",
       arbol_p: "Sus luces de colores se encienden por turnos. Te lo regala Valivan. Si ya tienes Widget Arena: icono junto al reloj › Tienda de widgets › Poner el árbol de Navidad.",
       h_comm: "Galería: en preparación",
@@ -696,12 +763,12 @@
       h_share: "Take it to another computer or share it",
       p_share: "What you create (widgets, linked sets, paper shapes, frames, packs) is saved in a compressed file with its images inside. Open it by dragging it onto the “Save and load” window (tray icon menu) or with “Load a file”: the program works out what it is.",
       b_example: "Download an example pack",
-      h_pets: "A tree for your desktop", arbol_t: "The Christmas tree", arbol_b: "Get the tree",
-      n_led: "Clock & calendar", h_led: "LED clock and calendar",
-      p_led: "They come with Widget Arena, in “Mis widgets” (My widgets). Click the top half to change the colour. Click the bottom half and the clock goes back to turquoise, while the calendar switches between the whole month and just today.",
-      led_r_t: "LED clock", led_r_p: "The time, big and glowing like the displays of old.",
-      led_m_t: "LED calendar: month", led_m_p: "The whole month, with today lit up.",
-      led_d_t: "LED calendar: day", led_d_p: "Just today: weekday, date and month.", led_dl: "Download",
+      arbol_t: "The Christmas tree", arbol_b: "Get the tree",
+      n_dl: "Downloads", z_eye: "Downloads", z_h: "Widgets to download", z_lead: "Have a look, then take them to your desktop.",
+      z_gift: "Christmas gift", arbol_dl: "or download the file (.wawidget, 13 MB)", z_inc: "Included with Widget Arena",
+      led_r_t: "LED clock", led_r_p: "The time, big and glowing like the displays of old. Click the top half: colour.",
+      led_m_t: "LED calendar: month", led_m_p: "The whole month, with today lit up. Click the bottom half: today only.",
+      led_d_t: "LED calendar: day", led_d_p: "Just today: weekday, date and month. Click the bottom half: back to the month.", led_dl: "Download",
       led_how: "Already have Widget Arena? Double-click the downloaded file or drag it onto the “Mis widgets” window. Not yet? <a href=\"#how\">Install it first</a>.",
       arbol_p: "Its coloured lights take turns. A gift from Valivan. Already have Widget Arena? Tray icon › Tienda de widgets › Poner el árbol de Navidad.",
       h_comm: "Gallery: coming soon",
