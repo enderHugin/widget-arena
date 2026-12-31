@@ -297,22 +297,13 @@
   a.thumb img { transition: transform .2s; }
   a.thumb:hover { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
   a.thumb:hover img { transform: scale(1.06); }
-  /* el visor de las fotos grandes */
-  .lb { border: 0; padding: 0; background: none; color: var(--desk-ink); max-width: 96vw; max-height: 96vh; overflow: visible; }
-  .lb::backdrop { background: rgba(4, 12, 14, .84); }
-  .lb .stage { position: relative; border-radius: 20px; padding: 30px 30px 18px; display: grid; justify-items: center; gap: 14px;
-               background: radial-gradient(900px 500px at 30% 10%, #1d4a4e 0%, transparent 70%), linear-gradient(180deg, var(--desk), var(--desk-2));
-               box-shadow: 0 30px 70px -20px rgba(0,0,0,.8), inset 0 0 0 1px rgba(255,255,255,.08); }
-  .lb img { display: block; max-width: 86vw; max-height: 74vh; width: auto; height: auto; }
-  .lb .bar { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; }
-  .lb .cap { font: 700 22px var(--head); }
-  .lb .x, .lb .nav { position: absolute; border: 0; cursor: pointer; color: var(--desk-ink); background: rgba(255,255,255,.1); border-radius: 999px;
-                     width: 42px; height: 42px; font: 400 26px/42px var(--ui); text-align: center; padding: 0; transition: background .15s; }
-  .lb .x:hover, .lb .nav:hover { background: rgba(255,255,255,.22); }
-  .lb .x { top: 10px; right: 10px; }
-  .lb .nav { top: 50%; margin-top: -21px; }
-  .lb .prev { left: -56px; } .lb .next { right: -56px; }
-  @media (max-width: 860px) { .lb .prev { left: 6px; } .lb .next { right: 6px; } .lb .stage { padding: 52px 14px 16px; } }
+  /* la lupa: clic en una miniatura, ese widget en grande (la foto al cuadruple) justo encima, hasta el siguiente clic, Esc o mover la pagina */
+  .lupa-velo { position: fixed; inset: 0; z-index: 50; background: rgba(4, 12, 14, .55); opacity: 0; pointer-events: none; transition: opacity .2s; cursor: zoom-out; }
+  .lupa-velo.on { opacity: 1; pointer-events: auto; }
+  .lupa { position: fixed; z-index: 51; margin: 0; pointer-events: none; transform-origin: 0 0; transition: transform .22s cubic-bezier(.2,.8,.2,1), opacity .22s; opacity: 0; }
+  .lupa.on { opacity: 1; }
+  .lupa img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 22px 30px rgba(0,0,0,.55)); }
+  @media (prefers-reduced-motion: reduce) { .lupa, .lupa-velo { transition: none; } }
   .row h3 { font-size: 21px; color: var(--desk-ink); margin: 0 0 2px; }
   .row p { margin: 0; color: var(--desk-muted); font-size: 15.5px; }
   .row .meta { font: 13px var(--ui); color: #7f9d98; margin-top: 4px; }
@@ -488,92 +479,84 @@
       <h3 class="zone-sub" data-i="z_inc">Vienen con Widget Arena</h3>
       <ul class="rows">
         <li class="row">
-          <a class="thumb" href="widgets/reloj-led.png?v=e3190d586b" data-zoom><img src="widgets/reloj-led.png?v=e3190d586b" width="435" height="201" loading="lazy" alt="Reloj LED: la hora en dígitos de siete segmentos turquesa, con marco oscuro"></a>
+          <a class="thumb" href="widgets/reloj-led-grande.webp?v=13d044242a" data-zoom><img src="widgets/reloj-led.png?v=07cbf555a2" width="435" height="201" loading="lazy" alt="Reloj LED: la hora en dígitos de siete segmentos turquesa, con marco oscuro"></a>
           <div class="info">
             <h3 data-i="led_r_t">Reloj LED</h3>
             <p data-i="led_r_p">La hora en grande, con el brillo de los displays de siempre. Clic arriba: color.</p>
             <p class="meta">.wawidget · 27 KB</p>
           </div>
-          <a class="dl" href="widgets/reloj-led.wawidget?v=5ca8c4c625" download="reloj-led.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+          <a class="dl" href="widgets/reloj-led.wawidget?v=22ac85af99" download="reloj-led.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
         </li>
         <li class="row">
-          <a class="thumb" href="widgets/calendario-led-mes.png?v=4e1011962d" data-zoom><img src="widgets/calendario-led-mes.png?v=4e1011962d" width="245" height="341" loading="lazy" alt="Calendario LED en modo mes: el mes entero con el día de hoy encendido"></a>
+          <a class="thumb" href="widgets/calendario-led-mes-grande.webp?v=8e2536da37" data-zoom><img src="widgets/calendario-led-mes.png?v=6305bf4a47" width="245" height="341" loading="lazy" alt="Calendario LED en modo mes: el mes entero con el día de hoy encendido"></a>
           <div class="info">
             <h3 data-i="led_m_t">Calendario LED: mes</h3>
             <p data-i="led_m_p">El mes entero, con hoy encendido. Clic abajo: pasa al día.</p>
             <p class="meta">.wawidget · 25 KB</p>
           </div>
-          <a class="dl" href="widgets/calendario-led-mes.wawidget?v=58870ecd6a" download="calendario-led-mes.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+          <a class="dl" href="widgets/calendario-led-mes.wawidget?v=4003e8f015" download="calendario-led-mes.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
         </li>
         <li class="row">
-          <a class="thumb" href="widgets/calendario-led-dia.png?v=d292e8996a" data-zoom><img src="widgets/calendario-led-dia.png?v=d292e8996a" width="245" height="341" loading="lazy" alt="Calendario LED en modo día: día de la semana, número y mes"></a>
+          <a class="thumb" href="widgets/calendario-led-dia-grande.webp?v=cd9e044d69" data-zoom><img src="widgets/calendario-led-dia.png?v=727389113a" width="245" height="341" loading="lazy" alt="Calendario LED en modo día: día de la semana, número y mes"></a>
           <div class="info">
             <h3 data-i="led_d_t">Calendario LED: día</h3>
             <p data-i="led_d_p">Solo hoy: día de la semana, número y mes. Clic abajo: vuelve al mes.</p>
             <p class="meta">.wawidget · 25 KB</p>
           </div>
-          <a class="dl" href="widgets/calendario-led-dia.wawidget?v=7c119ffaf0" download="calendario-led-dia.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+          <a class="dl" href="widgets/calendario-led-dia.wawidget?v=83c2c0d57d" download="calendario-led-dia.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
         </li>
       </ul>
       <h3 class="zone-sub" data-i="z_mas">Más para tu escritorio</h3>
       <ul class="rows">
         <li class="row">
-          <a class="thumb" href="widgets/notas-cristal.png?v=741c247922" data-zoom><img src="widgets/notas-cristal.png?v=741c247922" width="506" height="335" loading="lazy" alt="Dos notas transparentes superpuestas: «Paso a paso» y «Una cosa cada vez»"></a>
+          <a class="thumb" href="widgets/notas-cristal-grande.webp?v=9a9d0d076a" data-zoom><img src="widgets/notas-cristal.png?v=448b41e1da" width="506" height="335" loading="lazy" alt="Dos notas transparentes superpuestas: «Paso a paso» y «Una cosa cada vez»"></a>
           <div class="info">
             <h3 data-i="x_nc_t">Notas de cristal</h3>
             <p data-i="x_nc_p">Dos notas transparentes, madre e hija: una encima de la otra, se ve el cristal.</p>
             <p class="meta"><span data-i="z_par">Pareja</span> · .waset · 2 KB</p>
           </div>
-          <a class="dl" href="widgets/notas-cristal.waset?v=5e4e6f8ead" download="notas-cristal.waset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+          <a class="dl" href="widgets/notas-cristal.waset?v=93ff6ab5cd" download="notas-cristal.waset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
         </li>
         <li class="row">
-          <a class="thumb" href="widgets/cristal-claro.png?v=14620b7c28" data-zoom><img src="widgets/cristal-claro.png?v=14620b7c28" width="562" height="372" loading="lazy" alt="Dos notas de cristal casi invisibles: «Ideas sueltas» y «Lecturas pendientes»"></a>
+          <a class="thumb" href="widgets/cristal-claro-grande.webp?v=ed168e7bac" data-zoom><img src="widgets/cristal-claro.png?v=76e5d34811" width="562" height="372" loading="lazy" alt="Dos notas de cristal casi invisibles: «Ideas sueltas» y «Lecturas pendientes»"></a>
           <div class="info">
             <h3 data-i="x_cc_t">Cristal claro</h3>
             <p data-i="x_cc_p">Casi invisibles: solo el filo y el texto. Ideas a mano sin tapar el escritorio.</p>
             <p class="meta"><span data-i="z_par">Pareja</span> · .waset · 2 KB</p>
           </div>
-          <a class="dl" href="widgets/cristal-claro.waset?v=95f9aa693c" download="cristal-claro.waset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+          <a class="dl" href="widgets/cristal-claro.waset?v=c07e4f1170" download="cristal-claro.waset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
         </li>
         <li class="row">
-          <a class="thumb" href="widgets/barra-cristal.png?v=255035a888" data-zoom><img src="widgets/barra-cristal.png?v=255035a888" width="618" height="508" loading="lazy" alt="Dos barras de cristal superpuestas, verde y azul: «Enfoque» y «Pausa»"></a>
+          <a class="thumb" href="widgets/barra-cristal-grande.webp?v=f734a571aa" data-zoom><img src="widgets/barra-cristal.png?v=0f8fc81e86" width="618" height="508" loading="lazy" alt="Dos barras de cristal superpuestas, verde y azul: «Enfoque» y «Pausa»"></a>
           <div class="info">
             <h3 data-i="x_bc_t">Barras de cristal</h3>
             <p data-i="x_bc_p">Anchas, para un título o el modo del momento: «Enfoque» y «Pausa».</p>
             <p class="meta"><span data-i="z_par">Pareja</span> · .waset · 2 KB</p>
           </div>
-          <a class="dl" href="widgets/barra-cristal.waset?v=90a5004afc" download="barra-cristal.waset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+          <a class="dl" href="widgets/barra-cristal.waset?v=5a1bcadc01" download="barra-cristal.waset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
         </li>
         <li class="row">
-          <a class="thumb" href="widgets/nota-boton.png?v=27cf80052c" data-zoom><img src="widgets/nota-boton.png?v=27cf80052c" width="330" height="321" loading="lazy" alt="Nota con el texto «Tu página favorita» y un botón «Abrir la web»"></a>
+          <a class="thumb" href="widgets/nota-boton-grande.webp?v=8615fa0096" data-zoom><img src="widgets/nota-boton.png?v=5b659eb565" width="330" height="321" loading="lazy" alt="Nota con el texto «Tu página favorita» y un botón «Abrir la web»"></a>
           <div class="info">
             <h3 data-i="x_nb_t">Nota con botón</h3>
             <p data-i="x_nb_p">Un botón dentro del texto abre una página (aquí, esta web). Cambia el enlace y el texto a tu gusto.</p>
             <p class="meta">.wawidget · 2 KB</p>
           </div>
-          <a class="dl" href="widgets/nota-boton.wawidget?v=c80968970d" download="nota-boton.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+          <a class="dl" href="widgets/nota-boton.wawidget?v=a6faa7e052" download="nota-boton.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
         </li>
         <li class="row">
-          <a class="thumb" href="widgets/nota-recado.png?v=fbcc561afe" data-zoom><img src="widgets/nota-recado.png?v=fbcc561afe" width="276" height="264" loading="lazy" alt="Nota rosa: «Regar las plantas el jueves»"></a>
+          <a class="thumb" href="widgets/nota-recado-grande.webp?v=d8a486fb4a" data-zoom><img src="widgets/nota-recado.png?v=b7fb91b954" width="276" height="264" loading="lazy" alt="Nota rosa: «Regar las plantas el jueves»"></a>
           <div class="info">
             <h3 data-i="x_nr_t">Recado</h3>
             <p data-i="x_nr_p">La nota de siempre, en rosa y algo torcida.</p>
             <p class="meta">.wawidget · 2 KB</p>
           </div>
-          <a class="dl" href="widgets/nota-recado.wawidget?v=67b3ea47a8" download="nota-recado.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
+          <a class="dl" href="widgets/nota-recado.wawidget?v=eba76dd31e" download="nota-recado.wawidget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a>
         </li>
       </ul>
       <p class="zone-foot" data-ih="led_how">¿Ya tienes Widget Arena? Abre lo que descargues con doble clic: un widget aparece en tu escritorio y una pareja te pregunta dónde ponerla. ¿Aún no? <a href="#how">Instálalo primero</a>.</p>
     </div>
-  <dialog class="lb" id="lb" aria-label="Foto">
-      <div class="stage">
-        <button class="x" type="button" data-lb="close" aria-label="Cerrar">&times;</button>
-        <button class="nav prev" type="button" data-lb="prev" aria-label="Anterior">&lsaquo;</button>
-        <button class="nav next" type="button" data-lb="next" aria-label="Siguiente">&rsaquo;</button>
-        <img alt="">
-        <div class="bar"><span class="cap"></span><a class="dl lbdl" href="#" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span data-i="led_dl">Descargar</span></a></div>
-      </div>
-    </dialog>
+  
   </section>
 
   <section class="block" id="layers">
@@ -1253,42 +1236,54 @@
 })();
 </script>
 <script>
-/* [WEB] el visor: clic en una miniatura de la zona de descargas, la foto a toda su resolucion (son del programa, al doble).
-   Flechas o los botones: la anterior y la siguiente. Esc o clic fuera: cerrar. Sin <dialog>, el enlace abre la foto sola. */
+/* [WEB] la lupa de las miniaturas de la zona de descargas: un clic y ese widget se ve en grande, encima de su miniatura (la foto es
+   del programa, al cuadruple). Es solo para mirarlo: otro clic, Esc o mover la pagina y vuelve a su sitio. Sin JavaScript, el
+   enlace abre la foto grande. */
 (function () {
-  var dlg = document.getElementById("lb");
-  if (!dlg || typeof dlg.showModal !== "function") return;
-  var th = [].slice.call(document.querySelectorAll("a.thumb[data-zoom]")), cur = 0;
-  var img = dlg.querySelector("img"), cap = dlg.querySelector(".cap"), dl = dlg.querySelector(".lbdl");
-  var L = { es: ["Cerrar", "Anterior", "Siguiente"], en: ["Close", "Previous", "Next"] };
-  function show(i) {
-    cur = (i + th.length) % th.length;
-    var a = th[cur], row = a.closest(".row"), t = row && row.querySelector("h3"), d = row && row.querySelector("a.dl");
-    img.src = a.getAttribute("href");
-    img.alt = (a.querySelector("img") || {}).alt || "";
-    cap.textContent = t ? t.textContent : "";
-    if (d) { dl.href = d.getAttribute("href"); dl.setAttribute("download", d.getAttribute("download") || ""); }
-    var l = L[document.documentElement.lang] || L.es;
-    dlg.querySelector('[data-lb="close"]').setAttribute("aria-label", l[0]);
-    dlg.querySelector('[data-lb="prev"]').setAttribute("aria-label", l[1]);
-    dlg.querySelector('[data-lb="next"]').setAttribute("aria-label", l[2]);
+  var th = [].slice.call(document.querySelectorAll("a.thumb[data-zoom]"));
+  if (!th.length) return;
+  var velo = document.createElement("div"), caja = document.createElement("figure"), img = document.createElement("img");
+  velo.className = "lupa-velo"; caja.className = "lupa"; img.alt = ""; caja.appendChild(img);
+  document.body.appendChild(velo); document.body.appendChild(caja);
+  var abierta = null;
+  function encima(r, w, h) {                        // la transformacion que deja la foto grande justo sobre la miniatura
+    return "translate(" + (r.left - parseFloat(caja.style.left)) + "px," + (r.top - parseFloat(caja.style.top)) + "px) scale(" + (r.width / w) + "," + (r.height / h) + ")";
   }
-  th.forEach(function (a, i) {
+  function abrir(a) {
+    var t = a.querySelector("img"), r = t.getBoundingClientRect();
+    var W = +t.getAttribute("width") || r.width, H = +t.getAttribute("height") || r.height;
+    var k = Math.min(2, innerWidth * 0.94 / W, innerHeight * 0.9 / H);          // el doble de su tamano de verdad, si cabe
+    var w = Math.round(W * k), h = Math.round(H * k);
+    var x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    var y = Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+    caja.style.left = x + "px"; caja.style.top = y + "px"; caja.style.width = w + "px"; caja.style.height = h + "px";
+    img.src = t.currentSrc || t.src;               // mientras llega la grande, la miniatura (ya esta)
+    img.alt = t.alt;
+    var g = new Image(); g.onload = function () { if (abierta === a) img.src = g.src; }; g.src = a.getAttribute("href");
+    caja.style.transition = "none"; caja.style.transform = encima(r, w, h);
+    void caja.offsetWidth; caja.style.transition = "";
+    abierta = a;
+    caja.classList.add("on"); velo.classList.add("on");
+    requestAnimationFrame(function () { caja.style.transform = "none"; });
+  }
+  function cerrar() {
+    if (!abierta) return;
+    var r = abierta.querySelector("img").getBoundingClientRect();
+    caja.style.transform = encima(r, parseFloat(caja.style.width), parseFloat(caja.style.height));
+    caja.classList.remove("on"); velo.classList.remove("on");
+    abierta = null;
+  }
+  th.forEach(function (a) {
     a.addEventListener("click", function (e) {
-      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;          // en otra pestana, como un enlace
-      e.preventDefault(); show(i); dlg.showModal();
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;              // en otra pestana, como un enlace
+      e.preventDefault();
+      if (abierta === a) cerrar(); else { cerrar(); abrir(a); }
     });
   });
-  dlg.addEventListener("click", function (e) {
-    var b = e.target.closest ? e.target.closest("[data-lb]") : null;
-    if (e.target === dlg || (b && b.getAttribute("data-lb") === "close")) { dlg.close(); return; }
-    if (b) show(cur + (b.getAttribute("data-lb") === "next" ? 1 : -1));
-  });
-  dlg.addEventListener("keydown", function (e) {
-    if (e.key === "ArrowRight") { show(cur + 1); e.preventDefault(); }
-    else if (e.key === "ArrowLeft") { show(cur - 1); e.preventDefault(); }
-  });
-  dlg.addEventListener("close", function () { var a = th[cur]; if (a) a.focus(); });
+  velo.addEventListener("click", cerrar);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrar(); });
+  addEventListener("scroll", cerrar, { passive: true });
+  addEventListener("resize", cerrar);
 })();
 </script>
 </body>

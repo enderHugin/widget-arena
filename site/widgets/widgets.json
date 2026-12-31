@@ -6,7 +6,7 @@
    "file": "reloj-led.wawidget",
    "w": 435,
    "h": 201,
-   "escala": 2.0
+   "escala": 4.0
   },
   {
    "id": "calendario-led-mes",
@@ -14,7 +14,7 @@
    "file": "calendario-led-mes.wawidget",
    "w": 245,
    "h": 341,
-   "escala": 2.0
+   "escala": 4.0
   },
   {
    "id": "calendario-led-dia",
@@ -22,7 +22,7 @@
    "file": "calendario-led-dia.wawidget",
    "w": 245,
    "h": 341,
-   "escala": 2.0
+   "escala": 4.0
   }
  ],
  "parejas": [
@@ -32,7 +32,7 @@
    "file": "barra-cristal.waset",
    "w": 618,
    "h": 508,
-   "escala": 2.0
+   "escala": 4.0
   },
   {
    "id": "cristal-claro",
@@ -40,7 +40,7 @@
    "file": "cristal-claro.waset",
    "w": 562,
    "h": 372,
-   "escala": 2.0
+   "escala": 4.0
   },
   {
    "id": "notas-cristal",
@@ -48,7 +48,7 @@
    "file": "notas-cristal.waset",
    "w": 506,
    "h": 335,
-   "escala": 2.0
+   "escala": 4.0
   }
  ],
  "otros": [
@@ -58,7 +58,7 @@
    "file": "nota-boton.wawidget",
    "w": 330,
    "h": 321,
-   "escala": 2.0
+   "escala": 4.0
   },
   {
    "id": "nota-recado",
@@ -66,7 +66,7 @@
    "file": "nota-recado.wawidget",
    "w": 276,
    "h": 264,
-   "escala": 2.0
+   "escala": 4.0
   }
  ]
 }

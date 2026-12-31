@@ -3,11 +3,11 @@
 y los de tools/web_widgets/: un widget suelto o una pareja (dos que van juntos, como los deja «Exportar árbol»; las notas
 transparentes van siempre en pareja). Sus textos son de ejemplo: los originales no se publican.
 
-    xvfb-run -a -s "-screen 0 2560x1440x24" dbus-run-session -- bash -c 'xfwm4 --compositor=on & sleep 2; python3 tools/widgets_web.py'
+    xvfb-run -a -s "-screen 0 5120x2880x24" dbus-run-session -- bash -c 'xfwm4 --compositor=on & sleep 2; python3 tools/widgets_web.py'
 
 Abre el programa de verdad con sus datos en una carpeta temporal (nunca toca los tuyos), pone cada widget sobre un fondo
 negro y luego blanco, saca la transparencia de la diferencia (sombras y brillos incluidos) y guarda en site/widgets/:
-<id>.png (la foto, recortada) y <id>.wawidget o, las parejas, <id>.waset (el archivo para descargar), mas widgets.json con los tamanos.
+<id>-grande.webp (la foto, recortada, al cuadruple), <id>.png (la miniatura, al doble) y <id>.wawidget o, las parejas, <id>.waset (el archivo para descargar), mas widgets.json con los tamanos.
 Lo que se mueve entre dos fotos (los dos puntos del reloj) se da por opaco."""
 import json
 import os
@@ -28,7 +28,7 @@ for f in ('widget_arena.py', 'herramientas.py', 'pyi_update.py'):
 shutil.copytree(os.path.join(ROOT, 'defaults'), os.path.join(TMP, 'defaults'))
 os.environ['WIDGET_ARENA_DATA'] = os.path.join(TMP, 'datos')
 os.environ.setdefault('QT_QPA_PLATFORM', 'xcb')
-os.environ.setdefault('QT_SCALE_FACTOR', '2')            # fotos al doble: nitidas en pantallas de alta densidad (la pagina las muestra a la mitad)
+os.environ.setdefault('QT_SCALE_FACTOR', '4')            # fotos al cuadruple: la grande (la lupa de la pagina) y, a la mitad, la miniatura
 os.environ['QTWEBENGINE_DISABLE_SANDBOX'] = '1'
 os.environ['WA_OFFLINE'] = '1'
 os.environ['WA_NO_FONT_PROMPT'] = '1'
@@ -118,13 +118,17 @@ def vaciar():
 
 
 def guardar_foto(im, ident, ancho_max):
+    """<id>-grande.webp, la foto tal cual (para la lupa de la pagina), y <id>.png, la miniatura al doble del tamano de verdad.
+    Devuelve el tamano de la foto grande."""
     if im.width > ancho_max:
         im = im.resize((ancho_max, round(im.height * ancho_max / im.width)), Image.LANCZOS)
-    im.save(os.path.join(OUT, ident + '.png'), optimize=True)
+    im.save(os.path.join(OUT, ident + '-grande.webp'), quality=92, method=6)
+    k = 2.0 / DPR
+    im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS).save(os.path.join(OUT, ident + '.png'), optimize=True)
     return im.size
 
 
-def widget(ident, td, nombre, espera_s=2.0, ancho_max=1200):
+def widget(ident, td, nombre, espera_s=2.0, ancho_max=3000):
     """Pone un widget solo, lo fotografia y lo exporta como .wawidget."""
     vaciar()
     td = json.loads(json.dumps(td))
@@ -144,7 +148,7 @@ def widget(ident, td, nombre, espera_s=2.0, ancho_max=1200):
     return {'id': ident, 'img': ident + '.png', 'file': ident + '.wawidget', 'w': round(tam[0] / DPR), 'h': round(tam[1] / DPR), 'escala': DPR}
 
 
-def pareja(ident, ruta, ancho_max=1400):
+def pareja(ident, ruta, ancho_max=3000):
     """Dos widgets que van juntos (padre e hija, con '__config__': {'arbol': ...}): una foto de los dos, como estan colocados, y un .waset.
     Las notas transparentes se ensenan asi, en pareja: una encima de la otra se ve que son de cristal."""
     vaciar()
@@ -191,7 +195,7 @@ def modelo(nombre):
 
 os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(OUT):
-    if f.endswith(('.png', '.wawidget', '.waset')):
+    if f.endswith(('.png', '.webp', '.wawidget', '.waset')):
         os.remove(os.path.join(OUT, f))
 lista = {'widgets': [], 'parejas': []}
 lista['widgets'].append(widget('reloj-led', modelo('Reloj LED'), 'Reloj LED', 8))
@@ -223,7 +227,7 @@ if os.path.abspath(OUT) == os.path.join(ROOT, 'site', 'widgets') and os.path.isf
             return 'widgets/%s?v=%s' % (m.group(1), hashlib.sha1(fh.read()).hexdigest()[:10])
     with open(PAGINA, encoding='utf-8') as fh:
         html = fh.read()
-    nuevo = re.sub(r'widgets/([\w\-]+\.(?:png|wawidget|waset))(?:\?v=[0-9a-f]+)?', _v, html)
+    nuevo = re.sub(r'widgets/([\w\-]+\.(?:png|webp|wawidget|waset))(?:\?v=[0-9a-f]+)?', _v, html)
     if nuevo != html:
         with open(PAGINA, 'w', encoding='utf-8') as fh:
             fh.write(nuevo)
