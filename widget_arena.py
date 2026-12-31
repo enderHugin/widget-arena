@@ -8974,6 +8974,7 @@ class StickerWindow(QMainWindow):
             
             current_rot_prop = self.layer2_label.property("rotation")
             self._on_layer2_rotation_changed(current_rot_prop)
+            self._resync_button_colors()                 # [PACK281] el papel ya tiene su tono: los botones, a juego (antes, hasta el siguiente Ctrl+rueda no)
             
         self.update_window_mask()
 
@@ -17959,7 +17960,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 280                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 281                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -45640,7 +45641,11 @@ class WidgetManager(QObject):
             bp = raw.get('base_note')
             l2 = (raw.get('layer2') or {}).get('content', '')
             if isinstance(bp, dict) and not os.path.exists(_resolve_stored(str(l2))):
-                raw['layer2'] = self._base_note_tdata(bp)['layer2']       # la imagen no viaja en el .json: se regenera
+                _o2 = raw.get('layer2') if isinstance(raw.get('layer2'), dict) else {}
+                raw['layer2'] = dict(self._base_note_tdata(bp)['layer2'])          # la imagen no viaja en el .json: se regenera
+                for _k in ('image_effects', 'rotation', 'geometry'):              # [PACK281] ... pero el tono, el giro y el tamano del papel son los suyos
+                    if _o2.get(_k) not in (None, {}):
+                        raw['layer2'][_k] = copy.deepcopy(_o2[_k])
             safe = self._tpl_safe_name(wa_stem(path)) or "template.json"
             dest, i = safe, 2
             same = None

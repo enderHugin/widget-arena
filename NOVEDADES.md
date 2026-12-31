@@ -1,3 +1,7 @@
+## Pack 281 · 2026-12-31
+- **Los botones de una nota salen de su color desde el principio.** En una nota recién puesta o abierta de un archivo, el botón podía salir de otro tono hasta que le dabas Ctrl+rueda.
+- **Un widget de nota que abres de un archivo conserva su color, su giro y su tamaño.** Antes llegaba amarillo y derecho.
+
 ## Pack 280 · 2026-12-31
 - **Calendario LED,** a juego con el reloj: el mes entero o solo el día. Está en *Mis widgets*. Clic en la mitad de abajo, cambia de modo; clic en la de arriba, cambia de color.
 - **El Reloj LED estrena marco,** oscuro y fino, igual que el de los calendarios.
