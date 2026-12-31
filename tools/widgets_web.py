@@ -1,11 +1,13 @@
 # widgets_web.py
-"""Fotos y archivos del reloj LED y del calendario LED (mes y dia) que trae Widget Arena, para la pagina (site/widgets/).
+"""Fotos y archivos de los widgets de la pagina (site/widgets/): el reloj LED y el calendario LED (mes y dia) que trae Widget Arena,
+y los de tools/web_widgets/: un widget suelto o una pareja (dos que van juntos, como los deja «Exportar árbol»; las notas
+transparentes van siempre en pareja). Sus textos son de ejemplo: los originales no se publican.
 
-    xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- bash -c 'xfwm4 --compositor=on & sleep 2; python3 tools/widgets_web.py'
+    xvfb-run -a -s "-screen 0 2560x1440x24" dbus-run-session -- bash -c 'xfwm4 --compositor=on & sleep 2; python3 tools/widgets_web.py'
 
 Abre el programa de verdad con sus datos en una carpeta temporal (nunca toca los tuyos), pone cada widget sobre un fondo
 negro y luego blanco, saca la transparencia de la diferencia (sombras y brillos incluidos) y guarda en site/widgets/:
-<id>.png (la foto, recortada) y <id>.wawidget (el archivo para descargar), mas widgets.json con los tamanos.
+<id>.png (la foto, recortada) y <id>.wawidget o, las parejas, <id>.waset (el archivo para descargar), mas widgets.json con los tamanos.
 Lo que se mueve entre dos fotos (los dos puntos del reloj) se da por opaco."""
 import json
 import os
@@ -142,6 +144,46 @@ def widget(ident, td, nombre, espera_s=2.0, ancho_max=1200):
     return {'id': ident, 'img': ident + '.png', 'file': ident + '.wawidget', 'w': round(tam[0] / DPR), 'h': round(tam[1] / DPR), 'escala': DPR}
 
 
+def pareja(ident, ruta, ancho_max=1400):
+    """Dos widgets que van juntos (padre e hija, con '__config__': {'arbol': ...}): una foto de los dos, como estan colocados, y un .waset.
+    Las notas transparentes se ensenan asi, en pareja: una encima de la otra se ve que son de cristal."""
+    vaciar()
+    with open(ruta, encoding='utf-8') as f:
+        datos = json.load(f)
+    cfg = datos.pop('__config__', None)
+    vivos = {}
+    for k, st in datos.items():
+        antes = set(mgr.widgets)
+        mgr.add_new_widget(state=json.loads(json.dumps(st)))
+        vivos[k] = [q for q in mgr.widgets if q not in antes][0]
+    espera(2)
+    for k, q in vivos.items():
+        g = datos[k]['template_data']['geometry']
+        mgr.widgets[q].move(g['x'], g['y'])
+    for k in datos:                                  # la madre debajo, la hija encima (como en el escritorio)
+        if not datos[k].get('parent_id'):
+            mgr.widgets[vivos[k]].lower()
+    espera(2)
+    mgr.hide_cables()
+    espera(0.5)
+    gs = [mgr.widgets[q].frameGeometry() for q in vivos.values()]
+    im = foto((min(g.x() for g in gs), min(g.y() for g in gs), max(g.right() for g in gs) + 1, max(g.bottom() for g in gs) + 1))
+    tam = guardar_foto(im, ident, ancho_max)
+    salida = {}
+    for k, q in vivos.items():                       # con la imagen del papel que el programa acaba de dibujar (no viaja en tools/)
+        st = json.loads(json.dumps(datos[k]))
+        td = json.loads(json.dumps(mgr.widgets[q].current_template_data))
+        td['geometry'] = st['template_data']['geometry']
+        st['template_data'] = td
+        salida[k] = st
+    imgs, _sk = wa.tree_collect_images(salida, with_html=False)
+    if cfg:
+        salida['__config__'] = cfg
+    wa.wa_file_write(os.path.join(OUT, ident + '.waset'), 'set', salida, imgs)
+    print('pareja', ident, tam, len(imgs), 'imagenes', flush=True)
+    return {'id': ident, 'img': ident + '.png', 'file': ident + '.waset', 'w': round(tam[0] / DPR), 'h': round(tam[1] / DPR), 'escala': DPR}
+
+
 def modelo(nombre):
     with open(os.path.join(wa.TEMPLATES_DIR, nombre + '.json'), encoding='utf-8') as f:
         return json.load(f)
@@ -149,12 +191,22 @@ def modelo(nombre):
 
 os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(OUT):
-    if f.endswith(('.png', '.wawidget')):
+    if f.endswith(('.png', '.wawidget', '.waset')):
         os.remove(os.path.join(OUT, f))
-lista = {'widgets': []}
+lista = {'widgets': [], 'parejas': []}
 lista['widgets'].append(widget('reloj-led', modelo('Reloj LED'), 'Reloj LED', 8))
 lista['widgets'].append(widget('calendario-led-mes', modelo('Calendario LED (mes)'), 'Calendario LED (mes)', 8))
 lista['widgets'].append(widget('calendario-led-dia', modelo('Calendario LED (d\u00eda)'), 'Calendario LED (d\u00eda)', 8))
+lista['otros'] = []
+for f in sorted(os.listdir(os.path.join(ROOT, 'tools', 'web_widgets'))):          # un widget suelto (.wawidget) o una pareja (.waset)
+    if f.endswith('.json'):
+        ruta = os.path.join(ROOT, 'tools', 'web_widgets', f)
+        with open(ruta, encoding='utf-8') as fh:
+            d = json.load(fh)
+        if 'layer1' in d:
+            lista['otros'].append(widget(f[:-5], d, f[:-5], 3))
+        else:
+            lista['parejas'].append(pareja(f[:-5], ruta))
 with open(os.path.join(OUT, 'widgets.json'), 'w', encoding='utf-8') as f:
     json.dump(lista, f, ensure_ascii=False, indent=1)
 print('listo:', OUT, flush=True)

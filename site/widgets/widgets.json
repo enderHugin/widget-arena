@@ -24,5 +24,49 @@
    "h": 341,
    "escala": 2.0
   }
+ ],
+ "parejas": [
+  {
+   "id": "barra-cristal",
+   "img": "barra-cristal.png",
+   "file": "barra-cristal.waset",
+   "w": 618,
+   "h": 508,
+   "escala": 2.0
+  },
+  {
+   "id": "cristal-claro",
+   "img": "cristal-claro.png",
+   "file": "cristal-claro.waset",
+   "w": 562,
+   "h": 372,
+   "escala": 2.0
+  },
+  {
+   "id": "notas-cristal",
+   "img": "notas-cristal.png",
+   "file": "notas-cristal.waset",
+   "w": 506,
+   "h": 335,
+   "escala": 2.0
+  }
+ ],
+ "otros": [
+  {
+   "id": "nota-boton",
+   "img": "nota-boton.png",
+   "file": "nota-boton.wawidget",
+   "w": 330,
+   "h": 321,
+   "escala": 2.0
+  },
+  {
+   "id": "nota-recado",
+   "img": "nota-recado.png",
+   "file": "nota-recado.wawidget",
+   "w": 276,
+   "h": 264,
+   "escala": 2.0
+  }
  ]
 }
