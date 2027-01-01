@@ -4,7 +4,7 @@ name: Paquete de la Microsoft Store
 on:
   workflow_dispatch:
   push:
-    branches: [main, prueba]              # (prueba: para probar el paquete antes de publicar nada)
+    branches: [prueba]                    # no con cada publicacion: se hace a mano (Run workflow, en main) al ir a enviarlo, o con la rama prueba
     paths: [widget_arena.py, 'defaults/**', 'assets/**', 'tools/store/**', LICENCIAS.md, .github/workflows/store.yml]
 permissions:
   contents: read
