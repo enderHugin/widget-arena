@@ -1,3 +1,6 @@
+## Pack 282 · 2027-01-01
+- **«Usar en el móvil»** (antes «Ver mis widgets en el móvil»), en el menú del icono: un QR para la cámara del móvil. En Android abre la app de Widget Arena, ya enlazada con tus ordenadores; si aún no la tienes, te lleva a descargarla. En el iPhone abre la página «Mis widgets».
+
 ## Pack 281 · 2026-12-31
 - **Los botones de una nota salen de su color desde el principio.** En una nota recién puesta o abierta de un archivo, el botón podía salir de otro tono hasta que le dabas Ctrl+rueda.
 - **Un widget de nota que abres de un archivo conserva su color, su giro y su tamaño.** Antes llegaba amarillo y derecho.

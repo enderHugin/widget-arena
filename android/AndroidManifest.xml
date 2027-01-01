@@ -32,6 +32,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="enderhugin.github.io" android:pathPrefix="/widget-arena/ver" />
+                <!-- el QR de "Usar en el movil" (la puerta del movil) -->
+                <data android:scheme="https" android:host="enderhugin.github.io" android:pathPrefix="/widget-arena/m" />
             </intent-filter>
             <!-- compartir el enlace o el codigo con la app -->
             <intent-filter>

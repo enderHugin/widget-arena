@@ -69,7 +69,7 @@
     <input id="i-codigo" placeholder="WA-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <div class="fila"><button class="prim" id="b-entrar">Entrar</button><button id="b-qr" hidden>📷 Escanear el QR</button></div>
     <p class="peq" id="i-error"></p>
-    <p class="peq" id="i-app" hidden>¿Android? <a href="../app/widget-arena.apk?v=1bb6c49b29" download style="color:var(--acento)">Instala la app</a>: tu código queda guardado y, manteniendo pulsado su icono, entras en cada ordenador con un toque.</p>
+    <p class="peq" id="i-app" hidden>¿Android? <a href="../app/widget-arena.apk?v=296429d72b" download style="color:var(--acento)">Instala la app</a>: tu código queda guardado y, manteniendo pulsado su icono, entras en cada ordenador con un toque.</p>
     <p class="peq">Todo va cifrado de punta a punta con ese código: el servidor por el que pasa no puede leer nada. Quien tenga el código puede ver y cambiar tus notas, así que no lo compartas.</p>
   </div>
 </div>
@@ -107,6 +107,8 @@
     <h2>Más opciones</h2>
     <div class="fila"><button id="m-anadir">Añadir otro dispositivo</button><button id="m-lupa">La lupa</button></div>
     <div class="fila" id="m-app-fila" hidden><button id="m-app">Abrir en la app de Android</button></div>
+    <div id="m-enl-fila" hidden><div class="fila"><button id="m-enl">Que el QR abra la app directamente</button></div>
+      <p class="peq">En la pantalla que se abre: <b>Añadir enlace</b> y marca enderhugin.github.io. Así, el QR de tu ordenador abre la app sin pasar por el navegador.</p></div>
     <div class="fila"><button id="m-olvidar">Olvidar este grupo en este navegador</button><button id="m-cerrar">Cerrar</button></div>
   </div>
 </div>
@@ -649,12 +651,15 @@
     capa('lupa', true);
   };
   $('l-cerrar').onclick = () => capa('lupa', false);
-  const enlace = () => location.origin + location.pathname + (location.search || '') + '#' + WA.codigoBonito(S.codigo);
+  // el enlace para otro movil: la puerta del movil (m/), que en Android abre la app (o lleva a descargarla) y en lo demas, esta pagina
+  const enlace = () => location.origin + location.pathname.replace(/ver\/?[^/]*$/, 'm/') + '#' + WA.codigoBonito(S.codigo);
   // ---- Android en el navegador (no en la app): ofrecer la app y pasarle el codigo (como dato aparte: nunca en la direccion)
   const ANDROID = /Android/i.test(navigator.userAgent) && !window.WAApp;
   const APK = location.origin + location.pathname.replace(/ver\/?[^/]*$/, '') + 'app/widget-arena.apk';
   $('i-app').hidden = !ANDROID;
   $('m-app-fila').hidden = !ANDROID;
+  $('m-enl-fila').hidden = !(window.WAApp && WAApp.puedeEnlaces && WAApp.puedeEnlaces());
+  $('m-enl').onclick = () => { capa('menu', false); WAApp.enlaces(); };
   $('m-app').onclick = () => {
     location.href = 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=io.github.enderhugin.widgetarena;S.codigo=' +
       encodeURIComponent(WA.codigoBonito(S.codigo)) + ';S.browser_fallback_url=' + encodeURIComponent(APK) + ';end';

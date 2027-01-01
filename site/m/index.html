@@ -1,0 +1,76 @@
+<!-- index.html -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#181a1f">
+<title>Widget Arena en el móvil</title>
+<link rel="icon" href="../favicon.png">
+<!--
+  La puerta del móvil ("Usar en el móvil" en el menú de Widget Arena): el QR del ordenador trae aquí, con el código del grupo después
+  de "#" (nunca sale del móvil). En Android abre la app de Widget Arena con ese código; si no está instalada, Chrome vuelve aquí
+  (#sinapp-...) y se ofrece descargarla. En el iPhone, el iPad o un ordenador, va directa a la página Mis widgets.
+-->
+<style>
+  :root { --fondo: #181a1f; --panel: #23262d; --borde: #343844; --texto: #e8eaf0; --suave: #9aa0ad; --acento: #4aa3ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--fondo); color: var(--texto); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 440px; margin: 0 auto; padding: 48px 22px 32px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; }
+  img { width: 96px; height: 96px; border-radius: 22px; }
+  h1 { font-size: 24px; margin: 6px 0 0; }
+  p { margin: 0; color: var(--suave); }
+  .btn { display: block; width: 100%; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--borde); background: var(--panel); color: var(--texto);
+         text-decoration: none; font-weight: 600; font-size: 17px; }
+  .btn.prim { background: var(--acento); border-color: var(--acento); color: #07121f; }
+  .peq { font-size: 13px; }
+  .lnk { color: var(--acento); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img src="../app/icono.png" alt="">
+  <h1>Widget Arena en el móvil</h1>
+  <p id="txt">Abriendo la app…</p>
+  <a class="btn prim" id="abrir" href="../ver/">Abrir en la app</a>
+  <a class="btn" id="bajar" href="../app/widget-arena.apk?v=296429d72b" download="widget-arena.apk">Descargar la app (Android)</a>
+  <p class="peq" id="nota">Al abrir lo descargado, Android te pedirá permiso para instalar apps desde el navegador: es lo normal fuera de Google Play.</p>
+  <p><a class="lnk" id="web" href="../ver/">Seguir en el navegador</a></p>
+</main>
+<script>
+'use strict';
+(function () {
+  var PLAY = '';                                     // cuando este en Google Play: https://play.google.com/store/apps/details?id=io.github.enderhugin.widgetarena
+  var PAQUETE = 'io.github.enderhugin.widgetarena';
+  var $ = function (id) { return document.getElementById(id); };
+  var h = decodeURIComponent(location.hash.slice(1) || ''), sinApp = h.indexOf('sinapp-') === 0;
+  if (sinApp) h = h.slice(7);
+  var m = h.match(/WA(?:[-\s]*[0-9A-Za-z]){20}/), cod = m ? m[0].replace(/\s/g, '') : '';
+  history.replaceState(null, '', location.pathname + location.search);          // el codigo no se queda en la barra ni en el historial
+  var raiz = location.pathname.replace(/m\/(index\.html)?$/, '');                 // .../widget-arena/
+  var ver = raiz + 'ver/' + (cod ? '#' + cod : '');
+  $('web').href = ver;
+  if (!/Android/i.test(navigator.userAgent)) { location.replace(ver); return; }   // iPhone, iPad, ordenador: la pagina
+  if (PLAY) { $('bajar').href = PLAY; $('bajar').removeAttribute('download'); $('bajar').textContent = 'Descargar la app (Google Play)'; $('nota').hidden = true; }
+  // la app, con el codigo como dato aparte (nunca en la direccion que se pide a la web); si no esta, Chrome vuelve aqui sin abrirla
+  var intent = 'intent://' + location.host + raiz + 'ver/#Intent;scheme=https;package=' + PAQUETE + ';' +
+    (cod ? 'S.codigo=' + encodeURIComponent(cod) + ';' : '') +
+    'S.browser_fallback_url=' + encodeURIComponent(location.origin + location.pathname + '#sinapp-' + cod) + ';end';
+  $('abrir').href = intent;
+  if (sinApp) {
+    $('txt').textContent = 'Aún no tienes la app de Widget Arena. Descárgala y vuelve a escanear el QR, o sigue en el navegador.';
+    $('abrir').textContent = 'Ya la tengo: abrirla';
+    $('abrir').className = 'btn'; $('bajar').className = 'btn prim';
+    $('bajar').parentNode.insertBefore($('bajar'), $('abrir'));
+    return;
+  }
+  setTimeout(function () { location.href = intent; }, 80);
+  setTimeout(function () {                           // si el navegador no la ha abierto solo, un toque al boton
+    if (!document.hidden) $('txt').textContent = '¿No se ha abierto? Pulsa «Abrir en la app». Si aún no la tienes, descárgala.';
+  }, 2500);
+})();
+</script>
+</body>
+</html>

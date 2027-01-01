@@ -34,7 +34,7 @@ import hashlib, re, sys
 raiz = sys.argv[1]
 h = hashlib.sha1(open(raiz + '/site/app/widget-arena.apk', 'rb').read()).hexdigest()[:10]
 kb = max(1, round(len(open(raiz + '/site/app/widget-arena.apk', 'rb').read()) / 1024))
-for f in ('site/index.html', 'site/ver/index.html'):
+for f in ('site/index.html', 'site/ver/index.html', 'site/m/index.html'):
     p = raiz + '/' + f
     s = open(p, encoding='utf-8').read()
     n = re.sub(r'app/widget-arena\.apk(?:\?v=[0-9a-f]+)?"', 'app/widget-arena.apk?v=%s"' % h, s)

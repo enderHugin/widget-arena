@@ -13165,7 +13165,7 @@ HOTKEY_COMMANDS = [
     ("open_browser", "Abrir el navegador de widgets", "Ctrl+Alt+B", True, False),
     ("open_map", "Abrir el mapa de widgets (y mis dispositivos)", "", True, False),          # [PACK237]
     ("ver_otro", "Ver mi otro ordenador", "", True, False),          # [PACK241]
-    ("ver_movil", "Ver mis widgets en el m\u00f3vil (QR)", "", True, False),          # [PACK247]
+    ("ver_movil", "Usar en el m\u00f3vil (QR)", "", True, False),          # [PACK247] [PACK282]
     ("toggle_all", "Mostrar / ocultar todos los widgets", "", False, False),
     ("add_widget", "Agregar nuevo widget (elegir uno de Mis widgets)", "", False, False),
     ("new_default", "Nuevo widget con el predeterminado", "", False, False),
@@ -17960,7 +17960,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 281                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 282                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -35605,8 +35605,17 @@ class SincroVersionesDialog(QDialog):
 WEB_VER_URL = os.environ.get('WA_WEB_VER') or "https://enderhugin.github.io/widget-arena/ver/"
 
 
+# [PACK282] La puerta del movil: en Android abre la app (o lleva a descargarla) y en lo demas, la pagina de arriba
+WEB_MOVIL_URL = os.environ.get('WA_WEB_MOVIL') or (WEB_VER_URL[:-len('ver/')] + 'm/' if WEB_VER_URL.endswith('/ver/') else WEB_VER_URL)
+
+
 def disp_web_enlace(codigo):
     return WEB_VER_URL + '#' + disp_codigo_bonito(codigo)
+
+
+def disp_movil_enlace(codigo):
+    """[PACK282] El enlace del QR de "Usar en el movil": la app en Android, la pagina en lo demas (el codigo despues de "#": no sale del movil)."""
+    return WEB_MOVIL_URL + '#' + disp_codigo_bonito(codigo)
 
 
 # ---- QR (modo byte, correccion M, versiones 1 a 10): lo mismo que site/ver/wa-nucleo.js
@@ -35841,7 +35850,9 @@ def disp_qr_pixmap(texto, lado=260):
 
 
 class VerEnMovilDialog(QDialog):
-    """[PACK247] Ver mis widgets en el movil: un QR que abre la pagina, ya enlazada con el grupo de este equipo (si no tiene grupo, lo crea)."""
+    """[PACK247] Ver mis widgets en el movil: un QR que abre la pagina, ya enlazada con el grupo de este equipo (si no tiene grupo, lo crea).
+    [PACK282] "Usar en el movil": el QR va a la puerta del movil (m/): en Android abre la app de Widget Arena, y si aun no esta,
+    lleva a descargarla; en el iPhone u otro sitio, la pagina. self.url es ese enlace; self.url_ver, el de la pagina."""
     def __init__(self, mgr, parent=None):
         super().__init__(parent)
         self.setStyleSheet(DIALOGO_CSS)
@@ -35850,14 +35861,16 @@ class VerEnMovilDialog(QDialog):
         if not link.enlazado():
             link.unirse(disp_codigo_nuevo())
             QTimer.singleShot(200, mgr.disp_sync)
-        self.setWindowTitle("Ver mis widgets en el m\u00f3vil")
+        self.setWindowTitle("Usar en el m\u00f3vil")
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
-        t1 = QLabel("Escanea este QR con el m\u00f3vil. Se abre una p\u00e1gina con los widgets de tus ordenadores enlazados: puedes "
-                    "recorrerlos con la lupa y escribir en tus notas.")
+        t1 = QLabel("Escanea este QR con la c\u00e1mara del m\u00f3vil. En Android se abre la app de Widget Arena, ya enlazada, y si a\u00fan "
+                    "no la tienes, te lleva a descargarla. En el iPhone se abre la p\u00e1gina. Ver\u00e1s los widgets de tus ordenadores enlazados: "
+                    "puedes recorrerlos con la lupa y escribir en tus notas.")
         t1.setWordWrap(True)
         lay.addWidget(t1)
-        self.url = disp_web_enlace(link.cfg.get('codigo'))
+        self.url = disp_movil_enlace(link.cfg.get('codigo'))          # [PACK282]
+        self.url_ver = disp_web_enlace(link.cfg.get('codigo'))
         self.l_qr = QLabel()
         self.l_qr.setAlignment(Qt.AlignCenter)
         self.l_qr.setPixmap(disp_qr_pixmap(self.url, 280))
@@ -35892,7 +35905,7 @@ class VerEnMovilDialog(QDialog):
 
     def _abrir(self):
         from PySide6.QtGui import QDesktopServices
-        QDesktopServices.openUrl(QUrl(self.url))
+        QDesktopServices.openUrl(QUrl(self.url_ver))                 # [PACK282] en este ordenador, la pagina
 
     def _copiar(self):
         QApplication.clipboard().setText(self.url)
@@ -37437,8 +37450,8 @@ class WidgetManager(QObject):
         enl_action = QAction("Enlazar con otro ordenador...", self)
         enl_action.triggered.connect(lambda: self.show_enlazar())
         menu.addAction(enl_action)
-        movil_action = QAction("Ver mis widgets en el m\u00f3vil...", self)          # [PACK247]
-        movil_action.setToolTip("Un QR que abre en el m\u00f3vil una p\u00e1gina con tus widgets: recorrerlos con la lupa y escribir en tus notas")
+        movil_action = QAction("Usar en el m\u00f3vil...", self)          # [PACK247] [PACK282]
+        movil_action.setToolTip("Un QR para el m\u00f3vil: abre la app de Widget Arena (en Android) o la p\u00e1gina, con tus widgets para recorrerlos y escribir en tus notas")
         movil_action.triggered.connect(lambda: self.show_ver_en_movil())
         menu.addAction(movil_action)
         map_action = QAction("Mapa de widgets y mis dispositivos...", self)          # [PACK237]
@@ -39148,7 +39161,7 @@ class WidgetManager(QObject):
         menu.addMenu(wm)
         add("Ver mi otro ordenador", self.ver_otro_ordenador)          # [PACK241]
         add("Enlazar con otro ordenador...", self.show_enlazar)
-        add("Ver mis widgets en el m\u00f3vil...", self.show_ver_en_movil)          # [PACK247]
+        add("Usar en el m\u00f3vil...", self.show_ver_en_movil)          # [PACK247] [PACK282]
 
         sm = QMenu("Cambiar de set", menu)
         cur = self.current_profile_name

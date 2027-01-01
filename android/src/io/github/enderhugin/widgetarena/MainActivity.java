@@ -15,6 +15,7 @@ import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.SslErrorHandler;
@@ -159,6 +160,11 @@ public class MainActivity extends Activity {
         return "https".equals(o.getScheme()) && "enderhugin.github.io".equals(o.getHost());
     }
 
+    static boolean puerta(Uri u) {
+        return u != null && "https".equals(u.getScheme()) && "enderhugin.github.io".equals(u.getHost())
+                && u.getPath() != null && u.getPath().startsWith("/widget-arena/m");
+    }
+
     static boolean nuestra(Uri u) {
         return u != null && "https".equals(u.getScheme()) && "enderhugin.github.io".equals(u.getHost())
                 && u.getPath() != null && u.getPath().startsWith("/widget-arena/ver");
@@ -181,6 +187,11 @@ public class MainActivity extends Activity {
             if (mc != null && mc.find()) {
                 // "Abrir en la app" desde la pagina en el navegador: el codigo llega aparte (nunca en la direccion que se pide a la web)
                 url = BASE + "#" + Uri.encode(mc.group().replaceAll("\\s", ""));
+            } else if (Intent.ACTION_VIEW.equals(i.getAction()) && puerta(i.getData())) {
+                // el QR de "Usar en el movil", abierto directamente en la app: el codigo va despues de "#"
+                String f = i.getData().getFragment();
+                Matcher m = f == null ? null : CODIGO.matcher(f);
+                url = (m != null && m.find()) ? BASE + "#" + Uri.encode(m.group().replaceAll("\\s", "")) : BASE;
             } else if (Intent.ACTION_VIEW.equals(i.getAction()) && nuestra(i.getData())) {
                 url = i.getData().toString();
             } else if (Intent.ACTION_SEND.equals(i.getAction())) {
@@ -253,6 +264,27 @@ public class MainActivity extends Activity {
                 sm.setDynamicShortcuts(l);
             } catch (Exception ignored) {
             }
+        }
+
+        /** Android 12 o mas: se puede pedir que los enlaces de la web (el QR del ordenador) abran la app sin pasar por el navegador. */
+        @JavascriptInterface
+        public boolean puedeEnlaces() {
+            return Build.VERSION.SDK_INT >= 31;
+        }
+
+        @JavascriptInterface
+        public void enlaces() {
+            if (Build.VERSION.SDK_INT < 31) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "Ajustes › Aplicaciones › Widget Arena › Abrir de forma predeterminada", Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
         }
 
         @JavascriptInterface

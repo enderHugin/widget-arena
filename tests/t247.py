@@ -86,13 +86,13 @@ try:
     dlg = wa.VerEnMovilDialog(mgr, None)
     link = mgr.disp_link()
     ok(link.enlazado(), 'sin grupo, "Ver mis widgets en el movil" crea uno')
-    url = dlg.url
+    url = dlg.url_ver                                          # [PACK282] el QR va a la puerta del movil (dlg.url); la pagina, a dlg.url_ver
     ok(url.startswith(os.environ['WA_WEB_VER'] + '#WA-') and wa.disp_codigo_forma(url.split('#')[1])[0] == link.cfg['codigo'], 'el enlace lleva el codigo del grupo despues de "#": %s' % url)
     qp = tempfile.mktemp(suffix='.png')
     dlg.l_qr.pixmap().save(qp)
     if shutil.which('zbarimg'):
         leido = subprocess.run(['zbarimg', '-q', '--raw', qp], capture_output=True, text=True).stdout.strip()
-        ok(leido == url, 'el QR del programa se lee y es ese enlace')
+        ok(leido == dlg.url, 'el QR del programa se lee y es ese enlace')
     t0 = time.time()
     while not link.conectado() and time.time() - t0 < 15:
         settle(0.2)
