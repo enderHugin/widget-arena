@@ -109,10 +109,10 @@ else:
 for ruta, t in (('ver/', 'el enlace de Mis widgets'), ('m/', 'el QR de «Usar en el movil»')):
     sh('am force-stop ' + PK)
     sh("am start -W -a android.intent.action.VIEW -d '%s#%s' %s" % (WEB + ruta, COD, PK))
-    time.sleep(12)
+    n = espera(r'Esperando a tus ordenadores|Conectado', 60)
+    time.sleep(3)
     foto('4-' + ruta.strip('/'))
-    v = [(n.get('text') or '') + (n.get('content-desc') or '') for n in nodos()]
-    bien(delante() and len(v) > 5 and not any(re.match(r'\s*Entrar\b', x) for x in v), t + ' entra con el codigo, sin volver a pedirlo')
+    bien(n is not None and delante(), t + ' entra con el codigo, sin volver a pedirlo')
 sh('am force-stop ' + PK)
 sh('am start -W -n %s/.MainActivity' % PK)
 time.sleep(6)
