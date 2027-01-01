@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 PK = 'io.github.enderhugin.widgetarena'
 WEB = 'https://enderhugin.github.io/widget-arena/'
-COD = 'WA-TEST1-TEST2-TEST3-TEST4'          # inventado: no es de nadie
+COD = 'WA-ANDR-01DP-RVEB-A7XT-ESTN'          # inventado: no es de nadie
 mal = []
 
 
@@ -96,7 +96,7 @@ qr = espera('Escanear el QR', 10, 'Button')
 if qr is not None:
     toca(qr)
     time.sleep(3)
-    per = espera(r'while using|only this time|^\s*allow|permitir', 15)
+    per = espera(r'^\s*(while using|only this time|mientras)', 15, 'Button')
     foto('2-permiso')
     bien(per is not None or 'granted=true' in sh('dumpsys package %s | grep "CAMERA: granted"' % PK), 'al escanear, Android pide la camara')
     if per is not None:
@@ -111,8 +111,8 @@ for ruta, t in (('ver/', 'el enlace de Mis widgets'), ('m/', 'el QR de «Usar en
     sh("am start -W -a android.intent.action.VIEW -d '%s#%s' %s" % (WEB + ruta, COD, PK))
     time.sleep(12)
     foto('4-' + ruta.strip('/'))
-    n = busca(r'^Entrar\b')
-    bien(delante() and n is None, t + ' entra con el codigo, sin volver a pedirlo')
+    v = [(n.get('text') or '') + (n.get('content-desc') or '') for n in nodos()]
+    bien(delante() and len(v) > 5 and not any(re.match(r'\s*Entrar\b', x) for x in v), t + ' entra con el codigo, sin volver a pedirlo')
 sh('am force-stop ' + PK)
 sh('am start -W -n %s/.MainActivity' % PK)
 time.sleep(6)
