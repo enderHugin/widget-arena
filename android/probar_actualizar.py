@@ -143,6 +143,10 @@ if n is not None:
         bien(t is not None, 'Android pide confirmarlo')
         if t is not None:
             toca(t)
+    else:                                              # (si hace menos de 30 segundos de la anterior, Android tambien pregunta)
+        t = espera(r'^\s*(Update|Install)\s*$', 15, 'Button')
+        if t is not None:
+            toca(t)
     bien(hasta(lambda: version() == 10000, 90), 'con el boton se actualiza')
     rastro()
 
