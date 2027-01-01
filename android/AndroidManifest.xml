@@ -4,6 +4,9 @@
     package="io.github.enderhugin.widgetarena">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- solo para leer el QR del ordenador ("Escanear el QR"); se pide la primera vez que se usa -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
         android:label="@string/app_name"

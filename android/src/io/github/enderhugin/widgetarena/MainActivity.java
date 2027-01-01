@@ -1,11 +1,13 @@
 // MainActivity.java
 package io.github.enderhugin.widgetarena;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.drawable.Icon;
@@ -14,6 +16,7 @@ import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -34,14 +37,17 @@ import java.util.regex.Pattern;
 /**
  * Widget Arena en el movil: la pagina "Mis widgets" (https://enderhugin.github.io/widget-arena/ver/) como una app.
  * Recuerda tu codigo (lo guarda la propia pagina, dentro de la app), y al mantener pulsado el icono salen tus ordenadores
- * para entrar directamente en uno. El enlace del QR del ordenador y "Compartir" con un enlace o un codigo tambien la abren.
+ * para entrar directamente en uno. El enlace del QR del ordenador y "Compartir" con un enlace o un codigo tambien la abren, y
+ * "Escanear el QR" lee con la camara el QR del ordenador.
  */
 public class MainActivity extends Activity {
     static final String BASE = "https://enderhugin.github.io/widget-arena/ver/";
     static final String EXTRA_EQUIPO = "equipo";
     static final Pattern CODIGO = Pattern.compile("WA(?:[-\\s]*[A-Za-z0-9]){20}");
+    static final int PEDIR_CAMARA = 7;
     private WebView web;
     private boolean fallo;
+    private PermissionRequest pendiente;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -58,7 +64,22 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setUserAgentString(s.getUserAgentString() + " WidgetArenaApp/" + version());
         web.addJavascriptInterface(new Puente(), "WAApp");
-        web.setWebChromeClient(new WebChromeClient());   // prompt/alert de la pagina (copiar a mano el enlace, por ejemplo)
+        web.setWebChromeClient(new WebChromeClient() {  // prompt/alert de la pagina, y la camara para "Escanear el QR"
+            @Override
+            public void onPermissionRequest(final PermissionRequest r) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        pedirCamara(r);
+                    }
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest r) {
+                if (pendiente == r) pendiente = null;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -105,6 +126,37 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (web.canGoBack()) web.goBack();
         else super.onBackPressed();
+    }
+
+    /** La pagina pide la camara (para leer el QR): solo la nuestra, y solo la camara. Android pregunta la primera vez. */
+    void pedirCamara(PermissionRequest r) {
+        boolean cam = false;
+        for (String x : r.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(x)) cam = true;
+        Uri o = r.getOrigin();
+        if (!cam || o == null || !origenNuestro(o)) {
+            r.deny();
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        } else {
+            if (pendiente != null) pendiente.deny();
+            pendiente = r;
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, PEDIR_CAMARA);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int codigo, String[] permisos, int[] res) {
+        super.onRequestPermissionsResult(codigo, permisos, res);
+        if (codigo != PEDIR_CAMARA || pendiente == null) return;
+        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pendiente.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        else pendiente.deny();
+        pendiente = null;
+    }
+
+    static boolean origenNuestro(Uri o) {
+        return "https".equals(o.getScheme()) && "enderhugin.github.io".equals(o.getHost());
     }
 
     static boolean nuestra(Uri u) {

@@ -27,6 +27,9 @@
   .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--mal); display: inline-block; }
   .punto.on { background: var(--ok); }
   #mapa { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  .visor-qr { position: relative; width: 100%; max-width: 340px; aspect-ratio: 1 / 1; margin: 12px auto; border-radius: 14px; overflow: hidden; background: #000; }
+  .visor-qr video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .marco-qr { position: absolute; inset: 14%; border: 3px solid #ffffffaa; border-radius: 14px; box-shadow: 0 0 0 999px #0006; }
   #aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #000c; padding: 8px 14px; border-radius: 10px; font-size: 14px; display: none; z-index: 9; max-width: 92vw; text-align: center; }
   .capa { position: fixed; inset: 0; background: #0b0c10e6; display: none; z-index: 8; align-items: center; justify-content: center; padding: 14px; }
   .capa.on { display: flex; }
@@ -64,10 +67,20 @@
     <p>Aquí ves los widgets de tus ordenadores, desde cualquier sitio, y puedes escribir en tus notas.</p>
     <p>En tu ordenador, en el menú de Widget Arena (el icono junto al reloj), elige <b>Ver mis widgets en el móvil</b> y escanea el QR. O escribe aquí el código del grupo:</p>
     <input id="i-codigo" placeholder="WA-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
-    <div class="fila"><button class="prim" id="b-entrar">Entrar</button></div>
+    <div class="fila"><button class="prim" id="b-entrar">Entrar</button><button id="b-qr" hidden>📷 Escanear el QR</button></div>
     <p class="peq" id="i-error"></p>
-    <p class="peq" id="i-app" hidden>¿Android? <a href="../app/widget-arena.apk?v=0b1a5e2a3d" download style="color:var(--acento)">Instala la app</a>: tu código queda guardado y, manteniendo pulsado su icono, entras en cada ordenador con un toque.</p>
+    <p class="peq" id="i-app" hidden>¿Android? <a href="../app/widget-arena.apk?v=1bb6c49b29" download style="color:var(--acento)">Instala la app</a>: tu código queda guardado y, manteniendo pulsado su icono, entras en cada ordenador con un toque.</p>
     <p class="peq">Todo va cifrado de punta a punta con ese código: el servidor por el que pasa no puede leer nada. Quien tenga el código puede ver y cambiar tus notas, así que no lo compartas.</p>
+  </div>
+</div>
+
+<div class="capa" id="escaner">
+  <div class="caja">
+    <h2>Escanear el QR</h2>
+    <p class="peq">Apunta al QR de tu ordenador: en el menú de Widget Arena (el icono junto al reloj), <b>Ver mis widgets en el móvil</b>.</p>
+    <div class="visor-qr"><video id="q-video" playsinline muted></video><div class="marco-qr"></div></div>
+    <p class="peq" id="q-txt"></p>
+    <div class="fila"><button id="q-cerrar">Cancelar</button></div>
   </div>
 </div>
 
@@ -158,6 +171,62 @@
     history.replaceState(null, '', location.pathname + location.search);
     if (c && c !== S.codigo) { guardar('codigo', c); location.reload(); }
   });
+  // ---- leer con la camara el QR del ordenador (en la app de Android, y en el navegador del movil)
+  $('b-qr').hidden = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  let Q = null;
+  const codigoDe = t => { const m = String(t || '').match(/#([^#\s]+)\s*$/); return WA.codigoForma(m ? decodeURIComponent(m[1]) : t); };
+  async function lectorQR() {
+    // Siempre jsQR (en JavaScript): el lector de QR del navegador (BarcodeDetector), en la WebView de un Android sin los servicios
+    // de Google, tumba la app entera al pedirlo.
+    if (!window.jsQR) await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'jsqr.min.js'; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+    const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
+    return async v => {
+      const w = v.videoWidth, h = v.videoHeight;
+      if (!w || !h) return null;
+      const k = Math.min(1, 720 / Math.max(w, h));
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      g.drawImage(v, 0, 0, cv.width, cv.height);
+      const r = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+      return r ? r.data : null;
+    };
+  }
+  function pararQR() {
+    if (Q) { Q.vivo = false; if (Q.st) Q.st.getTracks().forEach(t => t.stop()); Q = null; }
+    $('q-video').srcObject = null;
+    capa('escaner', false);
+  }
+  async function escanear() {
+    pararQR();
+    Q = { vivo: true, st: null };
+    const q = Q;
+    capa('escaner', true); $('q-txt').textContent = 'Abriendo la cámara…';
+    try {
+      q.st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      if (!q.vivo) { q.st.getTracks().forEach(t => t.stop()); return; }
+      const v = $('q-video'); v.srcObject = q.st; await v.play();
+      const leer = await lectorQR();
+      $('q-txt').textContent = 'Apunta al QR de tu ordenador.';
+      const paso = async () => {
+        if (!q.vivo) return;
+        let t = null;
+        try { t = await leer(v); } catch (e) {}
+        const c = t && codigoDe(t);
+        if (c) {
+          pararQR();
+          if (!S.k) entrar(c);
+          else if (c !== S.codigo) { guardar('codigo', c); location.reload(); }
+          return;
+        }
+        if (t) $('q-txt').textContent = 'Ese QR no es el de Widget Arena: busca el de «Ver mis widgets en el móvil».';
+        setTimeout(paso, 160);
+      };
+      paso();
+    } catch (e) {
+      $('q-txt').textContent = e && e.name === 'NotAllowedError' ? 'Sin permiso para usar la cámara. Dáselo, o escribe el código.' : 'No se ha podido abrir la cámara. Escribe el código.';
+    }
+  }
+  $('b-qr').onclick = escanear;
+  $('q-cerrar').onclick = pararQR;
   $('b-entrar').onclick = () => {
     const c = WA.codigoForma($('i-codigo').value);
     if (!c) { $('i-error').textContent = 'Ese código no está bien: tiene 20 letras o números después de «WA». Míralo otra vez.'; return; }
@@ -340,7 +409,10 @@
     const D = datos();
     if (!D) {
       cx.fillStyle = '#9aa0ad'; cx.font = '16px system-ui'; cx.textAlign = 'center';
-      cx.fillText(S.k ? (Object.keys(S.equipos).length ? 'Elige un ordenador arriba' : 'Esperando a tus ordenadores… (Widget Arena tiene que estar abierto en ellos)') : '', W / 2, H / 2);
+      const t = S.k ? (Object.keys(S.equipos).length ? 'Elige un ordenador arriba' : 'Esperando a tus ordenadores… (Widget Arena tiene que estar abierto en ellos)') : '';
+      const lin = [];                                    // en lineas que quepan (en un movil no cabia)
+      for (const p of t.split(' ')) { const u = lin.length ? lin[lin.length - 1] + ' ' + p : p; if (lin.length && cx.measureText(u).width > W * 0.88) lin.push(p); else if (lin.length) lin[lin.length - 1] = u; else lin.push(p); }
+      lin.forEach((l, k) => cx.fillText(l, W / 2, H / 2 + (k - (lin.length - 1) / 2) * 22));
       return;
     }
     const Pj = proy(D);
