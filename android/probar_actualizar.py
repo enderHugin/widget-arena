@@ -100,6 +100,7 @@ if api >= 31:
     bien(version() == 9999, 'mientras se usa, no se cierra para actualizarse')
     sh('input keyevent 3')
     bien(hasta(lambda: version() == 10000, 120), 'al salir se actualiza sola, sin preguntar')
+    rastro()
     abre()
     bien(espera('Conectado', 90) is not None, 'y conserva tu codigo')
     foto('a5-actualizada')
