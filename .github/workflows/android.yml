@@ -47,16 +47,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: app, path: sale }
       - name: Encender Android ${{ matrix.api }}
+        timeout-minutes: 12
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           B="$ANDROID_HOME/cmdline-tools/latest/bin"; I="system-images;android-${{ matrix.api }};${{ matrix.imagen }};x86_64"
           yes | "$B/sdkmanager" --install "$I" emulator platform-tools >/dev/null
+          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$B/avdmanager" create avd -n p -k "$I" -d pixel_6 --force
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -camera-back emulated > emu.log 2>&1 &
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 180 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { tail -40 emu.log; "$ANDROID_HOME/emulator/emulator" -list-avds; exit 1; }
           for i in $(seq 120); do [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+          tail -5 emu.log
           sleep 20
       - name: Instalar y probar (${{ matrix.apk }})
         run: |
