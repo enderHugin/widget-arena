@@ -6,6 +6,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- solo para leer el QR del ordenador ("Escanear el QR"); se pide la primera vez que se usa -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- SOLO WEB (construir.sh lo quita del paquete de Google Play): para actualizarse sola. Instalar se permite una vez, en los
+         ajustes de Android; desde Android 12 ya no pregunta cada vez. Las otras dos: mirar un par de veces al dia si hay otra version -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- FIN SOLO WEB -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -43,5 +50,14 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- SOLO WEB -->
+        <service android:name=".Actualizar" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".Actualizar$Resultado" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- FIN SOLO WEB -->
     </application>
 </manifest>

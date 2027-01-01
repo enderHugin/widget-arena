@@ -25,6 +25,11 @@ jobs:
           mkdir -p sale
           keytool -genkeypair -keystore "$WA_APK_CLAVE" -storetype PKCS12 -storepass "$WA_APK_PASS" -alias wa -keyalg RSA -keysize 2048 -validity 30 -dname CN=prueba
           bash android/construir.sh 9999 prueba
+          # tres para probar que se actualiza sola: esta, la nueva y una con otra clave (WA_APP_WEB: la prueba hace de web)
+          otra() { WA_APP_WEB=http://10.0.2.2:8600/ WA_APK_SALIDA="$RUNNER_TEMP/$1" WA_AAB="$RUNNER_TEMP/$1.aab" bash android/construir.sh "$2" "$3" >/dev/null && cp "$RUNNER_TEMP/$1/widget-arena.apk" "sale/$1.apk"; }
+          otra esta 9999 prueba; otra nueva 10000 nueva
+          keytool -genkeypair -keystore "$RUNNER_TEMP/otra.p12" -storetype PKCS12 -storepass "$WA_APK_PASS" -alias wa -keyalg RSA -keysize 2048 -validity 30 -dname CN=otra
+          (WA_APK_CLAVE="$RUNNER_TEMP/otra.p12"; otra otra 10001 otra)
           # lo que Google Play repartiria a partir del .aab
           java -jar "$ANDROID_HOME/bundletool.jar" build-apks --bundle=sale/widget-arena.aab --output=sale/play.apks --mode=universal \
               --ks="$WA_APK_CLAVE" --ks-pass="pass:$WA_APK_PASS" --ks-key-alias=wa --aapt2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
@@ -41,6 +46,7 @@ jobs:
       matrix:
         include:
           - { api: 36, imagen: google_apis, apk: play.apk }
+          - { api: 36, imagen: google_apis, apk: widget-arena.apk }
           - { api: 30, imagen: google_apis, apk: widget-arena.apk }
     steps:
       - uses: actions/checkout@v4
@@ -65,6 +71,9 @@ jobs:
         run: |
           adb install sale/${{ matrix.apk }}
           python3 android/probar.py fotos
+      - name: Se actualiza sola
+        if: matrix.apk == 'widget-arena.apk'
+        run: python3 android/probar_actualizar.py fotos sale
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "fotos-${{ matrix.api }}", path: fotos }
+        with: { name: "fotos-${{ matrix.api }}-${{ matrix.apk }}", path: fotos }

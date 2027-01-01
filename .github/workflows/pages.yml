@@ -33,6 +33,7 @@ jobs:
         run: python3 tools/site_extras.py _site "${{ steps.pyi.outputs.base-url }}"
       - name: Comprobaciones
         run: |
+          python3 -c "import json,hashlib; d=open('_site/app/widget-arena.apk','rb').read(); j=json.load(open('_site/app/widget-arena.json')); assert j['tam']==len(d) and j['sha256']==hashlib.sha256(d).hexdigest()"
           for f in index.html sitemap.xml dl/install-windows.cmd dl/install-linux.sh dl/install-macos.zip dl/instalar-tim.cmd dl/instalar-widget-arena.desktop \
                    dl/update.json dl/tienda.json dl/tienda/tim.wawidget dl/regalos/arbol.wawidget dl/sonidos/tim-clic-1.wav dl/instalar-arbol.cmd dl/instalar-arbol.sh dl/instalar-arbol-macos.zip dl/instalar-arbol.desktop arbol/index.html tim/index.html img/tim.png dl/packs.json dl/fonts/Kalam-Bold.ttf dl/data.zip ver/index.html ver/wa-nucleo.js; do
             test -f "_site/$f" || { echo "falta $f"; exit 1; }

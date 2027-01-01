@@ -10,6 +10,13 @@ La app es la página «Mis widgets» (`site/ver/`) dentro de una WebView, con tr
 
 Cualquier otra página se abre en el navegador. Con un certificado malo (una wifi con portal) no sigue: enseña «Sin conexión».
 
+## Se pone al día sola (solo la de la web)
+
+Al abrirla y dos veces al día mira `app/widget-arena.json`. Si hay una versión con `versionCode` más alto, la baja, comprueba su huella y la instala
+cuando no se está usando. Desde Android 12 lo hace sin preguntar, con el permiso de instalar, que se da una vez; antes, Android pide confirmarlo.
+Android solo acepta una firmada con la misma clave. El código está en `src-web`; el paquete de Google Play lleva `src-play`, que está vacío, y
+`construir.sh` le quita los permisos y se para si queda algo del actualizador.
+
 ## Construirla
 
 Sin Gradle: `aapt2`, `javac`, `d8`, `zipalign` y `apksigner` del SDK de Android (plataforma 36 y build-tools 36.0.0), y [bundletool](https://github.com/google/bundletool/releases) como `bundletool.jar` en la carpeta del SDK.
@@ -18,10 +25,10 @@ Sin Gradle: `aapt2`, `javac`, `d8`, `zipalign` y `apksigner` del SDK de Android 
 ANDROID_HOME=/ruta/al/sdk WA_APK_CLAVE=/ruta/fuera/del/repo/clave.p12 WA_APK_PASS=... bash android/construir.sh <versionCode> <versionName>
 ```
 
-Hace dos paquetes con lo mismo dentro: `site/app/widget-arena.apk` para la web, con su huella (`?v=`) en los enlaces, y `widget-arena.aab` para
+Hace dos paquetes: `site/app/widget-arena.apk` para la web, con su `widget-arena.json` y su huella (`?v=`) en los enlaces, y `widget-arena.aab` para
 Google Play, que se guarda junto a la clave, fuera del repositorio (o donde diga `WA_AAB`). `versionCode` tiene que subir en cada versión.
 
-`.github/workflows/android.yml` los construye con una clave de usar y tirar y los prueba en Android 11 y 16. El de Android 16 es el paquete de Google Play.
+`.github/workflows/android.yml` los construye con una clave de usar y tirar y los prueba en Android 11 y 16. En Android 16 prueba las dos, la de la web y la de Google Play.
 
 Al darla de alta en Google Play hay que elegir **usar nuestra propia clave** como clave de firma de la app. Así, quien la instaló desde la web puede actualizarla desde Play sin desinstalar.
 

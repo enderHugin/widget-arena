@@ -28,7 +28,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -62,9 +62,12 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         web = new WebView(this);
         web.setBackgroundColor(0xFF181A1F);
-        FrameLayout marco = new FrameLayout(this);
+        LinearLayout marco = new LinearLayout(this);
+        marco.setOrientation(LinearLayout.VERTICAL);
         marco.setBackgroundColor(0xFF181A1F);
-        marco.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        marco.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        View barra = Actualizar.barra(this);             // (la de la web se pone al dia sola; en la de Google Play no hay nada)
+        if (barra != null) marco.addView(barra, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(marco);
         if (Build.VERSION.SDK_INT >= 35) margenes(marco);
         WebSettings s = web.getSettings();
@@ -131,6 +134,18 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         abrir(i);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Actualizar.alVerse(this);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        Actualizar.alSalir(this);
     }
 
     @Override
