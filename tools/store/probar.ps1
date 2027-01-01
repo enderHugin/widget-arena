@@ -13,6 +13,15 @@ if (-not $d.HasExited) { Stop-Process $d -Force }; Get-Process QtWebEngineProces
 $env:WIDGET_ARENA_DATA = "$pwd\datos2"
 $d = Start-Process "$pwd\paquete\python\python.exe" -ArgumentList "$pwd\tools\store\foto_calendario.py", "$pwd\paquete\app", "$pwd\calendario.png" -PassThru -Wait -RedirectStandardOutput cal-out.log -RedirectStandardError cal-err.log
 Get-Content cal-out.log, cal-err.log | Select-Object -Last 12; Bien ((Get-Content cal-out.log -Raw) -match "CALENDARIOS \['sq\|\d+\|75', 'sq day\|\d+\|32'\]") 'los dos calendarios LED se abren, cada uno en su modo'
+# el reloj LED abierto con doble clic y con el foco en su pagina (en Linux tumbaba el programa hasta el pack 283)
+$env:WIDGET_ARENA_DATA = "$pwd\datos3"
+foreach ($f in '', '1') {
+  $env:WA_FILTRO = $f
+  $d = Start-Process "$pwd\paquete\python\python.exe" -ArgumentList "$pwd\tools\store\foco_web.py", "$pwd\paquete\app", "$pwd\site\widgets\reloj-led.wawidget" -PassThru -Wait -RedirectStandardOutput "foco$f-out.log" -RedirectStandardError "foco$f-err.log"
+  $va = (Get-Content "foco$f-out.log" -Raw) -match 'FOCO WEB OK'
+  if ($f) { "dato  con el filtro de antes: $(if ($va) { 'tambien aguanta en Windows' } else { "se cierra ($($d.ExitCode))" })" } else { Get-Content "foco$f-out.log", "foco$f-err.log" | Select-Object -Last 12; Bien $va 'reloj LED abierto con doble clic y con el foco: sigue vivo' }
+}
+Remove-Item Env:WA_FILTRO
 Remove-Item Env:WIDGET_ARENA_DATA, Env:WIDGET_ARENA_NO_BOOTSTRAP
 $id = Get-Content tools\store\identidad.json -Raw | ConvertFrom-Json          # la misma identidad que el paquete
 $c = New-SelfSignedCertificate -Type Custom -Subject $id.editor -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
@@ -36,6 +45,14 @@ Bien (-not (Test-Path "$env:APPDATA\WidgetArena")) 'nada en AppData'
 Copy-Item paquete\app\defaults\regalos\arbol.wawidget "$env:USERPROFILE\arbol.wawidget"
 $antes = (Get-Content "$casa\data\widget_set.json" -Raw).Length
 cmd /c assoc .wawidget; Start-Process "$env:USERPROFILE\arbol.wawidget"; Start-Sleep 25; Foto 'store-2'
+Copy-Item site\widgets\reloj-led.wawidget "$env:USERPROFILE\reloj-led.wawidget"; $uno = (Get-Process pythonw).Id
+Start-Process "$env:USERPROFILE\reloj-led.wawidget"; Start-Sleep 25; Foto 'store-2b'
+Bien ($uno -and (Get-Process -Id $uno -ErrorAction SilentlyContinue)) 'tras abrir el arbol y el reloj con doble clic, el programa es el mismo y sigue abierto'
+Bien ((Get-Content "$casa\data\widget_set.json" -Raw).Length -gt $antes) 'y los dos han quedado en el escritorio'
+# lo que pide la tienda: nada que instale o actualice programas, y las licencias dentro
+$ap = Join-Path $p.InstallLocation 'app'
+Bien (-not (Test-Path "$ap\herramientas.py") -and -not (Test-Path "$ap\pyi_update.py")) 'sin actualizador ni instalador dentro'
+Bien ((Test-Path "$ap\LICENCIAS.md") -and (Test-Path "$ap\licencias\LGPL-3.txt")) 'las licencias van dentro'
 # el arranque con Windows, desde dentro del paquete
 @'
 import asyncio

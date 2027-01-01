@@ -17960,7 +17960,7 @@ def font_boot(m):
 
 # ---- [PACK114] actualizaciones: busca la version publicada, la instala (guardando una copia para volver atras) y reinicia ------
 APP_VERSION = "2026.12.28"             # [PACK122] fecha de la version (el mismo valor que el archivo VERSION); sale al pasar el raton por el icono
-APP_PACK = 282                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
+APP_PACK = 283                      # numero del ultimo pack aplicado: la web publica el suyo y asi se sabe si hay algo mas nuevo
 UPDATE_BASE = "https://enderhugin.github.io/widget-arena/dl/"
 UPDATE_STATE = os.path.join(DATA_DIR, "actualizacion.json")
 UPDATE_BACKUPS = os.path.join(ROOT_DATA_DIR, "backups_programa")
@@ -18018,6 +18018,8 @@ def _pyi_update_module():
         return pyi_update
     except ImportError:
         pass
+    if STORE:                                             # [PACK283] de la Store no se baja codigo, nunca
+        raise RuntimeError("esta version se actualiza desde la Microsoft Store")
     import importlib.util, urllib.request, ssl
     dest = os.path.join(os.path.dirname(APP_FILE), 'pyi_update.py')
     if not os.path.exists(dest):
@@ -18088,6 +18090,8 @@ def update_check():
 def update_apply(info):
     """Descarga y comprueba la version publicada (todos sus archivos), guarda una copia de lo que cambia y lo
     sustituye. Devuelve {backup, files, tools}."""
+    if STORE:                                             # [PACK283]
+        raise RuntimeError("esta version se actualiza desde la Microsoft Store")
     r = _upd().apply(info)
     r['tools'] = 'herramientas.py' in r.get('files', [])
     return r
@@ -18102,6 +18106,8 @@ def update_backup_available():
 
 def update_rollback():
     """Vuelve a la copia guardada en la ultima actualizacion (y deja la actual como copia, por si quieres volver a ella)."""
+    if STORE:                                             # [PACK283]
+        raise RuntimeError("esta version se actualiza desde la Microsoft Store")
     r = _upd().rollback()
     r['tools'] = 'herramientas.py' in r.get('files', [])
     return r
@@ -18369,22 +18375,39 @@ def bring_to_front(w, focus=True):
 class _FrontOnShow(QObject):
     """[PACK235] Mientras se abre un archivo que viene de fuera, lo que aparezca (una ventana que pregunta, el widget nuevo) se pone
     delante. Las ventanas de dialogo, tambien con el teclado; los widgets, sin quitarselo a nadie."""
+    # [PACK283] Mira cada poco que ventanas han aparecido, en vez de un filtro de toda la aplicacion: ese filtro, con PySide6 6.11/6.12,
+    # cerraba el programa de golpe cuando una pagina web (el reloj LED) recibia el foco.
     def __init__(self, mgr):
         super().__init__(mgr)
         self.mgr = mgr
+        self._vistas = []
+        self._t = QTimer(self)
+        self._t.setInterval(40)
+        self._t.timeout.connect(self._mira)
 
-    def eventFilter(self, obj, ev):
+    def empieza(self):
+        if not self._t.isActive():
+            self._vistas = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+            self._t.start()
+
+    def _mira(self):
         try:
-            if (ev.type() == QEvent.Show and isinstance(obj, QWidget) and obj.isWindow()
-                    and time.monotonic() < getattr(self.mgr, '_shell_front_until', 0.0)
-                    and obj.windowType() in (Qt.Window, Qt.Dialog, Qt.Tool, Qt.Sheet)):
+            if time.monotonic() >= getattr(self.mgr, '_shell_front_until', 0.0):
+                self._t.stop()
+                self._vistas = []
+                return
+            ahora = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+            nuevas = [w for w in ahora if not any(w is v for v in self._vistas)]
+            self._vistas = ahora
+            for obj in nuevas:
+                if obj.windowType() not in (Qt.Window, Qt.Dialog, Qt.Tool, Qt.Sheet):
+                    continue
                 widget = any(obj is w for w in self.mgr.widgets.values())          # (un widget del escritorio: sin el teclado)
                 foco = (isinstance(obj, (QDialog, QMainWindow)) and not widget
                         and not obj.testAttribute(Qt.WA_ShowWithoutActivating))
-                QTimer.singleShot(0, lambda o=obj, f=foco: bring_to_front(o, f))
+                bring_to_front(obj, foco)
         except Exception:
             pass
-        return False
 
 
 def instance_send(paths, timeout_ms=2500, codes=None, regalos=None):
@@ -25493,6 +25516,10 @@ class AboutDialog(QDialog):
         self.l_version = lab(wa_version_txt(), "color:#8f89c9;font:500 11px 'Segoe UI';", False)          # [PACK254]
         self.l_version.setTextInteractionFlags(Qt.TextSelectableByMouse)
         lay.addWidget(self.l_version)
+        lic = lab('<a href="%s" style="color:#8f89c9;">Licencias</a>' % self.LICENCIAS_URL, "font:500 11px 'Segoe UI';", False)          # [PACK283]
+        lic.setOpenExternalLinks(True)
+        lic.setCursor(Qt.PointingHandCursor)
+        lay.addWidget(lic)
         self.close_btn = QToolButton(self)
         self.close_btn.setText("\u2715")
         self.close_btn.setCursor(Qt.PointingHandCursor)
@@ -25504,6 +25531,8 @@ class AboutDialog(QDialog):
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._tick)
+
+    LICENCIAS_URL = "https://github.com/enderHugin/widget-arena/blob/main/LICENCIAS.md"
 
     def _open_kofi(self):
         from PySide6.QtGui import QDesktopServices
@@ -44733,7 +44762,26 @@ class WidgetManager(QObject):
                 "Widget Arena", _upd(), on_close=self.safe_quit, parent=self.dialog_parent,
                 notify=lambda t: self._osd(t, 3500), startup_delay_ms=10 ** 9 if off else 12000,
                 watch_every_ms=UPDATE_WATCH_MS)
+            self._upd_secret_shortcut(ctl)
         return ctl
+
+    def _upd_secret_shortcut(self, ctl):
+        """[PACK283] El atajo secreto (Ctrl+Mayus+Alt+F12) como atajo normal de la aplicacion, sin el filtro de eventos de pyi_update (ver _FrontOnShow)."""
+        try:
+            app, quitados = QApplication.instance(), 0
+            for f in list(getattr(ctl.ui, '_keep', [])):
+                if type(f).__name__ == '_Secret':
+                    app.removeEventFilter(f)
+                    ctl.ui._keep.remove(f)
+                    quitados += 1
+            if quitados:
+                from PySide6.QtGui import QShortcut
+                sc = self._upd_secret = QShortcut(QKeySequence("Ctrl+Shift+Alt+F12"), self.dialog_parent)
+                sc.setContext(Qt.ApplicationShortcut)
+                sc.setAutoRepeat(False)
+                sc.activated.connect(ctl.secret)
+        except Exception as e:
+            log_warn("Actualizar", "Atajo secreto: %s" % e)
 
     def show_updates(self, check=True):
         if check:
@@ -45517,7 +45565,7 @@ class WidgetManager(QObject):
         self._shell_front_until = time.monotonic() + 6.0  # [PACK235] lo que salga ahora (el widget, una pregunta), delante
         if getattr(self, '_front_filter', None) is None:
             self._front_filter = _FrontOnShow(self)
-            QApplication.instance().installEventFilter(self._front_filter)
+        self._front_filter.empieza()                      # [PACK283]
         if not os.path.isfile(path):
             self._osd("No encuentro el archivo: %s" % os.path.basename(path), 3000)
             return None

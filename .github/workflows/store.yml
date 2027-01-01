@@ -4,9 +4,13 @@ name: Paquete de la Microsoft Store
 on:
   workflow_dispatch:
   push:
-    branches: [store]
+    branches: [main, prueba]              # (prueba: para probar el paquete antes de publicar nada)
+    paths: [widget_arena.py, 'defaults/**', 'assets/**', 'tools/store/**', LICENCIAS.md, .github/workflows/store.yml]
 permissions:
   contents: read
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   lanzador:
     runs-on: ubuntu-latest

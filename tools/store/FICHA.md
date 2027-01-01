@@ -16,7 +16,9 @@ Pon en tu escritorio notas, relojes, imágenes, páginas web y widgets, donde qu
 - Notas con papel, marcos y fuentes a tu gusto
 - Cables con movimiento entre notas, y jerarquías
 - Sets de widgets: varios escritorios guardados
+- Reloj y calendarios LED, y más widgets para descargar
 - Widgets con páginas web y HTML
+- Ver tus widgets desde el móvil con un QR
 - Tus otros equipos, enlazados y cifrados
 - En Navidad, un árbol de regalo
 

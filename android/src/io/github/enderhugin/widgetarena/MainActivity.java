@@ -10,12 +10,15 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.graphics.Insets;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.SslErrorHandler;
@@ -25,7 +28,10 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -49,13 +55,18 @@ public class MainActivity extends Activity {
     private WebView web;
     private boolean fallo;
     private PermissionRequest pendiente;
+    private Object atras;                                // (OnBackInvokedCallback; Object porque antes de Android 13 no existe)
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         web = new WebView(this);
         web.setBackgroundColor(0xFF181A1F);
-        setContentView(web);
+        FrameLayout marco = new FrameLayout(this);
+        marco.setBackgroundColor(0xFF181A1F);
+        marco.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(marco);
+        if (Build.VERSION.SDK_INT >= 35) margenes(marco);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);                    // ahi guarda la pagina tu codigo y lo ultimo que miraste
@@ -105,6 +116,11 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView v, String url) {
                 fallo = false;
             }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView v, String url, boolean otra) {
+                if (Build.VERSION.SDK_INT >= 33) gestoAtras(v.canGoBack());
+            }
         });
         if (b != null) web.restoreState(b);
         else abrir(getIntent());
@@ -123,6 +139,38 @@ public class MainActivity extends Activity {
         web.saveState(b);
     }
 
+    /** Android 15 o mas dibuja la app hasta los bordes: la pagina se queda entre las barras del sistema, la muesca y el teclado. */
+    static void margenes(View v) {
+        v.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View w, WindowInsets i) {
+                Insets m = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                w.setPadding(m.left, m.top, m.right, m.bottom);
+                return WindowInsets.CONSUMED;
+            }
+        });
+    }
+
+    /** Android 13 o mas: el gesto de atras solo es nuestro cuando hay una pagina a la que volver; si no, lo hace el sistema (con su animacion). */
+    void gestoAtras(boolean nuestro) {
+        if (nuestro == (atras != null)) return;
+        if (nuestro) {
+            OnBackInvokedCallback c = new OnBackInvokedCallback() {
+                @Override
+                public void onBackInvoked() {
+                    if (web.canGoBack()) web.goBack();
+                    else finish();
+                }
+            };
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, c);
+            atras = c;
+        } else {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) atras);
+            atras = null;
+        }
+    }
+
+    /** Antes de Android 13. */
     @Override
     public void onBackPressed() {
         if (web.canGoBack()) web.goBack();

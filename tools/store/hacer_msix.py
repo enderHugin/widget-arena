@@ -14,7 +14,10 @@ import urllib.request
 import zipfile
 
 PY = '3.12.10'
-DEPS = ['PySide6', 'numpy', 'certifi', 'winrt-runtime', 'winrt-Windows.ApplicationModel', 'winrt-Windows.Foundation', 'winrt-Windows.Foundation.Collections']
+# versiones fijas: el paquete que se manda es el mismo que se ha probado. Para subirlas, cambiar aqui y dejar que store.yml lo pruebe
+W = '4!10.0.28000.3231'
+DEPS = ['PySide6==6.12.1', 'numpy==2.6.0', 'certifi==2026.11.20', 'typing_extensions==4.16.0', 'winrt-runtime==4.2.1'] + [
+    'winrt-Windows.%s==%s' % (x, W) for x in ('ApplicationModel', 'Foundation', 'Foundation.Collections', 'Storage.Streams')]
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(os.path.dirname(AQUI))
 # de Qt no se usa (y pesa): herramientas de desarrollo, QML suelto, 3D, graficas...
@@ -86,9 +89,10 @@ def main():
     shutil.copy(exe, os.path.join(out, 'WidgetArena.exe'))
     app = os.path.join(out, 'app')
     os.makedirs(app)
-    for f in ('widget_arena.py', 'herramientas.py', 'pyi_update.py', 'LICENSE'):
+    for f in ('widget_arena.py', 'LICENSE', 'LICENCIAS.md'):          # (ni herramientas.py ni pyi_update.py: instalan y actualizan, y aqui lo hace la tienda)
         shutil.copy(os.path.join(RAIZ, f), app)
     shutil.copytree(os.path.join(RAIZ, 'defaults'), os.path.join(app, 'defaults'))
+    shutil.copytree(os.path.join(AQUI, 'licencias'), os.path.join(app, 'licencias'))
     with open(os.path.join(app, 'store.txt'), 'w') as f:
         f.write('Version de la Microsoft Store\n')
     python(os.path.join(out, 'python'))

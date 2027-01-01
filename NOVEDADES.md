@@ -1,3 +1,8 @@
+## Pack 283 · 2027-01-01
+- **El programa ya no se cierra de golpe con el reloj o los calendarios LED.** Podía pasar en Linux al abrirlos con doble clic y pulsar en ellos.
+- **Una sola versión para todos:** la de la Microsoft Store y la de la web son ahora el mismo programa. En la Store, las actualizaciones las trae solo la tienda.
+- **Licencias,** al final de «Acerca de»: qué lleva dentro el programa y con qué licencia.
+
 ## Pack 282 · 2027-01-01
 - **«Usar en el móvil»** (antes «Ver mis widgets en el móvil»), en el menú del icono: un QR para la cámara del móvil. En Android abre la app de Widget Arena, ya enlazada con tus ordenadores; si aún no la tienes, te lleva a descargarla. En el iPhone abre la página «Mis widgets».
 

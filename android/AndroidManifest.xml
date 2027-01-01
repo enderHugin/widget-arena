@@ -14,6 +14,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Tema"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true">
 
         <activity
