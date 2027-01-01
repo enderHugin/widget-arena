@@ -51,7 +51,7 @@ public final class Actualizar extends JobService {
 
     private static volatile int hay;                     // la version nueva que hay en la web (0: ninguna, o no se sabe)
     private static volatile String nombre = "", estado = "";
-    private static volatile boolean aLaVista, enMarcha, alVolver;
+    private static volatile boolean aLaVista, enMarcha;
     private static Activity quien;                       // (solo se toca en el hilo de la pantalla)
     private static LinearLayout barra;
     private static TextView texto;
@@ -127,7 +127,7 @@ public final class Actualizar extends JobService {
     private static void pedir(Activity a) {
         if (enMarcha) return;
         if (!permiso(a)) {                               // primero el permiso; al volver con el, sigue solo
-            alVolver = true;
+            ajustes(a).edit().putLong("al-volver", System.currentTimeMillis()).commit();          // (guardado: al darlo, Android cierra la app)
             pedirPermiso(a);
             return;
         }
@@ -151,9 +151,10 @@ public final class Actualizar extends JobService {
         aLaVista = true;
         quien = a;
         programar(a);
-        if (alVolver) {
-            alVolver = false;
-            if (permiso(a)) {
+        long pedido = ajustes(a).getLong("al-volver", 0);
+        if (pedido != 0) {
+            ajustes(a).edit().remove("al-volver").apply();
+            if (permiso(a) && Math.abs(System.currentTimeMillis() - pedido) < 300000) {
                 pedir(a);
                 return;
             }

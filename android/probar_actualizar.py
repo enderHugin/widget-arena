@@ -31,7 +31,8 @@ def pon(n, v, nombre, estropeada=False):
 
 
 def version():
-    return int(re.search(r'versionCode=(\d+)', sh('dumpsys package ' + PK)).group(1))
+    m = re.search(r'versionCode=(\d+)', sh('dumpsys package ' + PK))
+    return int(m.group(1)) if m else 0
 
 
 def hasta(f, s=90):
@@ -41,6 +42,12 @@ def hasta(f, s=90):
             return True
         time.sleep(2)
     return False
+
+
+def rastro():
+    print('      web:', pedidos[-6:])
+    for l in adb('logcat', '-d', '-s', 'WidgetArena').splitlines()[-8:]:
+        print('      ' + l[:200], flush=True)
 
 
 def instala():
@@ -104,12 +111,13 @@ if api >= 31:
     sh('appops set %s REQUEST_INSTALL_PACKAGES allow' % PK)
     pon('esta', 9999, 'prueba')
     abre()
-    time.sleep(6)
+    time.sleep(35)          # (Android no deja dos actualizaciones calladas en menos de 30 segundos)
     sh('input keyevent 3')
     pon('nueva', 10000, 'nueva')
     time.sleep(3)
     print('     ', sh('cmd jobscheduler run -f %s 1' % PK).strip())
     bien(hasta(lambda: version() == 10000, 90), 'la revision de cada medio dia la actualiza sin abrirla')
+    rastro()
 
 # 4) con el boton
 instala()
@@ -127,12 +135,16 @@ if n is not None:
         time.sleep(2)
     sh('input keyevent 4')
     if api < 31:
+        time.sleep(3)
+        if not delante() and 'packageinstaller' not in sh('dumpsys activity activities | grep ResumedActivity'):
+            abre()          # al dar el permiso, Android 11 cierra la app: se vuelve a abrir y sigue sola
         t = espera(r'^\s*(Update|Install)\s*$', 40, 'Button')
         foto('b2-confirmar')
         bien(t is not None, 'Android pide confirmarlo')
         if t is not None:
             toca(t)
     bien(hasta(lambda: version() == 10000, 90), 'con el boton se actualiza')
+    rastro()
 
 # 5) lo que no es nuestro no entra
 for que, n, v, mala in (('una descarga estropeada', 'nueva', 10000, True), ('una app firmada con otra clave', 'otra', 10001, False)):

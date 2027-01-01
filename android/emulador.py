@@ -9,7 +9,11 @@ mal = []
 
 
 def adb(*a, bin=False):
-    r = subprocess.run(['adb'] + list(a), capture_output=True, timeout=90)
+    try:
+        r = subprocess.run(['adb'] + list(a), capture_output=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        print('      (sin respuesta: adb %s)' % ' '.join(a)[:80], flush=True)
+        return b'' if bin else ''
     return r.stdout if bin else r.stdout.decode('utf-8', 'replace')
 
 
